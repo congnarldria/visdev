@@ -1801,6 +1801,61 @@ sealed class ProgramRun
                 Set(args[1], relativeClip);
                 Show(relativeClip);
                 return;
+            case "get_region_contour":
+                Need(args, 3);
+                Operators.GetRegionContour(RegionsOf(args[0]), out int[] contourRows, out int[] contourColumns);
+                Set(args[1], contourRows.Select(item => (double)item).ToArray());
+                Set(args[2], contourColumns.Select(item => (double)item).ToArray());
+                return;
+            case "projective_trans_region":
+                Need(args, 4);
+                Region[] projected = Operators.ProjectiveTransRegion(RegionsOf(args[0]), NumList(args[2]), Word(args[3]));
+                Set(args[1], projected);
+                Show(projected);
+                return;
+            case "junctions_skeleton":
+                Need(args, 3);
+                Operators.JunctionsSkeleton(RegionsOf(args[0]), out Region ends, out Region joints);
+                Set(args[1], ends);
+                Set(args[2], joints);
+                Show(ends);
+                return;
+            case "inner_rectangle1":
+                Need(args, 5);
+                Operators.InnerRectangle1(RegionsOf(args[0]), out int[] innerRow1, out int[] innerCol1, out int[] innerRow2, out int[] innerCol2);
+                if (innerRow1.Length == 1)
+                {
+                    Set(args[1], (double)innerRow1[0]);
+                    Set(args[2], (double)innerCol1[0]);
+                    Set(args[3], (double)innerRow2[0]);
+                    Set(args[4], (double)innerCol2[0]);
+                }
+                else
+                {
+                    Set(args[1], innerRow1.Select(item => (double)item).ToArray());
+                    Set(args[2], innerCol1.Select(item => (double)item).ToArray());
+                    Set(args[3], innerRow2.Select(item => (double)item).ToArray());
+                    Set(args[4], innerCol2.Select(item => (double)item).ToArray());
+                }
+                return;
+            case "hamming_distance":
+                Need(args, 4);
+                Operators.HammingDistance(RegionsOf(args[0]), RegionsOf(args[1]), out int hamDistance, out double hamSimilarity);
+                Set(args[2], (double)hamDistance);
+                Set(args[3], hamSimilarity);
+                return;
+            case "select_region_point":
+                Need(args, 4);
+                Region[] pointed = Operators.SelectRegionPoint(RegionsOf(args[0]), NumList(args[2]), NumList(args[3]));
+                Set(args[1], pointed);
+                Show(pointed);
+                return;
+            case "gen_empty_region":
+                Need(args, 1);
+                var emptyRegion = Image != null ? Operators.GenEmptyRegion(Image) : Operators.GenEmptyRegion();
+                Set(args[0], emptyRegion);
+                Show(emptyRegion);
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;

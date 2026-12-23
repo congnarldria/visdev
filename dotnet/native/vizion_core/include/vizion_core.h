@@ -205,6 +205,37 @@ VIZION_EXPORT int VIZION_CALL vizion_region_from_runs(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_geom_selftest(void);
 
+/* 外輪廓點列。空區域 written 為 0。rows 傳 NULL 時只回傳點數。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_contour(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int* out_rows, int* out_columns, int capacity, int* written);
+
+/* 投影最近鄰。hom_count 為 6 或 9。奇異矩陣失敗。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_projective(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, const double* hom, int hom_count,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 骨架端點與交叉點。空區域兩邊 written 都是 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_junctions(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    int* end_rows, int* end_columns, int* end_lengths, int end_capacity, int* end_written,
+    int* joint_rows, int* joint_columns, int* joint_lengths, int joint_capacity, int* joint_written);
+
+/* 最大軸對齊內接矩形。空區域失敗。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_inner_rectangle1(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int* row1, int* column1, int* row2, int* column2);
+
+/* 兩個區域的漢明距離與相似度。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_hamming(
+    const int* rows1, const int* columns1, const int* lengths1, int count1,
+    const int* rows2, const int* columns2, const int* lengths2, int count2,
+    int width, int height, int* distance, double* similarity);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_trace_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */

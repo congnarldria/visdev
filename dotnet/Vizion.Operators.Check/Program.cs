@@ -662,6 +662,7 @@ static void SelfTest()
         throw new InvalidOperationException("距離 6 應該併成 1 個");
     if (Operators.Count(parts) != 3)
         throw new InvalidOperationException("三個點的個數不是 3");
+    CompareRegionTrace();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2203,6 +2204,7 @@ static void MorphNativeCheck()
         throw new InvalidOperationException("paint_region 和預期不同");
     CompareRegionXform(block);
     CompareRegionGeom(block);
+    CompareRegionTrace();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -2237,6 +2239,139 @@ static void CompareRegionXform(Region block)
     var relative = Operators.CropDomainRel(image, 1, 1, 1, 1);
     if (relative.Width != 4 || relative.Height != 3 || relative.Pixels[0] != 8)
         throw new InvalidOperationException("crop_domain_rel 和預期不同");
+}
+
+static void CompareRegionTrace()
+{
+    var square = new Region(6, 6, new[] { 1, 2, 3 }, new[] { 1, 1, 1 }, new[] { 3, 3, 3 });
+    var empty = new Region(6, 6, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var line = new Region(7, 5, new[] { 2 }, new[] { 1 }, new[] { 5 });
+    var dot = new Region(5, 5, new[] { 2 }, new[] { 2 }, new[] { 1 });
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    Operators.GetRegionContour(square, out int[] managedRows, out int[] managedCols);
+    Operators.GetRegionContour(line, out int[] managedLineRows, out int[] managedLineCols);
+    NativeCore.UseNative = true;
+    Operators.GetRegionContour(square, out int[] nativeRows, out int[] nativeCols);
+    Operators.GetRegionContour(line, out int[] nativeLineRows, out int[] nativeLineCols);
+    NativeCore.UseNative = previous;
+    if (!managedRows.SequenceEqual(nativeRows) || !managedCols.SequenceEqual(nativeCols))
+        throw new InvalidOperationException("外輪廓和後備不同");
+    int[] expectRows = { 1, 2, 3, 3, 3, 2, 1, 1 };
+    int[] expectCols = { 1, 1, 1, 2, 3, 3, 3, 2 };
+    if (!nativeRows.SequenceEqual(expectRows) || !nativeCols.SequenceEqual(expectCols))
+        throw new InvalidOperationException("3x3 外輪廓次序和 OpenCV 不同");
+    int[] lineCols = { 1, 2, 3, 4, 5, 4, 3, 2 };
+    if (nativeLineRows.Length != 8 || !nativeLineCols.SequenceEqual(lineCols) || !managedLineCols.SequenceEqual(lineCols))
+        throw new InvalidOperationException("細線外輪廓和 OpenCV 不同");
+    Operators.GetRegionContour(dot, out int[] dotRows, out int[] dotCols);
+    if (dotRows.Length != 1 || dotRows[0] != 2 || dotCols[0] != 2)
+        throw new InvalidOperationException("單點外輪廓應只有自己");
+    try
+    {
+        Operators.GetRegionContour(empty, out _, out _);
+        throw new InvalidOperationException("空區域輪廓應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+
+    double[] identity = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+    double[] shift = { 1, 0, 1, 0, 1, 2 };
+    double[] half = { 1, 0, 0.5, 0, 1, 0.5, 0, 0, 1 };
+    double[] rotate = { 0, 1, 0, -1, 0, 8, 0, 0, 1 };
+    double[] perspective = { 1, 0, 0, 0, 1, 0, 0.01, 0.02, 1 };
+    var mid = new Region(9, 9, new[] { 3, 4, 5 }, new[] { 2, 2, 2 }, new[] { 3, 3, 3 });
+    NativeCore.UseNative = false;
+    Region[] managedId = Operators.ProjectiveTransRegion(square, identity, "nearest_neighbor");
+    Region[] managedShift = Operators.ProjectiveTransRegion(square, shift, "constant");
+    Region[] managedHalf = Operators.ProjectiveTransRegion(new Region(8, 8, new[] { 2, 3, 4 }, new[] { 2, 2, 2 }, new[] { 3, 3, 3 }), half, "nearest_neighbor");
+    Region[] managedRot = Operators.ProjectiveTransRegion(mid, rotate, "nearest_neighbor");
+    Region[] managedPersp = Operators.ProjectiveTransRegion(new Region(8, 8, new[] { 2, 3, 4 }, new[] { 2, 2, 2 }, new[] { 3, 3, 3 }), perspective, "nearest_neighbor");
+    NativeCore.UseNative = true;
+    Region[] nativeId = Operators.ProjectiveTransRegion(square, identity, "nearest_neighbor");
+    Region[] nativeShift = Operators.ProjectiveTransRegion(square, shift, "constant");
+    Region[] nativeHalf = Operators.ProjectiveTransRegion(new Region(8, 8, new[] { 2, 3, 4 }, new[] { 2, 2, 2 }, new[] { 3, 3, 3 }), half, "nearest_neighbor");
+    Region[] nativeRot = Operators.ProjectiveTransRegion(mid, rotate, "nearest_neighbor");
+    Region[] nativePersp = Operators.ProjectiveTransRegion(new Region(8, 8, new[] { 2, 3, 4 }, new[] { 2, 2, 2 }, new[] { 3, 3, 3 }), perspective, "nearest_neighbor");
+    NativeCore.UseNative = previous;
+    SameRegion(nativeId[0], square, "投影單位矩陣");
+    SameRegion(managedId[0], nativeId[0], "投影單位後備");
+    SameRegion(managedShift[0], nativeShift[0], "投影平移後備");
+    if (nativeShift[0].Rows[0] != 2 || nativeShift[0].Columns[0] != 3)
+        throw new InvalidOperationException("投影平移方向不對");
+    SameRegion(managedHalf[0], nativeHalf[0], "投影半像素後備");
+    if (nativeHalf[0].Rows.Length != 4 || nativeHalf[0].Lengths[0] != 4)
+        throw new InvalidOperationException("半像素平移應依偶數捨入擴成 4 列");
+    SameRegion(managedRot[0], nativeRot[0], "投影旋轉後備");
+    SameRegion(nativeRot[0], new Region(9, 9, new[] { 2, 3, 4 }, new[] { 3, 3, 3 }, new[] { 3, 3, 3 }), "投影旋轉九十度");
+    SameRegion(managedPersp[0], nativePersp[0], "投影透視後備");
+    if (nativePersp[0].Area != 8)
+        throw new InvalidOperationException("透視最近鄰應留下 8 個像素");
+    if (Operators.ProjectiveTransRegion(empty, identity, "nearest_neighbor").Length != 0)
+        throw new InvalidOperationException("空區域投影應得到空集合");
+    try
+    {
+        Operators.ProjectiveTransRegion(square, new double[] { 1, 0, 0, 2, 0, 0, 0, 0, 1 }, "nearest_neighbor");
+        throw new InvalidOperationException("奇異投影矩陣應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.ProjectiveTransRegion(square, identity, "bilinear");
+        throw new InvalidOperationException("錯誤插值應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+
+    var tee = new Region(7, 7, new[] { 1, 2, 3, 4, 5 }, new[] { 1, 3, 3, 3, 3 }, new[] { 5, 1, 1, 1, 1 });
+    var why = new Region(7, 7, new[] { 1, 1, 2, 2, 3, 4, 5 }, new[] { 1, 5, 2, 4, 3, 3, 3 }, new[] { 1, 1, 1, 1, 1, 1, 1 });
+    var cross = new Region(7, 7, new[] { 1, 1, 2, 2, 3, 4, 4, 5, 5 }, new[] { 1, 5, 2, 4, 3, 2, 4, 1, 5 }, new[] { 1, 1, 1, 1, 1, 1, 1, 1, 1 });
+    NativeCore.UseNative = false;
+    Operators.JunctionsSkeleton(tee, out Region managedEnds, out Region managedJoints);
+    NativeCore.UseNative = true;
+    Operators.JunctionsSkeleton(tee, out Region nativeEnds, out Region nativeJoints);
+    Operators.JunctionsSkeleton(why, out Region yEnds, out Region yJoints);
+    Operators.JunctionsSkeleton(cross, out Region xEnds, out Region xJoints);
+    Operators.JunctionsSkeleton(empty, out Region emptyEnds, out Region emptyJoints);
+    NativeCore.UseNative = previous;
+    SameRegion(managedEnds, nativeEnds, "骨架端點後備");
+    SameRegion(managedJoints, nativeJoints, "骨架交叉後備");
+    if (nativeEnds.Area != 3 || nativeJoints.Area != 1)
+        throw new InvalidOperationException("T 骨架應有 3 個端點和 1 個交叉");
+    if (yEnds.Area != 3 || yJoints.Area != 1)
+        throw new InvalidOperationException("Y 骨架應有 3 個端點和 1 個交叉");
+    if (xEnds.Area != 4 || xJoints.Area != 1)
+        throw new InvalidOperationException("X 骨架應有 4 個端點和 1 個交叉");
+    if (emptyEnds.Area != 0 || emptyJoints.Area != 0)
+        throw new InvalidOperationException("空骨架不應有端點");
+
+    NativeCore.UseNative = false;
+    Operators.InnerRectangle1(square, out int mRow1, out int mCol1, out int mRow2, out int mCol2);
+    Operators.HammingDistance(square, new Region(6, 6, new[] { 1, 2, 3 }, new[] { 2, 2, 2 }, new[] { 3, 3, 3 }), out int managedHam, out double managedSim);
+    NativeCore.UseNative = true;
+    Operators.InnerRectangle1(square, out int nRow1, out int nCol1, out int nRow2, out int nCol2);
+    Operators.HammingDistance(square, new Region(6, 6, new[] { 1, 2, 3 }, new[] { 2, 2, 2 }, new[] { 3, 3, 3 }), out int nativeHam, out double nativeSim);
+    NativeCore.UseNative = previous;
+    if (mRow1 != nRow1 || mCol1 != nCol1 || nRow1 != 1 || nCol1 != 1 || nRow2 != 3 || nCol2 != 3)
+        throw new InvalidOperationException("內接矩形和預期不同");
+    if (managedHam != nativeHam || nativeHam != 6 || Math.Abs(nativeSim - managedSim) > 1e-12)
+        throw new InvalidOperationException("漢明距離和預期不同");
+    Operators.HammingDistance(empty, empty, out int emptyHam, out double emptySim);
+    if (emptyHam != 0 || emptySim != 1)
+        throw new InvalidOperationException("兩個空區域應距離 0 相似 1");
+    var kept = Operators.SelectRegionPoint(new[] { square, dot }, new[] { 2.0 }, new[] { 2.0 });
+    if (kept.Length != 2)
+        throw new InvalidOperationException("點 (2,2) 應同時留下方塊和單點");
+    var missed = Operators.SelectRegionPoint(new[] { square }, new[] { 0.0 }, new[] { 0.0 });
+    if (missed.Length != 0)
+        throw new InvalidOperationException("沒碰到的點應得到空集合");
+    var blank = Operators.GenEmptyRegion();
+    if (blank.Width != 640 || blank.Height != 480 || blank.Area != 0)
+        throw new InvalidOperationException("空區域預設應是 640x480");
 }
 
 static void CompareRegionGeom(Region block)

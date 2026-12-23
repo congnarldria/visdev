@@ -279,6 +279,35 @@ public static class NativeCore
         int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_contour(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, int[]? outRows, int[]? outColumns, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_projective(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, double[] hom, int homCount,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_junctions(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height,
+        int[]? endRows, int[]? endColumns, int[]? endLengths, int endCapacity, out int endWritten,
+        int[]? jointRows, int[]? jointColumns, int[]? jointLengths, int jointCapacity, out int jointWritten);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_inner_rectangle1(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, out int row1, out int column1, out int row2, out int column2);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_hamming(
+        int[] rows1, int[] columns1, int[] lengths1, int count1,
+        int[] rows2, int[] columns2, int[] lengths2, int count2,
+        int width, int height, out int distance, out double similarity);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_from_runs(
         int[] rows, int[] begins, int[] ends, int count,
         int width, int height,
@@ -3261,4 +3290,117 @@ public static class NativeCore
 
     public static bool TryRegionFromRuns(int[] rows, int[] begins, int[] ends, int width, int height, out Region region)
         => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_from_runs(rows, begins, ends, rows.Length, width, height, r, c, l, cap, out written), width, height, out region);
+
+    public static bool TryRegionContour(Region region, out int[] rows, out int[] columns)
+    {
+        rows = Array.Empty<int>();
+        columns = Array.Empty<int>();
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = vizion_region_contour(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, null, null, 0, out int count);
+            if (code != 0)
+                return false;
+            if (count == 0)
+                return true;
+            rows = new int[count];
+            columns = new int[count];
+            code = vizion_region_contour(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, rows, columns, count, out int written);
+            return code == 0 && written == count;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionProjective(Region region, double[] hom, out Region warped)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_projective(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, hom, hom.Length, r, c, l, cap, out written), region.Width, region.Height, out warped);
+
+    public static bool TryRegionJunctions(Region region, out Region ends, out Region joints)
+    {
+        ends = new Region(region.Width, region.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        joints = ends;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = vizion_region_junctions(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height,
+                null, null, null, 0, out int endCount, null, null, null, 0, out int jointCount);
+            if (code != 0)
+                return false;
+            int[] endRows = endCount == 0 ? Array.Empty<int>() : new int[endCount];
+            int[] endCols = endCount == 0 ? Array.Empty<int>() : new int[endCount];
+            int[] endLens = endCount == 0 ? Array.Empty<int>() : new int[endCount];
+            int[] jointRows = jointCount == 0 ? Array.Empty<int>() : new int[jointCount];
+            int[] jointCols = jointCount == 0 ? Array.Empty<int>() : new int[jointCount];
+            int[] jointLens = jointCount == 0 ? Array.Empty<int>() : new int[jointCount];
+            code = vizion_region_junctions(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height,
+                endCount == 0 ? null : endRows, endCount == 0 ? null : endCols, endCount == 0 ? null : endLens, endCount, out int endWritten,
+                jointCount == 0 ? null : jointRows, jointCount == 0 ? null : jointCols, jointCount == 0 ? null : jointLens, jointCount, out int jointWritten);
+            if (code != 0 || endWritten != endCount || jointWritten != jointCount)
+                return false;
+            ends = new Region(region.Width, region.Height, endRows, endCols, endLens);
+            joints = new Region(region.Width, region.Height, jointRows, jointCols, jointLens);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionInnerRectangle1(Region region, out int row1, out int column1, out int row2, out int column2)
+    {
+        row1 = column1 = row2 = column2 = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_region_inner_rectangle1(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, out row1, out column1, out row2, out column2) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionHamming(Region left, Region right, out int distance, out double similarity)
+    {
+        distance = 0;
+        similarity = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_region_hamming(left.Rows, left.Columns, left.Lengths, left.Rows.Length,
+                right.Rows, right.Columns, right.Lengths, right.Rows.Length,
+                left.Width, left.Height, out distance, out similarity) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
 }
