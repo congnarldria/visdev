@@ -7689,8 +7689,9 @@ static void CompareGauge()
     double batch60 = CompareBatch60();
     double batch61 = CompareBatch61();
     double batch62 = CompareBatch62();
+    double batch63 = CompareBatch63();
 
-    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62);
+    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
 }
@@ -8321,6 +8322,187 @@ static double CompareBatch62()
     if (worst > 1e-9)
         throw new InvalidOperationException($"第 62 批原生與 C# 差 {worst}");
     Console.WriteLine($"第 62 批原生與 C# 最大差 {worst:0.0e+0}");
+    return worst;
+}
+
+static double CompareBatch63()
+{
+    double[] z90 = Operators.AxisAngleToQuat(0, 0, 1, Math.PI / 2);
+    ExpectGaugeNear("繞 z 九十度的 z", z90[2], 0.7071067811865475, 1e-15);
+    ExpectGaugeNear("繞 z 九十度的 w", z90[3], 0.7071067811865476, 1e-15);
+    double[] scaled = Operators.AxisAngleToQuat(0, 0, 2, Math.PI / 2);
+    ExpectGaugeNear("未歸一化軸", scaled[2], z90[2], 0);
+    double[] zero = Operators.AxisAngleToQuat(0, 0, 1, 0);
+    ExpectGaugeNear("角度 0 的 w", zero[3], 1, 0);
+    double[] half = Operators.AxisAngleToQuat(0, 0, 1, Math.PI);
+    ExpectGaugeNear("角度 π 的 z", half[2], 1, 0);
+    ExpectGaugeNear("角度 π 的 w", half[3], 0, 0);
+    double[] neg = Operators.AxisAngleToQuat(0, 0, 1, -Math.PI / 2);
+    ExpectGaugeNear("負角度的 z", neg[2], -0.7071067811865475, 1e-15);
+    ExpectGaugeThrow(() => Operators.AxisAngleToQuat(0, 0, 0, 1), "旋轉軸長度是 0");
+    double[] nanAxis = Operators.AxisAngleToQuat(double.NaN, 0, 1, 0.2);
+    if (!double.IsNaN(nanAxis[0]) || !double.IsNaN(nanAxis[3]))
+        throw new InvalidOperationException("NaN 軸應得到 NaN 四元數");
+
+    double[] x90 = Operators.AxisAngleToQuat(1, 0, 0, Math.PI / 2);
+    double[] composed = Operators.QuatCompose(z90, x90);
+    ExpectGaugeNear("先 x 再 z 的 x", composed[0], 0.5, 1e-15);
+    ExpectGaugeNear("先 x 再 z 的 y", composed[1], 0.5, 1e-12);
+    double[] swapped = Operators.QuatCompose(x90, z90);
+    ExpectGaugeNear("左右對調後的 y", swapped[1], -0.5, 1e-12);
+    ExpectGaugeThrow(() => Operators.QuatCompose(new[] { 0.0, 0, 0, 0 }, z90), "四元數長度是 0");
+    ExpectGaugeThrow(() => Operators.QuatNormalize(new[] { 1.0, 2, 3 }), "4 個數");
+
+    double[] conjugated = Operators.QuatConjugate(z90);
+    ExpectGaugeNear("共軛的 z", conjugated[2], -z90[2], 1e-15);
+    double[] normalized = Operators.QuatNormalize(new[] { 0.0, 0, 2, 2 });
+    ExpectGaugeNear("非單位歸一化", normalized[2], 0.7071067811865475, 1e-15);
+    ExpectGaugeThrow(() => Operators.QuatNormalize(new[] { 0.0, 0, 0, 0 }), "四元數長度是 0");
+    double[] inverted = Operators.QuatInvert(new[] { 0.0, 0, 2, 2 });
+    ExpectGaugeNear("非單位取反", inverted[2], -0.7071067811865475, 1e-15);
+    ExpectGaugeThrow(() => Operators.QuatInvert(new[] { 0.0, 0, 0, 0 }), "四元數長度是 0");
+    ExpectGaugeThrow(() => Operators.QuatInvert(new[] { 1e-7, 0, 0, 0 }), "四元數長度是 0");
+    double[] tiny = Operators.QuatInvert(new[] { 1e-6, 0, 0, 0 });
+    ExpectGaugeNear("剛好過門檻的取反", tiny[0], -1, 0);
+    double[] nanQuat = Operators.QuatNormalize(new[] { double.NaN, 0, 0, 1 });
+    if (!double.IsNaN(nanQuat[0]))
+        throw new InvalidOperationException("NaN 四元數歸一化應得到 NaN");
+    double[] infQuat = Operators.QuatNormalize(new[] { double.PositiveInfinity, 0, 0, 1 });
+    if (!double.IsNaN(infQuat[0]) || infQuat[1] != 0)
+        throw new InvalidOperationException("無限大四元數的歸一化結果不對");
+
+    double[] hom = Operators.QuatToHomMat3d(z90);
+    if (hom.Length != 12)
+        throw new InvalidOperationException("四元數矩陣應是 12 個數");
+    ExpectGaugeNear("旋轉矩陣第一列第二欄", hom[1], -1, 1e-12);
+    ExpectGaugeNear("旋轉矩陣第二列第一欄", hom[4], 1, 1e-12);
+    ExpectGaugeNear("旋轉矩陣平移", hom[3], 0, 0);
+    double[] opposite = Operators.QuatToHomMat3d(new[] { -z90[0], -z90[1], -z90[2], -z90[3] });
+    for (int i = 0; i < 12; i++)
+        ExpectGaugeNear("雙覆蓋矩陣", opposite[i], hom[i], 1e-12);
+    ExpectGaugeThrow(() => Operators.QuatToHomMat3d(new[] { 0.0, 0, 0, 0 }), "四元數長度是 0");
+
+    double[] pose = Operators.QuatToPose(z90);
+    ExpectGaugeNear("四元數姿態 Rz", pose[5], Math.PI / 2, 1e-12);
+    ExpectGaugeNear("四元數姿態型別", pose[6], 0, 0);
+    double[] poseNeg = Operators.QuatToPose(new[] { -z90[0], -z90[1], -z90[2], -z90[3] });
+    ExpectGaugeNear("雙覆蓋姿態", poseNeg[5], pose[5], 1e-12);
+    double[] back = Operators.PoseToQuat(pose);
+    if (back[0] * z90[0] + back[1] * z90[1] + back[2] * z90[2] + back[3] * z90[3] < 0)
+        back = new[] { -back[0], -back[1], -back[2], -back[3] };
+    ExpectGaugeNear("姿態來回 z", back[2], z90[2], 1e-12);
+    double[] ignored = Operators.PoseToQuat(new[] { 9.0, 8, 7, 0, 0, Math.PI / 2, 0 });
+    ExpectGaugeNear("平移不進四元數", ignored[2], z90[2], 1e-12);
+    double[] flipped = Operators.PoseToQuat(new[] { 0.0, 0, 0, 0, 0, Math.PI / 2, 2 });
+    ExpectGaugeNear("型別碼 2 的反向 z", flipped[2], -z90[2], 1e-12);
+    ExpectGaugeThrow(() => Operators.PoseToQuat(new[] { 0.0, 0, 0, 0, 0, 0, 3 }), "0、1 或 2");
+    double[] gimbal = Operators.QuatToPose(Operators.AxisAngleToQuat(0, 1, 0, Math.PI / 2));
+    ExpectGaugeNear("萬向節鎖 Ry", gimbal[4], Math.PI / 2, 1e-12);
+    ExpectGaugeNear("萬向節鎖 Rx", gimbal[3], 0, 1e-12);
+
+    var spun = Operators.QuatRotatePoint(z90, new[] { 1.0 }, new[] { 0.0 }, new[] { 0.0 });
+    ExpectGaugeNear("四元數轉點 x", spun.Qx[0], 0, 1e-12);
+    ExpectGaugeNear("四元數轉點 y", spun.Qy[0], 1, 1e-12);
+    var matrixSpun = Operators.AffineTransPoint3d(hom, new[] { 1.0 }, new[] { 0.0 }, new[] { 0.0 });
+    ExpectGaugeNear("和矩陣旋轉一致", spun.Qy[0], matrixSpun.Qy[0], 0);
+    var batch = Operators.QuatRotatePoint(z90, new[] { 1.0, 0 }, new[] { 0.0, 1 }, new[] { 0.0, 0 });
+    if (batch.Qx.Length != 2 || batch.Qx[0] != 0 || batch.Qy[1] != 0 || batch.Qx[1] != -1)
+        throw new InvalidOperationException("一批點的四元數旋轉不對");
+
+    var canvas = ImageBuffer.Gray(8, 8, new byte[64]);
+    Region block = Operators.Rectangle(canvas, 3, 3, 5, 5);
+    Region[] polar = Operators.PolarTransRegion(block, 4, 4, 0, Math.PI * 2, 0, 4, 8, 4);
+    if (polar.Length != 1 || polar[0].Width != 8 || polar[0].Height != 4)
+        throw new InvalidOperationException("極座標區域尺寸不對");
+    byte[] polarMask = SplitMaskOf(polar[0]);
+    if (polarMask[0] != 255 || polarMask[16] != 0 || polarMask[17] != 255 || polarMask[24] != 0)
+        throw new InvalidOperationException("極座標區域取樣和參考不同");
+    Region[] restored = Operators.PolarTransRegionInv(polar, 4, 4, 0, Math.PI * 2, 0, 4, 8, 8);
+    if (restored.Length != 1 || restored[0].Area != 17)
+        throw new InvalidOperationException($"來回還原面積應是 17，得到 {(restored.Length == 0 ? 0 : restored[0].Area)}");
+    Region empty = new(8, 8, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    if (Operators.PolarTransRegion(empty, 4, 4, 0, Math.PI * 2, 0, 4, 8, 4).Length != 0)
+        throw new InvalidOperationException("空區域展開後應沒有物件");
+    Region far = Operators.Rectangle(canvas, 0, 0, 1, 1);
+    if (Operators.PolarTransRegion(far, 4, 4, 0, Math.PI * 2, 0, 1, 8, 4).Length != 0)
+        throw new InvalidOperationException("落在半徑範圍外的區域應被丟掉");
+    Region[] kept = Operators.PolarTransRegion(block, 4, 4, 0, 0, 0, 4, 8, 4);
+    if (kept.Length != 1)
+        throw new InvalidOperationException("正向角度範圍是 0 時仍應能展開");
+    Region[] reverse = Operators.PolarTransRegion(block, 4, 4, Math.PI * 2, 0, 0, 4, 8, 4);
+    if (reverse.Length != 1 || reverse[0].Area != polar[0].Area)
+        throw new InvalidOperationException("反向角度展開的面積應相同");
+    ExpectGaugeThrow(() => Operators.PolarTransRegion(block, 4, 4, 0, Math.PI * 2, 0, 4, 0, 4), "寬高至少要 1");
+    ExpectGaugeThrow(() => Operators.PolarTransRegionInv(polar, 4, 4, 0, 0, 0, 4, 8, 8), "範圍不能是 0");
+    Region[] nanPolar = Operators.PolarTransRegion(block, double.NaN, 4, 0, Math.PI * 2, 0, 4, 8, 4);
+    if (nanPolar.Length != 0)
+        throw new InvalidOperationException("NaN 中心展開後應是空區域");
+    Region left = Operators.Rectangle(canvas, 3, 3, 4, 4);
+    Region right = Operators.Rectangle(canvas, 3, 5, 4, 6);
+    Region[] two = Operators.PolarTransRegion(new[] { left, right }, 4, 4, 0, Math.PI * 2, 0, 4, 8, 4);
+    if (two.Length != 2)
+        throw new InvalidOperationException("兩個物件應各自展開");
+
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    double[] managedZ = Operators.AxisAngleToQuat(0, 0, 1, Math.PI / 2);
+    double[] managedCompose = Operators.QuatCompose(managedZ, Operators.AxisAngleToQuat(1, 0, 0, Math.PI / 2));
+    double[] managedInv = Operators.QuatInvert(new[] { 0.0, 0, 2, 2 });
+    double[] managedHom = Operators.QuatToHomMat3d(managedZ);
+    double[] managedPose = Operators.QuatToPose(managedZ);
+    double[] managedBack = Operators.PoseToQuat(managedPose);
+    var managedSpun = Operators.QuatRotatePoint(managedZ, new[] { 0.5, -1.25 }, new[] { 2.0, 0.75 }, new[] { -0.5, 1.5 });
+    Region[] managedPolar = Operators.PolarTransRegion(block, 4, 4, 0, Math.PI * 2, 0, 4, 8, 4);
+    Region[] managedInvRegion = Operators.PolarTransRegionInv(managedPolar, 4, 4, 0, Math.PI * 2, 0, 4, 8, 8);
+    NativeCore.UseNative = true;
+    double[] nativeZ = Operators.AxisAngleToQuat(0, 0, 1, Math.PI / 2);
+    double[] nativeCompose = Operators.QuatCompose(nativeZ, Operators.AxisAngleToQuat(1, 0, 0, Math.PI / 2));
+    double[] nativeInv = Operators.QuatInvert(new[] { 0.0, 0, 2, 2 });
+    double[] nativeHom = Operators.QuatToHomMat3d(nativeZ);
+    double[] nativePose = Operators.QuatToPose(nativeZ);
+    double[] nativeBack = Operators.PoseToQuat(nativePose);
+    var nativeSpun = Operators.QuatRotatePoint(nativeZ, new[] { 0.5, -1.25 }, new[] { 2.0, 0.75 }, new[] { -0.5, 1.5 });
+    Region[] nativePolar = Operators.PolarTransRegion(block, 4, 4, 0, Math.PI * 2, 0, 4, 8, 4);
+    Region[] nativeInvRegion = Operators.PolarTransRegionInv(nativePolar, 4, 4, 0, Math.PI * 2, 0, 4, 8, 8);
+    NativeCore.UseNative = previous;
+
+    double worst = QuatDiff(nativeZ, managedZ);
+    worst = Math.Max(worst, QuatDiff(nativeCompose, managedCompose));
+    worst = Math.Max(worst, QuatDiff(nativeInv, managedInv));
+    worst = Math.Max(worst, Hom3Diff(nativeHom, managedHom));
+    worst = Math.Max(worst, PoseDiff(nativePose, managedPose));
+    worst = Math.Max(worst, QuatDiff(nativeBack, managedBack));
+    worst = Math.Max(worst, Point3Diff(nativeSpun, managedSpun));
+    worst = Math.Max(worst, RegionMaskDiff(nativePolar, managedPolar));
+    worst = Math.Max(worst, RegionMaskDiff(nativeInvRegion, managedInvRegion));
+    if (worst > 0)
+        throw new InvalidOperationException($"第 63 批原生與 C# 差 {worst}");
+    Console.WriteLine($"第 63 批原生與 C# 最大差 {worst:0.0e+0}");
+    return worst;
+}
+
+static double QuatDiff(double[] left, double[] right)
+{
+    double worst = 0;
+    for (int i = 0; i < 4; i++)
+        worst = Math.Max(worst, ProfileDiff(left[i], right[i]));
+    return worst;
+}
+
+static double RegionMaskDiff(Region[] left, Region[] right)
+{
+    if (left.Length != right.Length)
+        throw new InvalidOperationException("原生與 C# 的區域物件數不同");
+    double worst = 0;
+    for (int i = 0; i < left.Length; i++)
+    {
+        byte[] a = SplitMaskOf(left[i]);
+        byte[] b = SplitMaskOf(right[i]);
+        if (a.Length != b.Length)
+            throw new InvalidOperationException("原生與 C# 的區域尺寸不同");
+        for (int p = 0; p < a.Length; p++)
+            worst = Math.Max(worst, Math.Abs(a[p] - b[p]));
+    }
     return worst;
 }
 

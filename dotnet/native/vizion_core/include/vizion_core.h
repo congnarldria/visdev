@@ -2012,6 +2012,50 @@ VIZION_EXPORT int VIZION_CALL vizion_affine_trans_point_3d(
     const double* px, const double* py, const double* pz, int point_count,
     double* qx, double* qy, double* qz);
 
+/* 用軸和角度建立四元數。輸出 [x, y, z, w]。軸長度是 0 時回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_axis_angle_to_quat(
+    double axis_x, double axis_y, double axis_z, double angle, double* out4);
+
+/* 合成兩個四元數。先套用右邊，再套用左邊。長度是 0 時回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_quat_compose(
+    const double* left, int left_count, const double* right, int right_count, double* out4);
+
+/* 四元數共軛後再歸一化。長度是 0 時回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_quat_conjugate(const double* quat, int count, double* out4);
+
+/* 把四元數歸一化。長度是 0 時回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_quat_normalize(const double* quat, int count, double* out4);
+
+/* 四元數取反：共軛除以長度平方後再歸一化。長度平方小於 1e-12 時回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_quat_invert(const double* quat, int count, double* out4);
+
+/* 四元數轉成 12 個數的旋轉矩陣，平移是 0。長度是 0 時回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_quat_to_hom_mat3d(const double* quat, int count, double* out12);
+
+/* 姿態的旋轉轉成四元數。平移忽略。型別碼無效回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_pose_to_quat(const double* pose, int count, double* out4);
+
+/* 四元數轉成平移為 0、型別碼 0 的 gba 姿態。長度是 0 時回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_quat_to_pose(const double* quat, int count, double* out7);
+
+/* 用四元數旋轉一批點。座標是 x、y、z。長度是 0 時回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_quat_rotate_point(
+    const double* quat, int count,
+    const double* px, const double* py, const double* pz, int point_count,
+    double* qx, double* qy, double* qz);
+
+/* 把區域遮罩展開成極座標。取樣與 polar_trans_image_ext 的最近鄰相同。 */
+VIZION_EXPORT int VIZION_CALL vizion_polar_trans_region(
+    const uint8_t* src, int src_w, int src_h,
+    double row, double column, double angle_start, double angle_end,
+    double radius_start, double radius_end, int width, int height, uint8_t* dst);
+
+/* 把極座標區域遮罩還原。角度或半徑範圍是 0 時回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_polar_trans_region_inv(
+    const uint8_t* src, int src_w, int src_h,
+    double row, double column, double angle_start, double angle_end,
+    double radius_start, double radius_end, int width, int height, uint8_t* dst);
+
 VIZION_EXPORT int VIZION_CALL vizion_image_geom_selftest(void);
 
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);

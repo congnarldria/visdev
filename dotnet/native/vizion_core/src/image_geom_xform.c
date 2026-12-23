@@ -2569,3 +2569,323 @@ int vizion_affine_trans_point_3d(
     }
     return 0;
 }
+
+/* 四元數固定收 4 個數，順序是 x、y、z、w。 */
+static int quat_load(const double* nums, int count, double quat[4])
+{
+    int index;
+    if (!nums || count != 4)
+        return -1;
+    for (index = 0; index < 4; index++)
+        quat[index] = nums[index];
+    return 0;
+}
+
+/* 長度小於 1e-12 視為 0。NaN 的比較是假，結果跟著變成非有限數。 */
+static int quat_unit(const double quat[4], double out[4])
+{
+    double length = sqrt(quat[0] * quat[0] + quat[1] * quat[1] + quat[2] * quat[2] + quat[3] * quat[3]);
+    int index;
+    if (length < 1e-12)
+        return -2;
+    for (index = 0; index < 4; index++)
+        out[index] = quat[index] / length;
+    return 0;
+}
+
+/* 先歸一化再把接近整數的分量收成整數。 */
+static int quat_store(const double quat[4], double* out4)
+{
+    double unit[4];
+    int code = quat_unit(quat, unit);
+    int index;
+    if (code != 0)
+        return code;
+    for (index = 0; index < 4; index++)
+        out4[index] = tidy_mat(unit[index]);
+    return 0;
+}
+
+/* Hamilton 乘積。左邊乘右邊，點會先經過右邊的旋轉。 */
+static void quat_mul(const double left[4], const double right[4], double out[4])
+{
+    double lx = left[0], ly = left[1], lz = left[2], lw = left[3];
+    double rx = right[0], ry = right[1], rz = right[2], rw = right[3];
+    out[0] = lw * rx + lx * rw + ly * rz - lz * ry;
+    out[1] = lw * ry - lx * rz + ly * rw + lz * rx;
+    out[2] = lw * rz + lx * ry - ly * rx + lz * rw;
+    out[3] = lw * rw - lx * rx - ly * ry - lz * rz;
+}
+
+/* 單位四元數轉成 3×3 旋轉。列優先。 */
+static void quat_to_rotation(const double quat[4], double rotation[9])
+{
+    double x = quat[0], y = quat[1], z = quat[2], w = quat[3];
+    rotation[0] = 1.0 - 2.0 * (y * y + z * z);
+    rotation[1] = 2.0 * (x * y - z * w);
+    rotation[2] = 2.0 * (x * z + y * w);
+    rotation[3] = 2.0 * (x * y + z * w);
+    rotation[4] = 1.0 - 2.0 * (x * x + z * z);
+    rotation[5] = 2.0 * (y * z - x * w);
+    rotation[6] = 2.0 * (x * z - y * w);
+    rotation[7] = 2.0 * (y * z + x * w);
+    rotation[8] = 1.0 - 2.0 * (x * x + y * y);
+}
+
+/* Shepperd 分支把旋轉矩陣收成四元數，再歸一化。q 與 -q 代表同一個旋轉。 */
+static int rotation_to_quat(const double rotation[9], double quat[4])
+{
+    double trace = rotation[0] + rotation[4] + rotation[8];
+    double scale, raw[4];
+    if (trace > 0.0) {
+        scale = sqrt(trace + 1.0) * 2.0;
+        raw[3] = 0.25 * scale;
+        raw[0] = (rotation[7] - rotation[5]) / scale;
+        raw[1] = (rotation[2] - rotation[6]) / scale;
+        raw[2] = (rotation[3] - rotation[1]) / scale;
+    } else if (rotation[0] > rotation[4] && rotation[0] > rotation[8]) {
+        scale = sqrt(1.0 + rotation[0] - rotation[4] - rotation[8]) * 2.0;
+        raw[3] = (rotation[7] - rotation[5]) / scale;
+        raw[0] = 0.25 * scale;
+        raw[1] = (rotation[1] + rotation[3]) / scale;
+        raw[2] = (rotation[2] + rotation[6]) / scale;
+    } else if (rotation[4] > rotation[8]) {
+        scale = sqrt(1.0 + rotation[4] - rotation[0] - rotation[8]) * 2.0;
+        raw[3] = (rotation[2] - rotation[6]) / scale;
+        raw[0] = (rotation[1] + rotation[3]) / scale;
+        raw[1] = 0.25 * scale;
+        raw[2] = (rotation[5] + rotation[7]) / scale;
+    } else {
+        scale = sqrt(1.0 + rotation[8] - rotation[0] - rotation[4]) * 2.0;
+        raw[3] = (rotation[3] - rotation[1]) / scale;
+        raw[0] = (rotation[2] + rotation[6]) / scale;
+        raw[1] = (rotation[5] + rotation[7]) / scale;
+        raw[2] = 0.25 * scale;
+    }
+    return quat_unit(raw, quat);
+}
+
+/* 最近鄰取樣。座標不是有限數時當成畫布外，回傳 0。 */
+static uint8_t sample_nearest_mask(const uint8_t* src, int width, int height, double col, double row)
+{
+    int ix, iy;
+    if (!isfinite(col) || !isfinite(row))
+        return 0;
+    ix = (int)rint(col);
+    iy = (int)rint(row);
+    if (ix < 0 || iy < 0 || ix >= width || iy >= height)
+        return 0;
+    return src[(size_t)iy * (size_t)width + (size_t)ix] ? 255 : 0;
+}
+
+/* 用軸和角度建立四元數。軸先歸一化，角度取一半的正弦與餘弦。 */
+int vizion_axis_angle_to_quat(double axis_x, double axis_y, double axis_z, double angle, double* out4)
+{
+    double length = sqrt(axis_x * axis_x + axis_y * axis_y + axis_z * axis_z);
+    double half, scale, quat[4];
+    if (!out4)
+        return -1;
+    if (length < 1e-12)
+        return -2;
+    axis_x /= length;
+    axis_y /= length;
+    axis_z /= length;
+    half = angle * 0.5;
+    scale = sin(half);
+    quat[0] = axis_x * scale;
+    quat[1] = axis_y * scale;
+    quat[2] = axis_z * scale;
+    quat[3] = cos(half);
+    return quat_store(quat, out4);
+}
+
+/* 兩個四元數先各自歸一化，再做左邊乘右邊，最後再歸一化。 */
+int vizion_quat_compose(
+    const double* left, int left_count, const double* right, int right_count, double* out4)
+{
+    double left_raw[4], right_raw[4], left_unit[4], right_unit[4], composed[4];
+    int code;
+    if (!out4 || quat_load(left, left_count, left_raw) != 0 || quat_load(right, right_count, right_raw) != 0)
+        return -1;
+    code = quat_unit(left_raw, left_unit);
+    if (code != 0)
+        return code;
+    code = quat_unit(right_raw, right_unit);
+    if (code != 0)
+        return code;
+    quat_mul(left_unit, right_unit, composed);
+    return quat_store(composed, out4);
+}
+
+/* 向量部分變號後再歸一化，所以非單位四元數的共軛也會變成單位四元數。 */
+int vizion_quat_conjugate(const double* quat, int count, double* out4)
+{
+    double raw[4];
+    if (!out4 || quat_load(quat, count, raw) != 0)
+        return -1;
+    raw[0] = -raw[0];
+    raw[1] = -raw[1];
+    raw[2] = -raw[2];
+    return quat_store(raw, out4);
+}
+
+/* 長度變成 1。長度是 0 時失敗。 */
+int vizion_quat_normalize(const double* quat, int count, double* out4)
+{
+    double raw[4];
+    if (!out4 || quat_load(quat, count, raw) != 0)
+        return -1;
+    return quat_store(raw, out4);
+}
+
+/* 共軛除以長度平方，再歸一化。單位四元數的反元素就是共軛。 */
+int vizion_quat_invert(const double* quat, int count, double* out4)
+{
+    double raw[4];
+    double length2;
+    if (!out4 || quat_load(quat, count, raw) != 0)
+        return -1;
+    length2 = raw[0] * raw[0] + raw[1] * raw[1] + raw[2] * raw[2] + raw[3] * raw[3];
+    if (length2 < 1e-12)
+        return -2;
+    raw[0] = -raw[0] / length2;
+    raw[1] = -raw[1] / length2;
+    raw[2] = -raw[2] / length2;
+    raw[3] = raw[3] / length2;
+    return quat_store(raw, out4);
+}
+
+/* 四元數轉成只含旋轉的三維矩陣。平移是 0。 */
+int vizion_quat_to_hom_mat3d(const double* quat, int count, double* out12)
+{
+    double raw[4], unit[4], rotation[9], matrix[12];
+    int code, row, col;
+    if (!out12 || quat_load(quat, count, raw) != 0)
+        return -1;
+    code = quat_unit(raw, unit);
+    if (code != 0)
+        return code;
+    quat_to_rotation(unit, rotation);
+    for (row = 0; row < 3; row++) {
+        for (col = 0; col < 3; col++)
+            matrix[row * 4 + col] = rotation[row * 3 + col];
+        matrix[row * 4 + 3] = 0.0;
+    }
+    hom3_store(matrix, out12);
+    return 0;
+}
+
+/* 只用姿態還原後的旋轉，平移不放進四元數。型別碼 2 會先轉置旋轉。 */
+int vizion_pose_to_quat(const double* pose, int count, double* out4)
+{
+    double matrix[12], rotation[9], quat[4];
+    int code, row, col;
+    if (!pose || !out4 || count != 7)
+        return -1;
+    code = pose_matrix_of(pose, matrix);
+    if (code != 0)
+        return code;
+    for (row = 0; row < 3; row++) {
+        for (col = 0; col < 3; col++)
+            rotation[row * 3 + col] = matrix[row * 4 + col];
+    }
+    code = rotation_to_quat(rotation, quat);
+    if (code != 0)
+        return code;
+    return quat_store(quat, out4);
+}
+
+/* 四元數轉成平移為 0 的姿態。旋轉用 gba 拆開，型別碼是 0。 */
+int vizion_quat_to_pose(const double* quat, int count, double* out7)
+{
+    double raw[4], unit[4], rotation[9];
+    double rx, ry, rz;
+    int code;
+    if (!out7 || quat_load(quat, count, raw) != 0)
+        return -1;
+    code = quat_unit(raw, unit);
+    if (code != 0)
+        return code;
+    quat_to_rotation(unit, rotation);
+    angles_gba(rotation, &rx, &ry, &rz);
+    out7[0] = 0.0;
+    out7[1] = 0.0;
+    out7[2] = 0.0;
+    out7[3] = tidy_mat(rx);
+    out7[4] = tidy_mat(ry);
+    out7[5] = tidy_mat(rz);
+    out7[6] = 0.0;
+    return 0;
+}
+
+/* 先把四元數收成旋轉矩陣，再呼叫三維點轉換。 */
+int vizion_quat_rotate_point(
+    const double* quat, int count,
+    const double* px, const double* py, const double* pz, int point_count,
+    double* qx, double* qy, double* qz)
+{
+    double matrix[12];
+    int code = vizion_quat_to_hom_mat3d(quat, count, matrix);
+    if (code != 0)
+        return code;
+    return vizion_affine_trans_point_3d(matrix, 12, px, py, pz, point_count, qx, qy, qz);
+}
+
+/* 把區域遮罩依極座標最近鄰展開。角度與半徑用 endpoint=False 的 float32 等分。 */
+int vizion_polar_trans_region(
+    const uint8_t* src, int src_w, int src_h,
+    double row, double column, double angle_start, double angle_end,
+    double radius_start, double radius_end, int width, int height, uint8_t* dst)
+{
+    int out_row, out_col;
+    if (!src || !dst || src_w < 1 || src_h < 1 || width < 1 || height < 1)
+        return -1;
+    for (out_row = 0; out_row < height; out_row++) {
+        float radius = linspace_open(radius_start, radius_end, height, out_row);
+        for (out_col = 0; out_col < width; out_col++) {
+            float angle = linspace_open(angle_start, angle_end, width, out_col);
+            float map_x = (float)(column + (double)(radius * cosf(angle)));
+            float map_y = (float)(row + (double)(radius * sinf(angle)));
+            dst[(size_t)out_row * (size_t)width + (size_t)out_col] =
+                sample_nearest_mask(src, src_w, src_h, map_x, map_y);
+        }
+    }
+    return 0;
+}
+
+/* 把極座標區域遮罩還原。每個輸出像素用半徑與反正切回到極座標圖再取最近鄰。 */
+int vizion_polar_trans_region_inv(
+    const uint8_t* src, int src_w, int src_h,
+    double row, double column, double angle_start, double angle_end,
+    double radius_start, double radius_end, int width, int height, uint8_t* dst)
+{
+    int out_row, out_col;
+    double span, radial;
+    const double pi = 3.14159265358979323846;
+    if (!src || !dst || src_w < 1 || src_h < 1 || width < 1 || height < 1)
+        return -1;
+    span = angle_end - angle_start;
+    radial = radius_end - radius_start;
+    if (fabs(span) < 1e-12 || fabs(radial) < 1e-12)
+        return -2;
+    for (out_row = 0; out_row < height; out_row++) {
+        for (out_col = 0; out_col < width; out_col++) {
+            double delta_row = (double)out_row - row;
+            double delta_col = (double)out_col - column;
+            double radius = hypot(delta_row, delta_col);
+            double angle = atan2(delta_row, delta_col);
+            float map_x, map_y;
+            if (span > 0.0) {
+                if (angle < angle_start - 1e-6)
+                    angle += 2.0 * pi;
+            } else if (angle > angle_start + 1e-6) {
+                angle -= 2.0 * pi;
+            }
+            map_x = (float)((angle - angle_start) / span * (double)src_w);
+            map_y = (float)((radius - radius_start) / radial * (double)src_h);
+            dst[(size_t)out_row * (size_t)width + (size_t)out_col] =
+                sample_nearest_mask(src, src_w, src_h, map_x, map_y);
+        }
+    }
+    return 0;
+}

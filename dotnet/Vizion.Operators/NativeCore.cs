@@ -8166,4 +8166,200 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_affine_trans_point_3d(double[] matrix, int count, double[] px, double[] py, double[] pz, int pointCount, double[] qx, double[] qy, double[] qz);
+
+    public static bool TryAxisAngleToQuat(double axisX, double axisY, double axisZ, double angle, out double[] quat, out int bad)
+    {
+        quat = new double[4];
+        bad = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = vizion_axis_angle_to_quat(axisX, axisY, axisZ, angle, quat);
+            if (code == -2)
+            {
+                bad = 3;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryQuatCompose(double[] left, double[] right, out double[] composed, out int bad)
+        => TryQuatPair(vizion_quat_compose, left, right, out composed, out bad);
+
+    public static bool TryQuatConjugate(double[] quat, out double[] conjugated, out int bad)
+        => TryQuatUnary(vizion_quat_conjugate, quat, out conjugated, out bad);
+
+    public static bool TryQuatNormalize(double[] quat, out double[] normalized, out int bad)
+        => TryQuatUnary(vizion_quat_normalize, quat, out normalized, out bad);
+
+    public static bool TryQuatInvert(double[] quat, out double[] inverted, out int bad)
+        => TryQuatUnary(vizion_quat_invert, quat, out inverted, out bad);
+
+    public static bool TryQuatToHomMat3d(double[] quat, out double[] matrix, out int bad)
+    {
+        matrix = new double[12];
+        bad = 0;
+        if (!IsLoaded || !UseNative || quat == null)
+            return false;
+        try
+        {
+            int code = vizion_quat_to_hom_mat3d(quat, quat.Length, matrix);
+            if (code == -2)
+            {
+                bad = 2;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryPoseToQuat(double[] pose, out double[] quat, out int bad)
+    {
+        quat = new double[4];
+        bad = 0;
+        if (!IsLoaded || !UseNative || pose == null)
+            return false;
+        try
+        {
+            int code = vizion_pose_to_quat(pose, pose.Length, quat);
+            if (code == -2 || code == -1)
+            {
+                bad = 2;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryQuatToPose(double[] quat, out double[] pose, out int bad)
+    {
+        pose = new double[7];
+        bad = 0;
+        if (!IsLoaded || !UseNative || quat == null)
+            return false;
+        try
+        {
+            int code = vizion_quat_to_pose(quat, quat.Length, pose);
+            if (code == -2)
+            {
+                bad = 2;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryPolarTransRegion(byte[] src, int srcWidth, int srcHeight, double row, double column, double angleStart, double angleEnd, double radiusStart, double radiusEnd, int width, int height, byte[] dst)
+    {
+        if (!IsLoaded || !UseNative || src == null || dst == null)
+            return false;
+        try
+        {
+            return vizion_polar_trans_region(src, srcWidth, srcHeight, row, column, angleStart, angleEnd, radiusStart, radiusEnd, width, height, dst) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryPolarTransRegionInv(byte[] src, int srcWidth, int srcHeight, double row, double column, double angleStart, double angleEnd, double radiusStart, double radiusEnd, int width, int height, byte[] dst, out bool flat)
+    {
+        flat = false;
+        if (!IsLoaded || !UseNative || src == null || dst == null)
+            return false;
+        try
+        {
+            int code = vizion_polar_trans_region_inv(src, srcWidth, srcHeight, row, column, angleStart, angleEnd, radiusStart, radiusEnd, width, height, dst);
+            if (code == -2)
+            {
+                flat = true;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    delegate int QuatUnaryCall(double[] quat, int count, double[] out4);
+    delegate int QuatPairCall(double[] left, int leftCount, double[] right, int rightCount, double[] out4);
+
+    static bool TryQuatUnary(QuatUnaryCall call, double[] quat, out double[] result, out int bad)
+    {
+        result = new double[4];
+        bad = 0;
+        if (!IsLoaded || !UseNative || quat == null)
+            return false;
+        try
+        {
+            int code = call(quat, quat.Length, result);
+            if (code == -2)
+            {
+                bad = 2;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    static bool TryQuatPair(QuatPairCall call, double[] left, double[] right, out double[] result, out int bad)
+    {
+        result = new double[4];
+        bad = 0;
+        if (!IsLoaded || !UseNative || left == null || right == null)
+            return false;
+        try
+        {
+            int code = call(left, left.Length, right, right.Length, result);
+            if (code == -2)
+            {
+                bad = 2;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_axis_angle_to_quat(double axisX, double axisY, double axisZ, double angle, double[] out4);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_quat_compose(double[] left, int leftCount, double[] right, int rightCount, double[] out4);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_quat_conjugate(double[] quat, int count, double[] out4);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_quat_normalize(double[] quat, int count, double[] out4);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_quat_invert(double[] quat, int count, double[] out4);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_quat_to_hom_mat3d(double[] quat, int count, double[] out12);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_pose_to_quat(double[] pose, int count, double[] out4);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_quat_to_pose(double[] quat, int count, double[] out7);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_polar_trans_region(byte[] src, int srcWidth, int srcHeight, double row, double column, double angleStart, double angleEnd, double radiusStart, double radiusEnd, int width, int height, byte[] dst);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_polar_trans_region_inv(byte[] src, int srcWidth, int srcHeight, double row, double column, double angleStart, double angleEnd, double radiusStart, double radiusEnd, int width, int height, byte[] dst);
 }

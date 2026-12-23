@@ -3787,6 +3787,92 @@ sealed class ProgramRun
                 }
                 return;
             }
+            case "axis_angle_to_quat":
+            {
+                Need(args, 5);
+                Set(args[4], Operators.AxisAngleToQuat(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3])));
+                return;
+            }
+            case "quat_compose":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.QuatCompose(NumList(args[0]), NumList(args[1])));
+                return;
+            }
+            case "quat_conjugate":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.QuatConjugate(NumList(args[0])));
+                return;
+            }
+            case "quat_normalize":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.QuatNormalize(NumList(args[0])));
+                return;
+            }
+            case "quat_invert":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.QuatInvert(NumList(args[0])));
+                return;
+            }
+            case "quat_to_hom_mat3d":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.QuatToHomMat3d(NumList(args[0])));
+                return;
+            }
+            case "pose_to_quat":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.PoseToQuat(NumList(args[0])));
+                return;
+            }
+            case "quat_to_pose":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.QuatToPose(NumList(args[0])));
+                return;
+            }
+            case "quat_rotate_point":
+            {
+                Need(args, 7);
+                var spun = Operators.QuatRotatePoint(NumList(args[0]), NumList(args[1]), NumList(args[2]), NumList(args[3]));
+                if (IsScalarNumber(args[1]) && IsScalarNumber(args[2]) && IsScalarNumber(args[3]) && spun.Qx.Length == 1)
+                {
+                    Set(args[4], spun.Qx[0]);
+                    Set(args[5], spun.Qy[0]);
+                    Set(args[6], spun.Qz[0]);
+                }
+                else
+                {
+                    Set(args[4], spun.Qx);
+                    Set(args[5], spun.Qy);
+                    Set(args[6], spun.Qz);
+                }
+                return;
+            }
+            case "polar_trans_region":
+            {
+                Need(args, 10);
+                int wide = (int)Math.Round(Num(args[8]), MidpointRounding.ToEven);
+                int high = (int)Math.Round(Num(args[9]), MidpointRounding.ToEven);
+                Region[] polar = Operators.PolarTransRegion(RegionsOf(args[0]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]), Num(args[6]), Num(args[7]), wide, high);
+                Set(args[1], polar);
+                Show(polar);
+                return;
+            }
+            case "polar_trans_region_inv":
+            {
+                Need(args, 10);
+                int wide = (int)Math.Round(Num(args[8]), MidpointRounding.ToEven);
+                int high = (int)Math.Round(Num(args[9]), MidpointRounding.ToEven);
+                Region[] restored = Operators.PolarTransRegionInv(RegionsOf(args[0]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]), Num(args[6]), Num(args[7]), wide, high);
+                Set(args[1], restored);
+                Show(restored);
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }

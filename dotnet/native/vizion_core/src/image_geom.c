@@ -876,5 +876,76 @@ int vizion_image_geom_selftest(void)
         if (vizion_hom_mat3d_to_pose((double[]){2.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0}, 12, back) != -2)
             return 48;
     }
+    {
+        double quat[4];
+        double composed[4];
+        double inverted[4];
+        double conjugated[4];
+        double normalized[4];
+        double hom[12];
+        double pose[7];
+        double back_quat[4];
+        double qx[1], qy[1], qz[1];
+        double px[1] = {1.0};
+        double py[1] = {0.0};
+        double pz[1] = {0.0};
+        double zero_axis[4];
+        uint8_t src[64];
+        uint8_t polar[32];
+        uint8_t restored[64];
+        int row, col;
+        if (vizion_axis_angle_to_quat(0.0, 0.0, 1.0, 1.5707963267948966, quat) != 0
+            || quat[0] != 0.0 || quat[1] != 0.0 || fabs(quat[2] - 0.7071067811865475) > 1e-15
+            || fabs(quat[3] - 0.7071067811865476) > 1e-15)
+            return 49;
+        if (vizion_axis_angle_to_quat(0.0, 0.0, 0.0, 1.0, zero_axis) != -2)
+            return 50;
+        if (vizion_axis_angle_to_quat(0.0, 0.0, 1.0, 0.0, quat) != 0 || quat[3] != 1.0)
+            return 51;
+        if (vizion_axis_angle_to_quat(0.0, 0.0, 1.0, 3.141592653589793, quat) != 0 || quat[2] != 1.0 || quat[3] != 0.0)
+            return 52;
+        if (vizion_axis_angle_to_quat(0.0, 0.0, 1.0, 1.5707963267948966, quat) != 0)
+            return 53;
+        if (vizion_quat_compose(quat, 4, quat, 4, composed) != 0 || fabs(composed[2] - 1.0) > 1e-15)
+            return 54;
+        if (vizion_quat_conjugate(quat, 4, conjugated) != 0 || conjugated[2] >= 0.0)
+            return 55;
+        if (vizion_quat_normalize((double[]){0.0, 0.0, 2.0, 2.0}, 4, normalized) != 0
+            || fabs(normalized[2] - 0.7071067811865475) > 1e-15)
+            return 56;
+        if (vizion_quat_normalize((double[]){0.0, 0.0, 0.0, 0.0}, 4, normalized) != -2)
+            return 57;
+        if (vizion_quat_invert((double[]){0.0, 0.0, 2.0, 2.0}, 4, inverted) != 0 || inverted[2] >= 0.0)
+            return 58;
+        if (vizion_quat_invert((double[]){0.0, 0.0, 0.0, 0.0}, 4, inverted) != -2)
+            return 59;
+        if (vizion_quat_to_hom_mat3d(quat, 4, hom) != 0 || hom[1] != -1.0 || hom[4] != 1.0 || hom[3] != 0.0)
+            return 60;
+        if (vizion_quat_to_pose(quat, 4, pose) != 0 || pose[0] != 0.0 || fabs(pose[5] - 1.5707963267948966) > 1e-12 || pose[6] != 0.0)
+            return 61;
+        if (vizion_pose_to_quat((double[]){9.0, 8.0, 7.0, 0.0, 0.0, 1.5707963267948966, 0.0}, 7, back_quat) != 0
+            || fabs(back_quat[2] - quat[2]) > 1e-12)
+            return 62;
+        if (vizion_quat_rotate_point(quat, 4, px, py, pz, 1, qx, qy, qz) != 0 || qx[0] != 0.0 || qy[0] != 1.0)
+            return 63;
+        if (vizion_quat_to_pose((double[]){-quat[0], -quat[1], -quat[2], -quat[3]}, 4, pose) != 0
+            || fabs(pose[5] - 1.5707963267948966) > 1e-12)
+            return 64;
+        memset(src, 0, sizeof(src));
+        for (row = 3; row < 6; row++) {
+            for (col = 3; col < 6; col++)
+                src[row * 8 + col] = 255;
+        }
+        if (vizion_polar_trans_region(src, 8, 8, 4.0, 4.0, 0.0, 6.283185307179586, 0.0, 4.0, 8, 4, polar) != 0)
+            return 65;
+        if (polar[0] != 255 || polar[16] != 0 || polar[17] != 255 || polar[24] != 0)
+            return 66;
+        if (vizion_polar_trans_region_inv(polar, 8, 4, 4.0, 4.0, 0.0, 6.283185307179586, 0.0, 4.0, 8, 8, restored) != 0)
+            return 67;
+        if (restored[3 * 8 + 3] != 255 || restored[0] != 0)
+            return 68;
+        if (vizion_polar_trans_region_inv(polar, 8, 4, 4.0, 4.0, 0.0, 0.0, 0.0, 4.0, 8, 8, restored) != -2)
+            return 69;
+    }
     return 0;
 }
