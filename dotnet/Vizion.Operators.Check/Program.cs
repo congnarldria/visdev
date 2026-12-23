@@ -7696,8 +7696,9 @@ static void CompareGauge()
     double batch67 = CompareBatch67();
     double batch68 = CompareBatch68();
     double batch69 = CompareBatch69();
+    double batch70 = CompareBatch70();
 
-    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66), batch67), batch68), batch69);
+    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66), batch67), batch68), batch69), batch70);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
 }
@@ -9470,6 +9471,213 @@ static double CompareBatch69()
         throw new InvalidOperationException($"第 69 批原生與 C# 差 {worst}");
     Console.WriteLine($"第 69 批原生與 C# 最大差 {worst:0.0e+0}");
     return worst;
+}
+
+static double CompareBatch70()
+{
+    var edgeBlank = new byte[80 * 60];
+    for (int row = 10; row <= 29; row++)
+        for (int col = 10; col <= 29; col++)
+            edgeBlank[row * 80 + col] = 200;
+    for (int row = 8; row <= 31; row++)
+        for (int col = 38; col <= 61; col++)
+            edgeBlank[row * 80 + col] = 100;
+    for (int row = 10; row <= 29; row++)
+        for (int col = 40; col <= 59; col++)
+            edgeBlank[row * 80 + col] = 100;
+    for (int row = 38; row <= 59; row++)
+        for (int col = 8; col <= 31; col++)
+            edgeBlank[row * 80 + col] = 180;
+    for (int row = 40; row <= 59; row++)
+        for (int col = 10; col <= 29; col++)
+            edgeBlank[row * 80 + col] = 20;
+    ImageBuffer edgePic = ImageBuffer.Gray(80, 60, edgeBlank);
+    Region sharp = Operators.Rectangle(edgePic, 10, 10, 29, 29);
+    Region flatEdge = Operators.Rectangle(edgePic, 10, 40, 29, 59);
+    Region darkObj = Operators.Rectangle(edgePic, 40, 10, 59, 29);
+    Region[] edgeParts = { sharp, flatEdge, darkObj };
+
+    double[] inner = Operators.InnerGray(edgeParts, edgePic);
+    double[] outer = Operators.OuterGray(edgeParts, edgePic);
+    if (inner[0] != 200 || inner[1] != 100 || inner[2] != 20)
+        throw new InvalidOperationException($"inner_gray 不對 {inner[0]} {inner[1]} {inner[2]}");
+    if (outer[0] != 0 || outer[1] != 100 || outer[2] != 180)
+        throw new InvalidOperationException($"outer_gray 不對 {outer[0]} {outer[1]} {outer[2]}");
+    Region[] kept = Operators.SelectEdge(edgeParts, edgePic, 100);
+    if (kept.Length != 2 || kept[0].Area != 400 || kept[1].Area != 400)
+        throw new InvalidOperationException("select_edge 100 不對");
+    Region[] soft = Operators.SelectSoft(edgeParts, edgePic, 10);
+    if (soft.Length != 1 || soft[0].Area != 400)
+        throw new InvalidOperationException("select_soft 10 不對");
+    Region[] best = Operators.StrongestEdge(edgeParts, edgePic);
+    if (best.Length != 1 || best[0].Area != 400)
+        throw new InvalidOperationException("strongest_edge 不對");
+    var bestCenter = Operators.AreaCenterOf(best)[0];
+    ExpectGaugeNear("strongest_edge 列", bestCenter.Row, 19.5, 1e-12);
+    Region[] innerRing = Operators.EdgeRing(edgeParts, edgePic, "inner");
+    Region[] outerRing = Operators.EdgeRing(edgeParts, edgePic, "'outer'");
+    if (innerRing.Length != 3 || innerRing[0].Area != 76 || outerRing[0].Area != 84)
+        throw new InvalidOperationException("edge_ring 面積不對");
+    if (innerRing[0].Rows.Length != 38 || outerRing[0].Rows.Length != 42)
+        throw new InvalidOperationException("edge_ring 行程數不對");
+
+    var gapBlank = new byte[80 * 60];
+    for (int row = 15; row <= 34; row++)
+        for (int col = 15; col <= 34; col++)
+            gapBlank[row * 80 + col] = 200;
+    for (int row = 20; row <= 24; row++)
+        gapBlank[row * 80 + 35] = 210;
+    for (int row = 15; row <= 34; row++)
+        for (int col = 50; col <= 69; col++)
+            gapBlank[row * 80 + col] = 200;
+    for (int row = 36; row <= 59; row++)
+        for (int col = 6; col <= 29; col++)
+            gapBlank[row * 80 + col] = 100;
+    ImageBuffer gapPic = ImageBuffer.Gray(80, 60, gapBlank);
+    Region gap = Operators.Rectangle(gapPic, 15, 15, 34, 34);
+    Region sharpGap = Operators.Rectangle(gapPic, 15, 50, 34, 69);
+    Region flatGap = Operators.Rectangle(gapPic, 38, 8, 57, 27);
+    Region[] gapParts = { gap, sharpGap, flatGap };
+    double[] edgeMin = Operators.EdgeMin(gapParts, gapPic);
+    double[] edgeFloor = Operators.EdgeFloor(gapParts, gapPic);
+    var edgePoint = Operators.EdgeMinPoint(gapParts, gapPic);
+    string[] edgeSide = Operators.EdgeMinSide(gapParts, gapPic);
+    if (edgeMin[0] != -10 || edgeMin[1] != 200 || edgeMin[2] != 0)
+        throw new InvalidOperationException($"edge_min 不對 {edgeMin[0]} {edgeMin[1]} {edgeMin[2]}");
+    if (edgeFloor[0] != 10 || edgeFloor[1] != 200 || edgeFloor[2] != 0)
+        throw new InvalidOperationException("edge_floor 不對");
+    if (edgePoint.Row[0] != 20 || edgePoint.Column[0] != 34 || edgePoint.Row[1] != 15 || edgePoint.Column[1] != 50 || edgePoint.Row[2] != 38 || edgePoint.Column[2] != 8)
+        throw new InvalidOperationException("edge_min_point 不對");
+    if (edgeSide[0] != "right" || edgeSide[1] != "above" || edgeSide[2] != "above")
+        throw new InvalidOperationException("edge_min_side 不對");
+
+    ImageBuffer pixelPic = ImageBuffer.Gray(8, 8, PixelGray(3, 3, 200));
+    Region pixel = Operators.Rectangle(pixelPic, 3, 3, 3, 3);
+    if (Operators.InnerGray(pixel, pixelPic)[0] != 200 || Operators.OuterGray(pixel, pixelPic)[0] != 0)
+        throw new InvalidOperationException("單像素內外圈不對");
+    if (Operators.EdgeRing(pixel, pixelPic, "INNER")[0].Area != 1 || Operators.EdgeRing(pixel, pixelPic, "outer")[0].Area != 8)
+        throw new InvalidOperationException("單像素環帶不對");
+    if (Operators.EdgeMin(pixel, pixelPic)[0] != 200 || Operators.EdgeMinSide(pixel, pixelPic)[0] != "above")
+        throw new InvalidOperationException("單像素最弱點不對");
+    var pixelPoint = Operators.EdgeMinPoint(pixel, pixelPic);
+    if (pixelPoint.Row[0] != 3 || pixelPoint.Column[0] != 3)
+        throw new InvalidOperationException("單像素座標不對");
+
+    ImageBuffer cornerPic = ImageBuffer.Gray(8, 8, PixelGray(0, 0, 10));
+    Region corner = Operators.Rectangle(cornerPic, 0, 0, 0, 0);
+    if (Operators.EdgeMin(corner, cornerPic)[0] != 10 || Operators.EdgeMinSide(corner, cornerPic)[0] != "below")
+        throw new InvalidOperationException("角落最弱點不對");
+
+    var borderPixels = new byte[64];
+    for (int row = 0; row <= 3; row++)
+        for (int col = 0; col <= 3; col++)
+            borderPixels[row * 8 + col] = 50;
+    ImageBuffer borderPic = ImageBuffer.Gray(8, 8, borderPixels);
+    Region border = Operators.Rectangle(borderPic, 0, 0, 3, 3);
+    var borderPoint = Operators.EdgeMinPoint(border, borderPic);
+    if (borderPoint.Row[0] != 0 || borderPoint.Column[0] != 3 || Operators.EdgeMinSide(border, borderPic)[0] != "right")
+        throw new InvalidOperationException("貼邊最弱點不對");
+    if (Operators.EdgeRing(border, borderPic, "inner")[0].Area != 7 || Operators.EdgeRing(border, borderPic, "outer")[0].Area != 9)
+        throw new InvalidOperationException("貼邊環帶不對");
+
+    var linePixels = new byte[64];
+    for (int col = 1; col <= 5; col++)
+        linePixels[4 * 8 + col] = 5;
+    ImageBuffer linePic = ImageBuffer.Gray(8, 8, linePixels);
+    Region line = Operators.Rectangle(linePic, 4, 1, 4, 5);
+    var linePoint = Operators.EdgeMinPoint(line, linePic);
+    if (Operators.InnerGray(line, linePic)[0] != 5 || linePoint.Row[0] != 4 || linePoint.Column[0] != 1 || Operators.EdgeMinSide(line, linePic)[0] != "above")
+        throw new InvalidOperationException("單像素寬線不對");
+
+    var threshPixels = new byte[400];
+    for (int row = 5; row <= 14; row++)
+        for (int col = 5; col <= 14; col++)
+            threshPixels[row * 20 + col] = 50;
+    ImageBuffer threshPic = ImageBuffer.Gray(20, 20, threshPixels);
+    Region thresh = Operators.Rectangle(threshPic, 5, 5, 14, 14);
+    if (Operators.SelectEdge(thresh, threshPic, 50).Length != 1 || Operators.SelectEdge(thresh, threshPic, 50 + 1e-9).Length != 1)
+        throw new InvalidOperationException("select_edge 應含 1e-9");
+    if (Operators.SelectEdge(thresh, threshPic, 50 + 2e-9).Length != 0)
+        throw new InvalidOperationException("select_edge 超過 1e-9 應丟掉");
+    if (Operators.SelectSoft(thresh, threshPic, 50).Length != 1 || Operators.SelectSoft(thresh, threshPic, 50 - 1e-9).Length != 1)
+        throw new InvalidOperationException("select_soft 應含 1e-9");
+    if (Operators.SelectSoft(thresh, threshPic, 49.999).Length != 0)
+        throw new InvalidOperationException("select_soft 低於門檻應丟掉");
+    ImageBuffer zeroPic = ImageBuffer.Gray(8, 8, new byte[64]);
+    Region zeroPixel = Operators.Rectangle(zeroPic, 3, 3, 3, 3);
+    if (Operators.SelectSoft(zeroPixel, zeroPic, 0).Length != 1)
+        throw new InvalidOperationException("零對比應被 select_soft 0 留下");
+
+    var tiePixels = new byte[20 * 40];
+    for (int i = 0; i < tiePixels.Length; i++)
+        tiePixels[i] = 100;
+    for (int row = 2; row <= 7; row++)
+    {
+        for (int col = 2; col <= 7; col++)
+            tiePixels[row * 40 + col] = 180;
+        for (int col = 20; col <= 25; col++)
+            tiePixels[row * 40 + col] = 20;
+    }
+    ImageBuffer tiePic = ImageBuffer.Gray(40, 20, tiePixels);
+    Region tieA = Operators.Rectangle(tiePic, 2, 2, 7, 7);
+    Region tieB = Operators.Rectangle(tiePic, 2, 20, 7, 25);
+    Region[] tieBest = Operators.StrongestEdge(new[] { tieA, tieB }, tiePic);
+    var tieCenter = Operators.AreaCenterOf(tieBest)[0];
+    ExpectGaugeNear("同分留前面", tieCenter.Column, 4.5, 1e-12);
+
+    ImageBuffer fullPic = ImageBuffer.Gray(8, 8, new byte[64]);
+    Region full = Operators.Rectangle(fullPic, 0, 0, 7, 7);
+    ExpectGaugeThrow(() => Operators.InnerGray(full, fullPic), "貼滿");
+    ExpectGaugeThrow(() => Operators.EdgeRing(full, fullPic, "inner"), "貼滿");
+    ExpectGaugeThrow(() => Operators.EdgeMin(full, fullPic), "沒有外側");
+    ExpectGaugeThrow(() => Operators.InnerGray(Array.Empty<Region>(), edgePic), "空");
+    ExpectGaugeThrow(() => Operators.SelectEdge(Array.Empty<Region>(), edgePic, -1), "空");
+    ExpectGaugeThrow(() => Operators.InnerGray(new Region(80, 60, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>()), edgePic), "空");
+    ExpectGaugeThrow(() => Operators.InnerGray(sharp, ImageBuffer.Gray(20, 10, new byte[200])), "尺寸");
+    ExpectGaugeThrow(() => Operators.SelectEdge(edgeParts, edgePic, -1), "MinContrast");
+    ExpectGaugeThrow(() => Operators.SelectSoft(edgeParts, edgePic, -1), "MaxContrast");
+    ExpectGaugeThrow(() => Operators.EdgeRing(edgeParts, edgePic, "mid"), "Which");
+    ExpectGaugeThrow(() => Operators.EdgeRing(Array.Empty<Region>(), edgePic, "mid"), "空");
+
+    double[] nativeInner = inner;
+    double[] nativeOuter = outer;
+    double[] nativeMin = edgeMin;
+    double[] nativeFloor = edgeFloor;
+    double[] nativeRow = edgePoint.Row;
+    double[] nativeCol = edgePoint.Column;
+    double worst = 0;
+    NativeCore.UseNative = false;
+    try
+    {
+        worst = Math.Max(worst, FeatureDiff(nativeInner, Operators.InnerGray(edgeParts, edgePic)));
+        worst = Math.Max(worst, FeatureDiff(nativeOuter, Operators.OuterGray(edgeParts, edgePic)));
+        worst = Math.Max(worst, FeatureDiff(nativeMin, Operators.EdgeMin(gapParts, gapPic)));
+        worst = Math.Max(worst, FeatureDiff(nativeFloor, Operators.EdgeFloor(gapParts, gapPic)));
+        var managedPoint = Operators.EdgeMinPoint(gapParts, gapPic);
+        worst = Math.Max(worst, FeatureDiff(nativeRow, managedPoint.Row));
+        worst = Math.Max(worst, FeatureDiff(nativeCol, managedPoint.Column));
+        if (Operators.EdgeRing(edgeParts, edgePic, "inner")[0].Area != 76)
+            throw new InvalidOperationException("C# 後備的內圈面積不同");
+        if (Operators.EdgeMinSide(gapParts, gapPic)[0] != "right")
+            throw new InvalidOperationException("C# 後備的最弱側不同");
+        if (Operators.SelectEdge(edgeParts, edgePic, 100).Length != 2)
+            throw new InvalidOperationException("C# 後備的 select_edge 不同");
+    }
+    finally
+    {
+        NativeCore.UseNative = true;
+    }
+    if (worst > 0)
+        throw new InvalidOperationException($"第 70 批原生與 C# 差 {worst}");
+    Console.WriteLine($"第 70 批原生與 C# 最大差 {worst:0.0e+0}");
+    return worst;
+}
+
+static byte[] PixelGray(int row, int col, byte value)
+{
+    var pixels = new byte[64];
+    pixels[row * 8 + col] = value;
+    return pixels;
 }
 
 static double FeatureDiff(double[] left, double[] right)

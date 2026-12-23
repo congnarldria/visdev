@@ -1564,6 +1564,369 @@ public static partial class Operators
     public static double[] EdgeAbs(Region region, ImageBuffer image) =>
         EdgeAbs(new[] { region }, image);
 
+    /// <summary>物件最外一圈的平均灰階。</summary>
+    /// <remarks>
+    /// 物件最外一圈的平均灰階。原理：內圈定義與 edge_contrast 相同，是物件像素且 3×3 侵蝕後消失的點。只看這一圈的平均，不含外面。內圈是空的時候改用整個物件的平均。物件只有一像素厚時，這一圈就是整個物件。貼滿影像、沒有外圈會失敗。彩色先轉成亮度。
+    /// 用途：看物件最外一圈有多亮。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.inner_gray (Region, Image, Mean)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件內圈的平均灰階。</returns>
+    public static double[] InnerGray(IReadOnlyList<Region> regions, ImageBuffer image) =>
+        EdgeMeanSet(regions, image, true);
+
+    /// <summary>物件最外一圈的平均灰階。</summary>
+    /// <remarks>
+    /// 物件最外一圈的平均灰階。原理：內圈是空的時候改用整個物件。
+    /// 用途：看物件最外一圈有多亮。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.inner_gray (Region, Image, Mean)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>內圈平均灰階。</returns>
+    public static double[] InnerGray(Region region, ImageBuffer image) =>
+        InnerGray(new[] { region }, image);
+
+    /// <summary>貼在物件外面那一圈的平均灰階。</summary>
+    /// <remarks>
+    /// 貼在物件外面那一圈的平均灰階。原理：外圈是不屬於物件、但 3×3 膨脹後被蓋到的點。物件貼滿整張影像時沒有外圈，會失敗。彩色先轉成亮度。
+    /// 用途：看物件外側緊鄰一圈有多亮。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.outer_gray (Region, Image, Mean)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件外圈的平均灰階。</returns>
+    public static double[] OuterGray(IReadOnlyList<Region> regions, ImageBuffer image) =>
+        EdgeMeanSet(regions, image, false);
+
+    /// <summary>貼在物件外面那一圈的平均灰階。</summary>
+    /// <remarks>
+    /// 貼在物件外面那一圈的平均灰階。原理：貼滿影像時沒有外圈。
+    /// 用途：看物件外側緊鄰一圈有多亮。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.outer_gray (Region, Image, Mean)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>外圈平均灰階。</returns>
+    public static double[] OuterGray(Region region, ImageBuffer image) =>
+        OuterGray(new[] { region }, image);
+
+    /// <summary>留下邊緣清楚的物件。</summary>
+    /// <remarks>
+    /// 留下邊緣清楚的物件。原理：用內外圈灰階差的絕對值。絕對值加上 1e-9 仍達到 MinContrast 才留下。物件較亮或外面較亮都算。MinContrast 不能是負的。留下的是原來的物件。
+    /// 用途：依邊緣清楚程度篩選物件。用法：給物件、影像與最小對比。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_edge (Region, Image, Selected, 10)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="minContrast">內外圈至少要差這麼多。</param>
+    /// <returns>邊緣夠清楚的原來物件。</returns>
+    public static Region[] SelectEdge(IReadOnlyList<Region> regions, ImageBuffer image, double minContrast)
+    {
+        double[] absContrast = EdgeAbs(regions, image);
+        if (minContrast < 0)
+            throw new ArgumentException("MinContrast 不能是負的");
+        var kept = new List<Region>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            if (absContrast[i] + 1e-9 >= minContrast)
+                kept.Add(regions[i]);
+        }
+        return kept.ToArray();
+    }
+
+    /// <summary>留下邊緣清楚的物件。</summary>
+    /// <remarks>
+    /// 留下邊緣清楚的物件。原理：用差的絕對值，門檻含 1e-9。
+    /// 用途：依邊緣清楚程度篩選物件。用法：給物件、影像與最小對比。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_edge (Region, Image, Selected, 10)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="minContrast">最小對比。</param>
+    /// <returns>符合條件的物件。</returns>
+    public static Region[] SelectEdge(Region region, ImageBuffer image, double minContrast) =>
+        SelectEdge(new[] { region }, image, minContrast);
+
+    /// <summary>留下邊緣不明顯的物件。</summary>
+    /// <remarks>
+    /// 留下邊緣不明顯的物件。原理：內外圈灰階差的絕對值小於等於 MaxContrast 加 1e-9 才留下。0 表示邊界兩邊完全一樣。MaxContrast 不能是負的。留下的是原來的物件。
+    /// 用途：抓沒有對到背景、邊緣不明顯的物件。用法：給物件、影像與最大對比。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_soft (Region, Image, Selected, 10)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="maxContrast">內外圈差不能超過這個值。</param>
+    /// <returns>邊緣不明顯的原來物件。</returns>
+    public static Region[] SelectSoft(IReadOnlyList<Region> regions, ImageBuffer image, double maxContrast)
+    {
+        double[] absContrast = EdgeAbs(regions, image);
+        if (maxContrast < 0)
+            throw new ArgumentException("MaxContrast 不能是負的");
+        var kept = new List<Region>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            if (absContrast[i] <= maxContrast + 1e-9)
+                kept.Add(regions[i]);
+        }
+        return kept.ToArray();
+    }
+
+    /// <summary>留下邊緣不明顯的物件。</summary>
+    /// <remarks>
+    /// 留下邊緣不明顯的物件。原理：絕對值不超過 MaxContrast。
+    /// 用途：抓沒有對到背景、邊緣不明顯的物件。用法：給物件、影像與最大對比。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_soft (Region, Image, Selected, 10)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="maxContrast">最大對比。</param>
+    /// <returns>符合條件的物件。</returns>
+    public static Region[] SelectSoft(Region region, ImageBuffer image, double maxContrast) =>
+        SelectSoft(new[] { region }, image, maxContrast);
+
+    /// <summary>取出邊緣的內圈或外圈。</summary>
+    /// <remarks>
+    /// 取出邊緣的內圈或外圈。原理：Which 只接受 inner 或 outer，大小寫不拘。inner 是物件自己的最外一像素，outer 是貼在外面的一像素。定義與 edge_contrast 相同。切開後沒有像素的物件會略過。貼滿影像會失敗。
+    /// 用途：把邊緣內圈或外圈畫出來。用法：給物件、影像與 inner 或 outer。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.edge_ring (Region, Image, Ring, 'inner')</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="which">inner 或 outer。</param>
+    /// <returns>每個物件的內圈或外圈。</returns>
+    public static Region[] EdgeRing(IReadOnlyList<Region> regions, ImageBuffer image, string which)
+    {
+        byte[] gray = GrayImageBytes(regions, image);
+        string kind = FeatureToken(which);
+        if (kind != "inner" && kind != "outer")
+            throw new ArgumentException("Which 只能是 inner 或 outer");
+        var kept = new List<Region>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            int capacity = region.Width * region.Height;
+            var rows = new int[capacity];
+            var columns = new int[capacity];
+            var lengths = new int[capacity];
+            int code = NativeCore.EdgeRingNative(gray, region, kind == "outer", rows, columns, lengths, out int count);
+            Region ring;
+            if (code == -99)
+            {
+                code = EdgeRingManaged(gray, region, kind == "outer", out ring);
+            }
+            else if (code == 0)
+            {
+                if (count > 0)
+                {
+                    Array.Resize(ref rows, count);
+                    Array.Resize(ref columns, count);
+                    Array.Resize(ref lengths, count);
+                    ring = new Region(region.Width, region.Height, rows, columns, lengths);
+                }
+                else
+                    ring = new Region(region.Width, region.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+            }
+            else
+                ring = new Region(region.Width, region.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+            if (code == 1)
+                throw new ArgumentException($"第 {i + 1} 個物件是空的");
+            if (code == 2)
+                throw new ArgumentException($"第 {i + 1} 個物件貼滿影像，沒有外側可比較");
+            if (code != 0)
+                throw new ArgumentException("無法取出邊緣環帶");
+            if (ring.Area > 0)
+                kept.Add(ring);
+        }
+        return kept.ToArray();
+    }
+
+    /// <summary>取出邊緣的內圈或外圈。</summary>
+    /// <remarks>
+    /// 取出邊緣的內圈或外圈。原理：inner 是物件最外一圈，outer 是外面那一圈。
+    /// 用途：把邊緣內圈或外圈畫出來。用法：給物件、影像與 inner 或 outer。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.edge_ring (Region, Image, Ring, 'inner')</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="which">inner 或 outer。</param>
+    /// <returns>內圈或外圈。</returns>
+    public static Region[] EdgeRing(Region region, ImageBuffer image, string which) =>
+        EdgeRing(new[] { region }, image, which);
+
+    /// <summary>留下邊緣最清楚的那一個。</summary>
+    /// <remarks>
+    /// 留下邊緣最清楚的那一個。原理：比的是內外圈灰階差的絕對值。一樣清楚時留原來排前面的。沒有物件會失敗。
+    /// 用途：找出邊緣最清楚的物件。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.strongest_edge (Region, Image, Selected)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>只含最清楚那一個物件的集合。</returns>
+    public static Region[] StrongestEdge(IReadOnlyList<Region> regions, ImageBuffer image)
+    {
+        double[] absContrast = EdgeAbs(regions, image);
+        int best = 0;
+        for (int i = 1; i < absContrast.Length; i++)
+        {
+            if (absContrast[i] > absContrast[best])
+                best = i;
+        }
+        return new[] { regions[best] };
+    }
+
+    /// <summary>留下邊緣最清楚的那一個。</summary>
+    /// <remarks>
+    /// 留下邊緣最清楚的那一個。原理：一樣清楚時留原來排前面的。
+    /// 用途：找出邊緣最清楚的物件。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.strongest_edge (Region, Image, Selected)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>這個物件本身。</returns>
+    public static Region[] StrongestEdge(Region region, ImageBuffer image) =>
+        StrongestEdge(new[] { region }, image);
+
+    /// <summary>邊緣最弱那一點差多少。</summary>
+    /// <remarks>
+    /// 邊緣最弱那一點差多少。原理：只看物件最外一像素，減掉緊鄰的外側像素。外側只看上、下、左、右四鄰，圖外不算。同一點有好幾個外側時，取絕對差最小的方向；一樣小時先上、下、左、右。一樣弱的點留列最小、再來行最小的。負的表示這一點外面比較亮。沒有外側可比較會失敗。
+    /// 用途：找邊緣最弱的那一點差多少。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.edge_min (Region, Image, Contrast)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件最弱點的內減外。</returns>
+    public static double[] EdgeMin(IReadOnlyList<Region> regions, ImageBuffer image) =>
+        EdgeSpotSet(regions, image).Signed;
+
+    /// <summary>邊緣最弱那一點差多少。</summary>
+    /// <remarks>
+    /// 邊緣最弱那一點差多少。原理：負的表示這一點外面比較亮。
+    /// 用途：找邊緣最弱的那一點差多少。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.edge_min (Region, Image, Contrast)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>最弱點的內減外。</returns>
+    public static double[] EdgeMin(Region region, ImageBuffer image) =>
+        EdgeMin(new[] { region }, image);
+
+    /// <summary>邊緣最弱的地方還差多少。</summary>
+    /// <remarks>
+    /// 邊緣最弱的地方還差多少。原理：最弱點內外差的絕對值。0 表示這一點兩邊一樣，邊緣在這裡斷掉。
+    /// 用途：看邊緣最弱處還差多少，不分誰亮。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.edge_floor (Region, Image, Floor)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件最弱點的灰階差絕對值。</returns>
+    public static double[] EdgeFloor(IReadOnlyList<Region> regions, ImageBuffer image) =>
+        EdgeSpotSet(regions, image).Floor;
+
+    /// <summary>邊緣最弱的地方還差多少。</summary>
+    /// <remarks>
+    /// 邊緣最弱的地方還差多少。原理：只看強度。
+    /// 用途：看邊緣最弱處還差多少，不分誰亮。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.edge_floor (Region, Image, Floor)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>最弱點的灰階差絕對值。</returns>
+    public static double[] EdgeFloor(Region region, ImageBuffer image) =>
+        EdgeFloor(new[] { region }, image);
+
+    /// <summary>邊緣最弱的那一點在哪。</summary>
+    /// <remarks>
+    /// 邊緣最弱的那一點在哪。原理：點在物件自己的最外一像素上，不是外面那一圈。座標是列、行，從 0 起算。一樣弱時留列最小、再來行最小的。
+    /// 用途：找出邊緣最弱點的位置。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.edge_min_point (Region, Image, Row, Column)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件最弱點的列與行。</returns>
+    public static (double[] Row, double[] Column) EdgeMinPoint(IReadOnlyList<Region> regions, ImageBuffer image)
+    {
+        EdgeSpotFacts spots = EdgeSpotSet(regions, image);
+        return (spots.Row, spots.Column);
+    }
+
+    /// <summary>邊緣最弱的那一點在哪。</summary>
+    /// <remarks>
+    /// 邊緣最弱的那一點在哪。原理：座標是列、行。
+    /// 用途：找出邊緣最弱點的位置。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.edge_min_point (Region, Image, Row, Column)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>最弱點的列與行。</returns>
+    public static (double[] Row, double[] Column) EdgeMinPoint(Region region, ImageBuffer image) =>
+        EdgeMinPoint(new[] { region }, image);
+
+    /// <summary>最弱的那一點朝哪邊掉下去。</summary>
+    /// <remarks>
+    /// 最弱的那一點朝哪邊掉下去。原理：結果是 above、below、left 或 right。above 表示緊鄰的外側在這個點的上方。同一點外側有好幾個一樣弱時，先看上、下、左、右。
+    /// 用途：看最弱點朝哪一側落到外面。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.edge_min_side (Region, Image, Side)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件最弱點朝外的方向。</returns>
+    public static string[] EdgeMinSide(IReadOnlyList<Region> regions, ImageBuffer image) =>
+        EdgeSpotSet(regions, image).Side;
+
+    /// <summary>最弱的那一點朝哪邊掉下去。</summary>
+    /// <remarks>
+    /// 最弱的那一點朝哪邊掉下去。原理：先看上、下、左、右。
+    /// 用途：看最弱點朝哪一側落到外面。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.edge_min_side (Region, Image, Side)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>最弱點朝外的方向。</returns>
+    public static string[] EdgeMinSide(Region region, ImageBuffer image) =>
+        EdgeMinSide(new[] { region }, image);
+
     static Region[] GrayHalfSet(IReadOnlyList<Region> regions, ImageBuffer image, bool dark)
     {
         byte[] gray = GrayImageBytes(regions, image);
@@ -1611,15 +1974,68 @@ public static partial class Operators
             int code = NativeCore.EdgeContrastNative(gray, region, out double contrast);
             if (code == -99)
                 code = EdgeContrastManaged(gray, region, out contrast);
-            if (code == 1)
-                throw new ArgumentException($"第 {i + 1} 個物件是空的");
-            if (code == 2)
-                throw new ArgumentException($"第 {i + 1} 個物件貼滿影像，沒有外側可比較");
-            if (code != 0)
-                throw new ArgumentException("無法計算邊緣對比");
+            ThrowEdgeCode(code, i, "無法計算邊緣對比", false);
             values[i] = absolute ? Math.Abs(contrast) : contrast;
         }
         return values;
+    }
+
+    static double[] EdgeMeanSet(IReadOnlyList<Region> regions, ImageBuffer image, bool inner)
+    {
+        byte[] gray = GrayImageBytes(regions, image);
+        var values = new double[regions.Count];
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            int code = NativeCore.EdgeMeansNative(gray, region, out double innerMean, out double outerMean);
+            if (code == -99)
+                code = EdgeMeansManaged(gray, region, out innerMean, out outerMean, null, null);
+            ThrowEdgeCode(code, i, "無法計算內外圈灰階", false);
+            values[i] = inner ? innerMean : outerMean;
+        }
+        return values;
+    }
+
+    static EdgeSpotFacts EdgeSpotSet(IReadOnlyList<Region> regions, ImageBuffer image)
+    {
+        byte[] gray = GrayImageBytes(regions, image);
+        var spots = new EdgeSpotFacts
+        {
+            Signed = new double[regions.Count],
+            Floor = new double[regions.Count],
+            Row = new double[regions.Count],
+            Column = new double[regions.Count],
+            Side = new string[regions.Count],
+        };
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            int code = NativeCore.EdgeSpotNative(
+                gray, region, out double signedDiff, out double floor, out double row, out double column, out int side);
+            if (code == -99)
+                code = EdgeSpotManaged(gray, region, out signedDiff, out floor, out row, out column, out side);
+            ThrowEdgeCode(code, i, "無法計算最弱邊緣點", true);
+            if ((uint)side >= (uint)EdgeSpotSides.Length)
+                throw new ArgumentException("無法計算最弱邊緣點");
+            spots.Signed[i] = signedDiff;
+            spots.Floor[i] = floor;
+            spots.Row[i] = row;
+            spots.Column[i] = column;
+            spots.Side[i] = EdgeSpotSides[side];
+        }
+        return spots;
+    }
+
+    static void ThrowEdgeCode(int code, int index, string fallback, bool spot)
+    {
+        if (code == 1)
+            throw new ArgumentException($"第 {index + 1} 個物件是空的");
+        if (code == 2)
+            throw new ArgumentException(spot
+                ? $"第 {index + 1} 個物件沒有外側可比較"
+                : $"第 {index + 1} 個物件貼滿影像，沒有外側可比較");
+        if (code != 0)
+            throw new ArgumentException(fallback);
     }
 
     static byte[] GrayImageBytes(IReadOnlyList<Region> regions, ImageBuffer image)
@@ -1637,6 +2053,15 @@ public static partial class Operators
                 throw new ArgumentException("區域和影像的尺寸要相同");
         }
         return image.GrayBytes();
+    }
+
+    sealed class EdgeSpotFacts
+    {
+        public double[] Signed = Array.Empty<double>();
+        public double[] Floor = Array.Empty<double>();
+        public double[] Row = Array.Empty<double>();
+        public double[] Column = Array.Empty<double>();
+        public string[] Side = Array.Empty<string>();
     }
 
     sealed class GrayFactSet

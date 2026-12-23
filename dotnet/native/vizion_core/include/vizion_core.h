@@ -2238,6 +2238,12 @@ VIZION_EXPORT int VIZION_CALL vizion_gray_half(
     int width, int height, int dark,
     int* out_rows, int* out_columns, int* out_lengths, int capacity, int* out_count);
 
+/* 內圈平均與外圈平均。空物件回 1。貼滿影像沒有外圈回 2。 */
+VIZION_EXPORT int VIZION_CALL vizion_edge_means(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double* inner_mean, double* outer_mean);
+
 /* 內圈平均減外圈平均。空物件回 1。貼滿影像沒有外圈回 2。 */
 VIZION_EXPORT int VIZION_CALL vizion_edge_contrast(
     const uint8_t* gray,
@@ -2249,6 +2255,20 @@ VIZION_EXPORT int VIZION_CALL vizion_edge_abs(
     const uint8_t* gray,
     const int* rows, const int* columns, const int* lengths, int count,
     int width, int height, double* contrast);
+
+/* 取出內圈或外圈。which 0 內圈、1 外圈。空物件回 1。貼滿影像回 2。 */
+VIZION_EXPORT int VIZION_CALL vizion_edge_ring(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int which,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* out_count);
+
+/* 最弱內圈點。side：0 above、1 below、2 left、3 right。沒有外側回 2。 */
+VIZION_EXPORT int VIZION_CALL vizion_edge_spot(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    double* signed_diff, double* floor, double* row, double* column, int* side);
 
 VIZION_EXPORT int VIZION_CALL vizion_feature_gray_selftest(void);
 

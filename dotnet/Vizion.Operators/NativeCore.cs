@@ -8947,6 +8947,55 @@ public static class NativeCore
         catch (EntryPointNotFoundException) { return -99; }
     }
 
+    public static int EdgeMeansNative(byte[] gray, Region region, out double innerMean, out double outerMean)
+    {
+        innerMean = 0;
+        outerMean = 0;
+        if (!IsLoaded || !UseNative || gray == null || region == null)
+            return -99;
+        try
+        {
+            return vizion_edge_means(gray, region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, ref innerMean, ref outerMean);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    public static int EdgeRingNative(
+        byte[] gray, Region region, bool outer,
+        int[] outRows, int[] outColumns, int[] outLengths, out int outCount)
+    {
+        outCount = 0;
+        if (!IsLoaded || !UseNative || gray == null || region == null || outRows == null || outColumns == null || outLengths == null)
+            return -99;
+        try
+        {
+            return vizion_edge_ring(
+                gray, region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, outer ? 1 : 0,
+                outRows, outColumns, outLengths, outRows.Length, ref outCount);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    public static int EdgeSpotNative(
+        byte[] gray, Region region,
+        out double signedDiff, out double floor, out double row, out double column, out int side)
+    {
+        signedDiff = floor = row = column = 0;
+        side = 0;
+        if (!IsLoaded || !UseNative || gray == null || region == null)
+            return -99;
+        try
+        {
+            return vizion_edge_spot(
+                gray, region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height,
+                ref signedDiff, ref floor, ref row, ref column, ref side);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_gray_facts(
         byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height,
@@ -8960,4 +9009,17 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_edge_contrast(byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height, ref double contrast);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_edge_means(byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height, ref double innerMean, ref double outerMean);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_edge_ring(
+        byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height, int which,
+        int[] outRows, int[] outColumns, int[] outLengths, int capacity, ref int outCount);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_edge_spot(
+        byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height,
+        ref double signedDiff, ref double floor, ref double row, ref double column, ref int side);
 }

@@ -1795,14 +1795,19 @@ public static partial class Operators
         return 0;
     }
 
-    static int EdgeContrastManaged(byte[] gray, Region region, out double contrast)
+    static int EdgeMeansManaged(byte[] gray, Region region, out double innerMean, out double outerMean, byte[]? inner, byte[]? outer)
     {
-        contrast = 0;
+        innerMean = 0;
+        outerMean = 0;
         byte[] mask = FeatureMask(region);
         int width = region.Width;
         int height = region.Height;
         double innerSum = 0, outerSum = 0, objectSum = 0;
         int innerN = 0, outerN = 0, objectN = 0;
+        if (inner != null)
+            Array.Clear(inner);
+        if (outer != null)
+            Array.Clear(outer);
         for (int y = 0; y < height; y++)
         {
             for (int x = 0; x < width; x++)
@@ -1819,11 +1824,15 @@ public static partial class Operators
                 {
                     innerSum += gray[at];
                     innerN++;
+                    if (inner != null)
+                        inner[at] = 255;
                 }
                 if (mask[at] == 0 && dilated)
                 {
                     outerSum += gray[at];
                     outerN++;
+                    if (outer != null)
+                        outer[at] = 255;
                 }
             }
         }
@@ -1831,8 +1840,99 @@ public static partial class Operators
             return 1;
         if (outerN == 0)
             return 2;
-        double innerMean = innerN > 0 ? innerSum / innerN : objectSum / objectN;
-        contrast = innerMean - outerSum / outerN;
+        innerMean = innerN > 0 ? innerSum / innerN : objectSum / objectN;
+        outerMean = outerSum / outerN;
+        return 0;
+    }
+
+    static int EdgeContrastManaged(byte[] gray, Region region, out double contrast)
+    {
+        contrast = 0;
+        int code = EdgeMeansManaged(gray, region, out double innerMean, out double outerMean, null, null);
+        if (code != 0)
+            return code;
+        contrast = innerMean - outerMean;
+        return 0;
+    }
+
+    static int EdgeRingManaged(byte[] gray, Region region, bool outer, out Region ring)
+    {
+        ring = new Region(region.Width, region.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        var innerMask = new byte[region.Width * region.Height];
+        var outerMask = new byte[region.Width * region.Height];
+        int code = EdgeMeansManaged(gray, region, out _, out _, innerMask, outerMask);
+        if (code != 0)
+            return code;
+        ring = RegionFromMask(region.Width, region.Height, outer ? outerMask : innerMask);
+        return 0;
+    }
+
+    static readonly string[] EdgeSpotSides = { "above", "below", "left", "right" };
+
+    static int EdgeSpotManaged(
+        byte[] gray, Region region,
+        out double signedDiff, out double floor, out double row, out double column, out int side)
+    {
+        signedDiff = floor = row = column = 0;
+        side = 0;
+        byte[] mask = FeatureMask(region);
+        var inner = new byte[mask.Length];
+        int code = EdgeMeansManaged(gray, region, out _, out _, inner, null);
+        if (code != 0)
+            return code;
+        int[] stepR = { -1, 1, 0, 0 };
+        int[] stepC = { 0, 0, -1, 1 };
+        bool found = false;
+        double bestFloor = 0, bestSigned = 0;
+        int bestRow = 0, bestCol = 0, bestSide = 0;
+        for (int y = 0; y < region.Height; y++)
+        {
+            for (int x = 0; x < region.Width; x++)
+            {
+                int at = y * region.Width + x;
+                if (inner[at] == 0)
+                    continue;
+                bool have = false;
+                double localSigned = 0, localFloor = 0;
+                int localSide = 0;
+                for (int dir = 0; dir < 4; dir++)
+                {
+                    int ny = y + stepR[dir];
+                    int nx = x + stepC[dir];
+                    if ((uint)ny >= (uint)region.Height || (uint)nx >= (uint)region.Width)
+                        continue;
+                    if (mask[ny * region.Width + nx] != 0)
+                        continue;
+                    double signedOne = gray[at] - gray[ny * region.Width + nx];
+                    double absOne = Math.Abs(signedOne);
+                    if (!have || absOne < localFloor)
+                    {
+                        localSigned = signedOne;
+                        localFloor = absOne;
+                        localSide = dir;
+                        have = true;
+                    }
+                }
+                if (!have)
+                    continue;
+                if (!found || localFloor < bestFloor)
+                {
+                    bestFloor = localFloor;
+                    bestSigned = localSigned;
+                    bestRow = y;
+                    bestCol = x;
+                    bestSide = localSide;
+                    found = true;
+                }
+            }
+        }
+        if (!found)
+            return 2;
+        signedDiff = bestSigned;
+        floor = bestFloor;
+        row = bestRow;
+        column = bestCol;
+        side = bestSide;
         return 0;
     }
 

@@ -4334,6 +4334,76 @@ sealed class ProgramRun
                 Set(args[2], Operators.EdgeAbs(RegionsOf(args[0]), ImageOf(args[1])));
                 return;
             }
+            case "inner_gray":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.InnerGray(RegionsOf(args[0]), ImageOf(args[1])));
+                return;
+            }
+            case "outer_gray":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.OuterGray(RegionsOf(args[0]), ImageOf(args[1])));
+                return;
+            }
+            case "select_edge":
+            {
+                string[] filled = FillGauge(args, 3, 4, 1, "10");
+                Region[] edgeKept = Operators.SelectEdge(RegionsOf(filled[0]), ImageOf(filled[1]), Num(filled[3]));
+                Set(filled[2], edgeKept);
+                Show(edgeKept);
+                return;
+            }
+            case "select_soft":
+            {
+                string[] filled = FillGauge(args, 3, 4, 1, "10");
+                Region[] softKept = Operators.SelectSoft(RegionsOf(filled[0]), ImageOf(filled[1]), Num(filled[3]));
+                Set(filled[2], softKept);
+                Show(softKept);
+                return;
+            }
+            case "edge_ring":
+            {
+                string[] filled = FillGauge(args, 3, 4, 1, "'inner'");
+                Region[] ring = Operators.EdgeRing(RegionsOf(filled[0]), ImageOf(filled[1]), Word(filled[3]));
+                Set(filled[2], ring);
+                Show(ring);
+                return;
+            }
+            case "strongest_edge":
+            {
+                Need(args, 3);
+                Region[] best = Operators.StrongestEdge(RegionsOf(args[0]), ImageOf(args[1]));
+                Set(args[2], best);
+                Show(best);
+                return;
+            }
+            case "edge_min":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.EdgeMin(RegionsOf(args[0]), ImageOf(args[1])));
+                return;
+            }
+            case "edge_floor":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.EdgeFloor(RegionsOf(args[0]), ImageOf(args[1])));
+                return;
+            }
+            case "edge_min_point":
+            {
+                Need(args, 4);
+                var point = Operators.EdgeMinPoint(RegionsOf(args[0]), ImageOf(args[1]));
+                Set(args[2], point.Row);
+                Set(args[3], point.Column);
+                return;
+            }
+            case "edge_min_side":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.EdgeMinSide(RegionsOf(args[0]), ImageOf(args[1])));
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }

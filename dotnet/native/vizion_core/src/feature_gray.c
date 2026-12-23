@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* 第 69 批：亮度重心偏移、半邊切開與內外圈灰階差。
+/* 第 69–70 批：亮度重心偏移、半邊切開、內外圈灰階與最弱邊緣點。
    加權矩與 3×3 形態學走純量，對齊 Python／OpenCV 的逐點次序與預設邊界。
    x86 由 CMake 加上 -msse2 -mfpmath=sse，避免 x87 擴展精度把重心算歪。 */
 
@@ -320,6 +320,7 @@ int vizion_gray_half(
     return code;
 }
 
+/* 3×3 侵蝕。圖外略過，對齊 OpenCV 預設把圖外當前景。逐點純量，不開 SIMD。 */
 static int sample_erode(const uint8_t* mask, int width, int height, int y, int x)
 {
     int dy;
@@ -337,6 +338,7 @@ static int sample_erode(const uint8_t* mask, int width, int height, int y, int x
     return 255;
 }
 
+/* 3×3 膨脹。圖外略過，對齊 OpenCV 預設把圖外當背景。逐點純量，不開 SIMD。 */
 static int sample_dilate(const uint8_t* mask, int width, int height, int y, int x)
 {
     int dy;
@@ -354,11 +356,20 @@ static int sample_dilate(const uint8_t* mask, int width, int height, int y, int 
     return 0;
 }
 
-/* 內圈是物件最外一像素，外圈是貼在外面的一像素。對齊 OpenCV 3×3 預設邊界。貼滿影像回 2。 */
-int vizion_edge_contrast(
+enum {
+    VIZION_SPOT_ABOVE = 0,
+    VIZION_SPOT_BELOW = 1,
+    VIZION_SPOT_LEFT = 2,
+    VIZION_SPOT_RIGHT = 3
+};
+
+/* 內圈是物件最外一像素，外圈是貼在外面的一像素。對齊 OpenCV 3×3 預設邊界。 */
+static int edge_prepare(
     const uint8_t* gray,
     const int* rows, const int* columns, const int* lengths, int count,
-    int width, int height, double* contrast)
+    int width, int height,
+    uint8_t** mask_out, uint8_t* inner, uint8_t* outer,
+    double* inner_mean, double* outer_mean)
 {
     uint8_t* mask = 0;
     double inner_sum = 0.0;
@@ -369,15 +380,18 @@ int vizion_edge_contrast(
     int object_n = 0;
     int y;
     int x;
-    if (!contrast)
-        return -1;
-    *contrast = 0.0;
+    if (mask_out)
+        *mask_out = 0;
     if (!gray || !canvas_ok(width, height) || !runs_ok(rows, columns, lengths, count))
         return -1;
     mask = (uint8_t*)malloc((size_t)width * (size_t)height);
     if (!mask)
         return -1;
     fill_mask(mask, width, height, rows, columns, lengths, count);
+    if (inner)
+        memset(inner, 0, (size_t)width * (size_t)height);
+    if (outer)
+        memset(outer, 0, (size_t)width * (size_t)height);
     for (y = 0; y < height; y++) {
         for (x = 0; x < width; x++) {
             size_t at = (size_t)y * (size_t)width + (size_t)x;
@@ -392,10 +406,14 @@ int vizion_edge_contrast(
             if (mask[at] && eroded == 0) {
                 inner_sum += (double)gray[at];
                 inner_n++;
+                if (inner)
+                    inner[at] = 255;
             }
             if (!mask[at] && dilated != 0) {
                 outer_sum += (double)gray[at];
                 outer_n++;
+                if (outer)
+                    outer[at] = 255;
             }
         }
     }
@@ -407,12 +425,48 @@ int vizion_edge_contrast(
         free(mask);
         return 2;
     }
-    {
-        double inner_mean = inner_n > 0 ? inner_sum / (double)inner_n : object_sum / (double)object_n;
-        double outer_mean = outer_sum / (double)outer_n;
-        *contrast = inner_mean - outer_mean;
-    }
-    free(mask);
+    if (inner_mean)
+        *inner_mean = inner_n > 0 ? inner_sum / (double)inner_n : object_sum / (double)object_n;
+    if (outer_mean)
+        *outer_mean = outer_sum / (double)outer_n;
+    if (mask_out)
+        *mask_out = mask;
+    else
+        free(mask);
+    return 0;
+}
+
+/* 內圈平均與外圈平均。空物件回 1。貼滿影像沒有外圈回 2。 */
+int vizion_edge_means(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double* inner_mean, double* outer_mean)
+{
+    if (!inner_mean || !outer_mean)
+        return -1;
+    *inner_mean = 0.0;
+    *outer_mean = 0.0;
+    return edge_prepare(
+        gray, rows, columns, lengths, count, width, height,
+        0, 0, 0, inner_mean, outer_mean);
+}
+
+/* 內圈平均減外圈平均。空物件回 1。貼滿影像沒有外圈回 2。 */
+int vizion_edge_contrast(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double* contrast)
+{
+    double inner_mean = 0.0;
+    double outer_mean = 0.0;
+    int code;
+    if (!contrast)
+        return -1;
+    *contrast = 0.0;
+    code = vizion_edge_means(gray, rows, columns, lengths, count, width, height, &inner_mean, &outer_mean);
+    if (code != 0)
+        return code;
+    *contrast = inner_mean - outer_mean;
     return 0;
 }
 
@@ -430,6 +484,135 @@ int vizion_edge_abs(
     if (code != 0)
         return code;
     *contrast = fabs(value);
+    return 0;
+}
+
+/* 取出內圈或外圈行程。which 0 內圈、1 外圈。空物件回 1。貼滿影像回 2。 */
+int vizion_edge_ring(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int which,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* out_count)
+{
+    uint8_t* inner = 0;
+    uint8_t* outer = 0;
+    const uint8_t* ring;
+    int code;
+    if (!out_count)
+        return -1;
+    *out_count = 0;
+    if ((which != 0 && which != 1) || !canvas_ok(width, height))
+        return -1;
+    inner = (uint8_t*)malloc((size_t)width * (size_t)height);
+    outer = (uint8_t*)malloc((size_t)width * (size_t)height);
+    if (!inner || !outer) {
+        free(inner);
+        free(outer);
+        return -1;
+    }
+    code = edge_prepare(
+        gray, rows, columns, lengths, count, width, height,
+        0, inner, outer, 0, 0);
+    if (code != 0) {
+        free(inner);
+        free(outer);
+        return code;
+    }
+    ring = which == 0 ? inner : outer;
+    code = mask_to_runs(ring, width, height, out_rows, out_columns, out_lengths, capacity, out_count);
+    free(inner);
+    free(outer);
+    return code;
+}
+
+/* 最弱內圈點：四鄰外側取絕對差最小者，同分先上、下、左、右；點的同分取列小再行小。 */
+int vizion_edge_spot(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    double* signed_diff, double* floor, double* row, double* column, int* side)
+{
+    uint8_t* mask = 0;
+    uint8_t* inner = 0;
+    static const int step_r[4] = { -1, 1, 0, 0 };
+    static const int step_c[4] = { 0, 0, -1, 1 };
+    double best_floor = 0.0;
+    double best_signed = 0.0;
+    int best_row = 0;
+    int best_col = 0;
+    int best_side = 0;
+    int found = 0;
+    int y;
+    int x;
+    int code;
+    if (!signed_diff || !floor || !row || !column || !side)
+        return -1;
+    *signed_diff = 0.0;
+    *floor = 0.0;
+    *row = 0.0;
+    *column = 0.0;
+    *side = VIZION_SPOT_ABOVE;
+    if (!canvas_ok(width, height))
+        return -1;
+    inner = (uint8_t*)malloc((size_t)width * (size_t)height);
+    if (!inner)
+        return -1;
+    code = edge_prepare(
+        gray, rows, columns, lengths, count, width, height,
+        &mask, inner, 0, 0, 0);
+    if (code != 0) {
+        free(inner);
+        return code;
+    }
+    for (y = 0; y < height; y++) {
+        for (x = 0; x < width; x++) {
+            size_t at = (size_t)y * (size_t)width + (size_t)x;
+            double local_signed = 0.0;
+            double local_floor = 0.0;
+            int local_side = 0;
+            int have = 0;
+            int dir;
+            if (!inner[at])
+                continue;
+            for (dir = 0; dir < 4; dir++) {
+                int ny = y + step_r[dir];
+                int nx = x + step_c[dir];
+                double signed_one;
+                double abs_one;
+                if ((unsigned)ny >= (unsigned)height || (unsigned)nx >= (unsigned)width)
+                    continue;
+                if (mask[(size_t)ny * (size_t)width + (size_t)nx])
+                    continue;
+                signed_one = (double)gray[at] - (double)gray[(size_t)ny * (size_t)width + (size_t)nx];
+                abs_one = fabs(signed_one);
+                if (!have || abs_one < local_floor) {
+                    local_signed = signed_one;
+                    local_floor = abs_one;
+                    local_side = dir;
+                    have = 1;
+                }
+            }
+            if (!have)
+                continue;
+            if (!found || local_floor < best_floor) {
+                best_floor = local_floor;
+                best_signed = local_signed;
+                best_row = y;
+                best_col = x;
+                best_side = local_side;
+                found = 1;
+            }
+        }
+    }
+    free(mask);
+    free(inner);
+    if (!found)
+        return 2;
+    *signed_diff = best_signed;
+    *floor = best_floor;
+    *row = (double)best_row;
+    *column = (double)best_col;
+    *side = best_side;
     return 0;
 }
 
@@ -543,5 +726,62 @@ int vizion_feature_gray_selftest(void)
         return 17;
     if (drow != 0.0 || dcol != 0.0 || side != VIZION_SIDE_CENTER)
         return 18;
+    {
+        double inner_mean = 0.0;
+        double outer_mean = 0.0;
+        double signed_diff = 0.0;
+        double floor = 0.0;
+        double spot_row = 0.0;
+        double spot_col = 0.0;
+        int spot_side = 0;
+        int ring_n = 0;
+        int ring_r[128];
+        int ring_c[128];
+        int ring_l[128];
+        int gap_r[20];
+        int gap_c[20];
+        int gap_l[20];
+        memset(gray, 0, sizeof(gray));
+        for (y = 10; y <= 29; y++) {
+            int x;
+            for (x = 10; x <= 29; x++)
+                gray[y * 80 + x] = 200;
+        }
+        if (vizion_edge_means(gray, sharp_r, sharp_c, sharp_l, 20, 80, 60, &inner_mean, &outer_mean) != 0)
+            return 19;
+        if (fabs(inner_mean - 200.0) > 1e-12 || fabs(outer_mean) > 1e-12)
+            return 20;
+        if (vizion_edge_ring(gray, sharp_r, sharp_c, sharp_l, 20, 80, 60, 0, ring_r, ring_c, ring_l, 128, &ring_n) != 0)
+            return 21;
+        if (ring_n != 38)
+            return 22;
+        if (vizion_edge_ring(gray, sharp_r, sharp_c, sharp_l, 20, 80, 60, 1, ring_r, ring_c, ring_l, 128, &ring_n) != 0)
+            return 23;
+        if (ring_n != 42)
+            return 24;
+        memset(gray, 0, sizeof(gray));
+        for (y = 15; y <= 34; y++) {
+            int x;
+            for (x = 15; x <= 34; x++)
+                gray[y * 80 + x] = 200;
+        }
+        for (y = 20; y <= 24; y++)
+            gray[y * 80 + 35] = 210;
+        for (n = 0; n < 20; n++) {
+            gap_r[n] = 15 + n;
+            gap_c[n] = 15;
+            gap_l[n] = 20;
+        }
+        if (vizion_edge_spot(gray, gap_r, gap_c, gap_l, 20, 80, 60, &signed_diff, &floor, &spot_row, &spot_col, &spot_side) != 0)
+            return 25;
+        if (fabs(signed_diff + 10.0) > 1e-12 || fabs(floor - 10.0) > 1e-12)
+            return 26;
+        if (fabs(spot_row - 20.0) > 1e-12 || fabs(spot_col - 34.0) > 1e-12 || spot_side != VIZION_SPOT_RIGHT)
+            return 27;
+        if (vizion_edge_spot(gray, full_r, full_c, full_l, 8, 8, 8, &signed_diff, &floor, &spot_row, &spot_col, &spot_side) != 2)
+            return 28;
+        if (vizion_edge_means(gray, 0, 0, 0, 0, 80, 60, &inner_mean, &outer_mean) != 1)
+            return 29;
+    }
     return 0;
 }
