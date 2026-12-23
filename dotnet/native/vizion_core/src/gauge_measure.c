@@ -5,7 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* 剖面取樣在沒有定義域時可走既有 SSE2／AVX2；峰值、擬合與距離因分支與精度固定走純量。 */
+/* 剖面取樣在沒有定義域時可走既有 SSE2／AVX2；峰值、擬合與距離因分支與精度固定走純量。
+   本檔後面的線段、輪廓、角度與交點也是小量幾何或區域行程，分支多，維持純量。 */
 
 void vizion_sample_line_scalar(const uint8_t* gray, int width, int height, double x0, double y0, double dx, double dy, const double* ts, int count, double* values);
 void vizion_sample_line_sse2(const uint8_t* gray, int width, int height, double x0, double y0, double dx, double dy, const double* ts, int count, double* values);
@@ -1298,6 +1299,294 @@ int vizion_distance_lr(
     return 0;
 }
 
+/* 點到線段的距離，線長用 hypot，和區域／輪廓量測的 Python 公式相同。兩點重疊時失敗。 */
+static int gauge_point_on_segment(
+    double row, double column, double row1, double column1, double row2, double column2, double* distance)
+{
+    double drow = row2 - row1;
+    double dcol = column2 - column1;
+    double length = hypot(drow, dcol);
+    double scale;
+    if (length < 1e-6)
+        return -1;
+    scale = ((row - row1) * drow + (column - column1) * dcol) / (length * length);
+    if (scale < 0.0)
+        scale = 0.0;
+    else if (scale > 1.0)
+        scale = 1.0;
+    *distance = hypot(row - (row1 + scale * drow), column - (column1 + scale * dcol));
+    return 0;
+}
+
+/* 點到線段的距離。線段退化時改量起點，投影參數不先夾住。 */
+static double gauge_point_gap(double row, double column, double row1, double column1, double row2, double column2)
+{
+    double drow = row2 - row1;
+    double dcol = column2 - column1;
+    double length2 = drow * drow + dcol * dcol;
+    double scale;
+    double proj_row = row1;
+    double proj_col = column1;
+    if (length2 >= 1e-12) {
+        scale = ((row - row1) * drow + (column - column1) * dcol) / length2;
+        if (scale < 0.0) {
+            proj_row = row1;
+            proj_col = column1;
+        } else if (scale > 1.0) {
+            proj_row = row2;
+            proj_col = column2;
+        } else {
+            proj_row = row1 + scale * drow;
+            proj_col = column1 + scale * dcol;
+        }
+    }
+    return hypot(row - proj_row, column - proj_col);
+}
+
+/* 三點的有向面積，用來判斷兩段是否分居兩側。 */
+static double gauge_side(double orow, double ocol, double arow, double acol, double brow, double bcol)
+{
+    return (arow - orow) * (bcol - ocol) - (acol - ocol) * (brow - orow);
+}
+
+/* 兩線段是否嚴格相交。端點相碰或共線重疊不算。 */
+static int gauge_segments_cross(
+    double row1, double column1, double row2, double column2,
+    double row3, double column3, double row4, double column4)
+{
+    double left = gauge_side(row1, column1, row2, column2, row3, column3);
+    double right = gauge_side(row1, column1, row2, column2, row4, column4);
+    double start = gauge_side(row3, column3, row4, column4, row1, column1);
+    double end = gauge_side(row3, column3, row4, column4, row2, column2);
+    return left * right < 0.0 && start * end < 0.0;
+}
+
+/* 區域行程裡最近像素到線段的距離。垂足在線段外時改量端點。 */
+int vizion_distance_sr(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    double row1, double column1, double row2, double column2, double* distance)
+{
+    double best = 0.0;
+    int found = 0;
+    int run;
+    if (!distance || run_count < 0 || (run_count > 0 && (!rows || !columns || !lengths)))
+        return -1;
+    if (hypot(row2 - row1, column2 - column1) < 1e-6)
+        return -1;
+    for (run = 0; run < run_count; run++) {
+        int column;
+        if (lengths[run] < 1)
+            continue;
+        for (column = columns[run]; column < columns[run] + lengths[run]; column++) {
+            double dist = 0.0;
+            if (gauge_point_on_segment((double)rows[run], (double)column, row1, column1, row2, column2, &dist) != 0)
+                return -1;
+            if (!found || dist < best || dist != dist) {
+                best = dist;
+                found = 1;
+            }
+        }
+    }
+    if (!found)
+        return -1;
+    *distance = best;
+    return 0;
+}
+
+/* 輪廓點到無限長直線的最短垂直距離。少於兩點時失敗。 */
+int vizion_distance_lc(
+    const double* rows, const double* columns, int count,
+    double row1, double column1, double row2, double column2, double* distance)
+{
+    double dx, dy, length;
+    double best = 0.0;
+    int index;
+    if (!distance || !rows || !columns || count < 2)
+        return -1;
+    if (gauge_unit(column2 - column1, row2 - row1, &dx, &dy, &length) != 0)
+        return -1;
+    for (index = 0; index < count; index++) {
+        double dist = fabs((columns[index] - column1) * dy - (rows[index] - row1) * dx);
+        if (index == 0 || dist < best || dist != dist)
+            best = dist;
+    }
+    *distance = best;
+    return 0;
+}
+
+/* 折線到線段的最短距離。嚴格相交是 0，不會把輪廓封閉。 */
+int vizion_distance_sc(
+    const double* rows, const double* columns, int count,
+    double row1, double column1, double row2, double column2, double* distance)
+{
+    double best = 0.0;
+    int index;
+    if (!distance || !rows || !columns || count < 2)
+        return -1;
+    if (gauge_point_on_segment(rows[0], columns[0], row1, column1, row2, column2, &best) != 0)
+        return -1;
+    for (index = 1; index < count; index++) {
+        double dist = 0.0;
+        if (gauge_point_on_segment(rows[index], columns[index], row1, column1, row2, column2, &dist) != 0)
+            return -1;
+        if (dist < best || dist != dist)
+            best = dist;
+    }
+    for (index = 0; index + 1 < count; index++) {
+        if (gauge_segments_cross(row1, column1, row2, column2, rows[index], columns[index], rows[index + 1], columns[index + 1])) {
+            *distance = 0.0;
+            return 0;
+        }
+    }
+    for (index = 0; index + 1 < count; index++) {
+        double first = 0.0;
+        double second = 0.0;
+        if (gauge_point_on_segment(row1, column1, rows[index], columns[index], rows[index + 1], columns[index + 1], &first) != 0)
+            return -1;
+        if (gauge_point_on_segment(row2, column2, rows[index], columns[index], rows[index + 1], columns[index + 1], &second) != 0)
+            return -1;
+        if (first < best || first != first)
+            best = first;
+        if (second < best || second != second)
+            best = second;
+    }
+    *distance = best;
+    return 0;
+}
+
+/* 兩條線段的最短距離。嚴格相交是 0；端點落在另一段上時也是 0。 */
+int vizion_distance_ss(
+    double row1, double column1, double row2, double column2,
+    double row3, double column3, double row4, double column4, double* distance)
+{
+    double gap;
+    if (!distance)
+        return -1;
+    if (gauge_segments_cross(row1, column1, row2, column2, row3, column3, row4, column4)) {
+        *distance = 0.0;
+        return 0;
+    }
+    gap = gauge_point_gap(row1, column1, row3, column3, row4, column4);
+    /* 和 Python min 一樣：後面的 NaN 不會蓋掉前面的有限值。 */
+    {
+        double next = gauge_point_gap(row2, column2, row3, column3, row4, column4);
+        if (next < gap)
+            gap = next;
+        next = gauge_point_gap(row3, column3, row1, column1, row2, column2);
+        if (next < gap)
+            gap = next;
+        next = gauge_point_gap(row4, column4, row1, column1, row2, column2);
+        if (next < gap)
+            gap = next;
+    }
+    *distance = gap;
+    return 0;
+}
+
+/* 點在無限長直線上的垂足。兩點重合時垂足就是那個點。 */
+int vizion_projection_pl(
+    double row, double column, double row1, double column1, double row2, double column2,
+    double* row_proj, double* column_proj)
+{
+    double drow = row2 - row1;
+    double dcol = column2 - column1;
+    double length2 = drow * drow + dcol * dcol;
+    double scale;
+    if (!row_proj || !column_proj)
+        return -1;
+    if (length2 < 1e-12) {
+        *row_proj = row1;
+        *column_proj = column1;
+        return 0;
+    }
+    scale = ((row - row1) * drow + (column - column1) * dcol) / length2;
+    *row_proj = row1 + scale * drow;
+    *column_proj = column1 + scale * dcol;
+    return 0;
+}
+
+/* 點到圓周的距離。半徑取絕對值，點在圓內仍回傳正距離。 */
+int vizion_distance_pc(double row, double column, double center_row, double center_col, double radius, double* distance)
+{
+    if (!distance)
+        return -1;
+    *distance = fabs(hypot(row - center_row, column - center_col) - fabs(radius));
+    return 0;
+}
+
+/* 兩直線較小的夾角，範圍 0 到 π/2。方向相反視為平行。 */
+int vizion_angle_ll(
+    double row1, double column1, double row2, double column2,
+    double row3, double column3, double row4, double column4, double* angle)
+{
+    double ax, ay, alen, bx, by, blen, dot;
+    if (!angle)
+        return -1;
+    if (gauge_unit(column2 - column1, row2 - row1, &ax, &ay, &alen) != 0)
+        return -1;
+    if (gauge_unit(column4 - column3, row4 - row3, &bx, &by, &blen) != 0)
+        return -1;
+    /* Python 的 max／min 遇到 NaN 會收成 0，反餘弦因此是 π/2。 */
+    dot = fabs(ax * bx + ay * by);
+    if (!(dot > 0.0))
+        dot = 0.0;
+    else if (!(dot < 1.0))
+        dot = 1.0;
+    *angle = acos(dot);
+    return 0;
+}
+
+/* 兩條無限長直線的交點。行列式絕對值小於 1e-8 視為平行。 */
+int vizion_intersection_ll(
+    double row1, double column1, double row2, double column2,
+    double row3, double column3, double row4, double column4,
+    double* row, double* column)
+{
+    double d1x = column2 - column1;
+    double d1y = row2 - row1;
+    double d2x = column4 - column3;
+    double d2y = row4 - row3;
+    double det = d1x * d2y - d1y * d2x;
+    double t;
+    if (!row || !column)
+        return -1;
+    if (fabs(det) < 1e-8)
+        return -1;
+    t = ((column3 - column1) * d2y - (row3 - row1) * d2x) / det;
+    *row = row1 + d1y * t;
+    *column = column1 + d1x * t;
+    return 0;
+}
+
+/* 有向直線和水平向右的夾角，atan2(列差, 行差)，範圍 −π 到 π。 */
+int vizion_angle_lx(double row1, double column1, double row2, double column2, double* angle)
+{
+    double drow = row2 - row1;
+    double dcol = column2 - column1;
+    if (!angle)
+        return -1;
+    if (fabs(drow) < 1e-12 && fabs(dcol) < 1e-12)
+        return -1;
+    *angle = atan2(drow, dcol);
+    return 0;
+}
+
+/* 無向直線的方向，把有向角收到 −π/2 到 π/2。 */
+int vizion_line_orientation(double row1, double column1, double row2, double column2, double* phi)
+{
+    double angle = 0.0;
+    if (!phi)
+        return -1;
+    if (vizion_angle_lx(row1, column1, row2, column2, &angle) != 0)
+        return -1;
+    while (angle > GAUGE_PI / 2.0)
+        angle -= GAUGE_PI;
+    while (angle < -GAUGE_PI / 2.0)
+        angle += GAUGE_PI;
+    *phi = angle;
+    return 0;
+}
+
 /* 核對距離公式與合成階躍上的點量規。 */
 int vizion_gauge_selftest(void)
 {
@@ -1336,5 +1625,47 @@ int vizion_gauge_selftest(void)
         return 10;
     if (vizion_gauge_point(0, 0, 180, 30, 15, 40, 15, 160, 1, 8, 0, 1, rows, cols, amps, dists, 4, &written) == 0)
         return 11;
+    {
+        int seg_r[1] = {2};
+        int seg_c[1] = {4};
+        int seg_l[1] = {3};
+        double contour_r[2] = {2.0, 2.0};
+        double contour_c[2] = {4.0, 6.0};
+        double row_proj = 0.0;
+        double col_proj = 0.0;
+        double angle = 0.0;
+        double hit_row = 0.0;
+        double hit_col = 0.0;
+        if (vizion_distance_sr(seg_r, seg_c, seg_l, 1, 0, 0, 0, 3, &distance) != 0 || fabs(distance - hypot(2.0, 1.0)) > 1e-12)
+            return 12;
+        if (vizion_distance_sr(seg_r, seg_c, seg_l, 1, 1, 1, 1, 1, &distance) == 0)
+            return 13;
+        if (vizion_distance_lc(contour_r, contour_c, 2, 0, 0, 0, 10, &distance) != 0 || fabs(distance - 2.0) > 1e-12)
+            return 14;
+        if (vizion_distance_sc(contour_r, contour_c, 2, 1, 5, 3, 5, &distance) != 0 || fabs(distance) > 1e-12)
+            return 15;
+        if (vizion_distance_ss(0, 0, 0, 10, 5, 0, 5, 10, &distance) != 0 || fabs(distance - 5.0) > 1e-12)
+            return 16;
+        if (vizion_distance_ss(0, 0, 10, 10, 0, 10, 10, 0, &distance) != 0 || fabs(distance) > 1e-12)
+            return 17;
+        if (vizion_projection_pl(5, 4, 0, 0, 0, 10, &row_proj, &col_proj) != 0 || fabs(row_proj) > 1e-12 || fabs(col_proj - 4.0) > 1e-12)
+            return 18;
+        if (vizion_projection_pl(5, 4, 2, 3, 2, 3, &row_proj, &col_proj) != 0 || fabs(row_proj - 2.0) > 1e-12 || fabs(col_proj - 3.0) > 1e-12)
+            return 19;
+        if (vizion_distance_pc(110, 160, 110, 150, 42, &distance) != 0 || fabs(distance - 32.0) > 1e-12)
+            return 20;
+        if (vizion_angle_ll(0, 0, 0, 10, 0, 0, 10, 0, &angle) != 0 || fabs(angle - GAUGE_PI / 2.0) > 1e-12)
+            return 21;
+        if (vizion_intersection_ll(0, 10, 50, 10, 20, 0, 20, 40, &hit_row, &hit_col) != 0 || fabs(hit_row - 20.0) > 1e-12 || fabs(hit_col - 10.0) > 1e-12)
+            return 22;
+        if (vizion_intersection_ll(0, 0, 0, 10, 2, 0, 2, 10, &hit_row, &hit_col) == 0)
+            return 23;
+        if (vizion_angle_lx(0, 10, 0, 0, &angle) != 0 || fabs(angle - GAUGE_PI) > 1e-12)
+            return 24;
+        if (vizion_line_orientation(0, 10, 0, 0, &angle) != 0 || fabs(angle) > 1e-12)
+            return 25;
+        if (vizion_angle_lx(1, 1, 1, 1, &angle) == 0)
+            return 26;
+    }
     return 0;
 }

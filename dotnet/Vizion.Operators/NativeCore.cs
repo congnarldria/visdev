@@ -6318,6 +6318,128 @@ public static class NativeCore
         catch (EntryPointNotFoundException) { return false; }
     }
 
+    public static bool TryDistanceSr(Region region, double row1, double column1, double row2, double column2, out double distance)
+    {
+        distance = 0;
+        if (!IsLoaded || !UseNative || region == null)
+            return false;
+        try { return vizion_distance_sr(region.Rows, region.Columns, region.Lengths, region.Rows.Length, row1, column1, row2, column2, out distance) == 0; }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryDistanceLc(EdgePoint[] contour, double row1, double column1, double row2, double column2, out double distance)
+    {
+        distance = 0;
+        if (!IsLoaded || !UseNative || contour == null || contour.Length < 2)
+            return false;
+        try
+        {
+            var rows = new double[contour.Length];
+            var columns = new double[contour.Length];
+            for (int i = 0; i < contour.Length; i++)
+            {
+                rows[i] = contour[i].Row;
+                columns[i] = contour[i].Column;
+            }
+            return vizion_distance_lc(rows, columns, contour.Length, row1, column1, row2, column2, out distance) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryDistanceSc(EdgePoint[] contour, double row1, double column1, double row2, double column2, out double distance)
+    {
+        distance = 0;
+        if (!IsLoaded || !UseNative || contour == null || contour.Length < 2)
+            return false;
+        try
+        {
+            var rows = new double[contour.Length];
+            var columns = new double[contour.Length];
+            for (int i = 0; i < contour.Length; i++)
+            {
+                rows[i] = contour[i].Row;
+                columns[i] = contour[i].Column;
+            }
+            return vizion_distance_sc(rows, columns, contour.Length, row1, column1, row2, column2, out distance) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryDistanceSs(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4, out double distance)
+    {
+        distance = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try { return vizion_distance_ss(row1, column1, row2, column2, row3, column3, row4, column4, out distance) == 0; }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryProjectionPl(double row, double column, double row1, double column1, double row2, double column2, out double rowProj, out double columnProj)
+    {
+        rowProj = 0;
+        columnProj = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try { return vizion_projection_pl(row, column, row1, column1, row2, column2, out rowProj, out columnProj) == 0; }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryDistancePc(double row, double column, double centerRow, double centerCol, double radius, out double distance)
+    {
+        distance = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try { return vizion_distance_pc(row, column, centerRow, centerCol, radius, out distance) == 0; }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryAngleLl(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4, out double angle)
+    {
+        angle = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try { return vizion_angle_ll(row1, column1, row2, column2, row3, column3, row4, column4, out angle) == 0; }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryIntersectionLl(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4, out double row, out double column)
+    {
+        row = 0;
+        column = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try { return vizion_intersection_ll(row1, column1, row2, column2, row3, column3, row4, column4, out row, out column) == 0; }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryAngleLx(double row1, double column1, double row2, double column2, out double angle)
+    {
+        angle = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try { return vizion_angle_lx(row1, column1, row2, column2, out angle) == 0; }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryLineOrientation(double row1, double column1, double row2, double column2, out double phi)
+    {
+        phi = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try { return vizion_line_orientation(row1, column1, row2, column2, out phi) == 0; }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
     static EdgePoint[] GaugeArcPoints(double row, double column, double radius, double start, double extent, int count)
     {
         count = Math.Max(8, count);
@@ -6359,4 +6481,34 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_distance_lr(int[] rows, int[] columns, int[] lengths, int runCount, double row1, double column1, double row2, double column2, out double distance);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_distance_sr(int[] rows, int[] columns, int[] lengths, int runCount, double row1, double column1, double row2, double column2, out double distance);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_distance_lc(double[] rows, double[] columns, int count, double row1, double column1, double row2, double column2, out double distance);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_distance_sc(double[] rows, double[] columns, int count, double row1, double column1, double row2, double column2, out double distance);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_distance_ss(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4, out double distance);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_projection_pl(double row, double column, double row1, double column1, double row2, double column2, out double rowProj, out double columnProj);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_distance_pc(double row, double column, double centerRow, double centerCol, double radius, out double distance);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_angle_ll(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4, out double angle);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_intersection_ll(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4, out double row, out double column);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_angle_lx(double row1, double column1, double row2, double column2, out double angle);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_line_orientation(double row1, double column1, double row2, double column2, out double phi);
 }

@@ -1557,6 +1557,52 @@ VIZION_EXPORT int VIZION_CALL vizion_distance_lr(
     const int* rows, const int* columns, const int* lengths, int run_count,
     double row1, double column1, double row2, double column2, double* distance);
 
+/* 區域到線段的最短距離。 */
+VIZION_EXPORT int VIZION_CALL vizion_distance_sr(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    double row1, double column1, double row2, double column2, double* distance);
+
+/* 輪廓點到無限長直線的最短距離。 */
+VIZION_EXPORT int VIZION_CALL vizion_distance_lc(
+    const double* rows, const double* columns, int count,
+    double row1, double column1, double row2, double column2, double* distance);
+
+/* 折線到線段的最短距離。 */
+VIZION_EXPORT int VIZION_CALL vizion_distance_sc(
+    const double* rows, const double* columns, int count,
+    double row1, double column1, double row2, double column2, double* distance);
+
+/* 兩條線段的最短距離。 */
+VIZION_EXPORT int VIZION_CALL vizion_distance_ss(
+    double row1, double column1, double row2, double column2,
+    double row3, double column3, double row4, double column4, double* distance);
+
+/* 點在無限長直線上的垂足。 */
+VIZION_EXPORT int VIZION_CALL vizion_projection_pl(
+    double row, double column, double row1, double column1, double row2, double column2,
+    double* row_proj, double* column_proj);
+
+/* 點到圓周的距離。 */
+VIZION_EXPORT int VIZION_CALL vizion_distance_pc(
+    double row, double column, double center_row, double center_col, double radius, double* distance);
+
+/* 兩直線較小的夾角，弳度。 */
+VIZION_EXPORT int VIZION_CALL vizion_angle_ll(
+    double row1, double column1, double row2, double column2,
+    double row3, double column3, double row4, double column4, double* angle);
+
+/* 兩條無限長直線的交點。 */
+VIZION_EXPORT int VIZION_CALL vizion_intersection_ll(
+    double row1, double column1, double row2, double column2,
+    double row3, double column3, double row4, double column4,
+    double* row, double* column);
+
+/* 有向直線和水平方向的夾角，弳度。 */
+VIZION_EXPORT int VIZION_CALL vizion_angle_lx(double row1, double column1, double row2, double column2, double* angle);
+
+/* 無向直線的方向，弳度。 */
+VIZION_EXPORT int VIZION_CALL vizion_line_orientation(double row1, double column1, double row2, double column2, double* phi);
+
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);
 
 #ifdef __cplusplus

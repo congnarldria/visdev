@@ -321,6 +321,237 @@ public static partial class Operators
         return distances.ToArray();
     }
 
+    /// <summary>每個物件一個距離，量區域裡最近的像素到線段。垂足落在線段外時，改量到較近的端點。</summary>
+    /// <remarks>
+    /// 區域到線段的距離。原理：對每個非空物件，走訪行程裡的每個像素，把投影夾在線段上，取最短距離。空物件略過，全部是空的就失敗。多個物件不會先聯集。線段兩個點的距離小於 1e-6 會失敗。
+    /// 用途：量一塊區域離一條有限線段有多遠。用法：給區域和線段兩端的列、行。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.distance_sr (Region, 0, 0, 0, 100, Distance)</code>
+    /// </example>
+    /// <param name="regions">一個或多個區域物件。</param>
+    /// <param name="row1">線段起點的列。</param>
+    /// <param name="column1">線段起點的行。</param>
+    /// <param name="row2">線段終點的列。</param>
+    /// <param name="column2">線段終點的行。</param>
+    /// <returns>每個非空物件一個距離。</returns>
+    public static double[] DistanceSr(IReadOnlyList<Region> regions, double row1, double column1, double row2, double column2)
+    {
+        if (regions == null)
+            throw new ArgumentNullException(nameof(regions));
+        var distances = new List<double>();
+        foreach (Region region in regions)
+        {
+            if (region.Area == 0)
+                continue;
+            if (NativeCore.TryDistanceSr(region, row1, column1, row2, column2, out double native))
+                distances.Add(native);
+            else
+                distances.Add(DistanceSrManaged(region, row1, column1, row2, column2));
+        }
+        if (distances.Count == 0)
+            throw new InvalidOperationException("區域是空的");
+        return distances.ToArray();
+    }
+
+    /// <summary>每條輪廓一個距離，用輪廓上的點量到無限長直線。少於兩個點的輪廓略過。</summary>
+    /// <remarks>
+    /// 輪廓到直線的距離。原理：對每條至少有兩個點的輪廓，取各點到無限長直線的最短垂直距離。點在延長線上時，該點的距離是 0。全部輪廓都太短就失敗。直線兩個點重疊會失敗。
+    /// 用途：量輪廓離一條基準直線有多遠。用法：給輪廓和直線兩端的列、行。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.distance_lc (Contour, 0, 0, 0, 100, Distance)</code>
+    /// </example>
+    /// <param name="contours">一條或多條輪廓。每個點是列與行。</param>
+    /// <param name="row1">直線起點的列。</param>
+    /// <param name="column1">直線起點的行。</param>
+    /// <param name="row2">直線終點的列。</param>
+    /// <param name="column2">直線終點的行。</param>
+    /// <returns>每條有效輪廓一個距離。</returns>
+    public static double[] DistanceLc(IReadOnlyList<EdgePoint[]> contours, double row1, double column1, double row2, double column2)
+    {
+        return ContourDistances(contours, row1, column1, row2, column2, segment: false);
+    }
+
+    /// <summary>每條輪廓一個距離，量折線到線段。折線和線段嚴格相交時是 0。不會自動把輪廓封閉。</summary>
+    /// <remarks>
+    /// 輪廓到線段的距離。原理：先取輪廓點到線段的最短距離；若任一段輪廓邊和線段嚴格相交，距離改為 0；再把線段兩端到各輪廓邊的距離納入。端點相碰或共線重疊時，距離仍會算成 0。少於兩個點的輪廓略過。線段兩個點重疊會失敗。
+    /// 用途：量輪廓離一條有限線段有多遠。用法：給輪廓和線段兩端的列、行。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.distance_sc (Contour, 0, 0, 0, 100, Distance)</code>
+    /// </example>
+    /// <param name="contours">一條或多條輪廓。每個點是列與行。</param>
+    /// <param name="row1">線段起點的列。</param>
+    /// <param name="column1">線段起點的行。</param>
+    /// <param name="row2">線段終點的列。</param>
+    /// <param name="column2">線段終點的行。</param>
+    /// <returns>每條有效輪廓一個距離。</returns>
+    public static double[] DistanceSc(IReadOnlyList<EdgePoint[]> contours, double row1, double column1, double row2, double column2)
+    {
+        return ContourDistances(contours, row1, column1, row2, column2, segment: true);
+    }
+
+    /// <summary>兩條線段的最短距離。嚴格相交時是 0。這不是無限長直線。</summary>
+    /// <remarks>
+    /// 兩條線段的距離。原理：兩段嚴格相交就回傳 0；否則取四個端點到另一段的最短距離。端點落在另一段上時距離是 0。線段退化成一點時，改量到那個點。
+    /// 用途：量兩條有限線段之間的空隙。用法：依序給兩條線段的起點與終點。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.distance_ss (0, 0, 0, 10, 5, 0, 5, 10, Distance)</code>
+    /// </example>
+    /// <param name="row1">第一條起點的列。</param>
+    /// <param name="column1">第一條起點的行。</param>
+    /// <param name="row2">第一條終點的列。</param>
+    /// <param name="column2">第一條終點的行。</param>
+    /// <param name="row3">第二條起點的列。</param>
+    /// <param name="column3">第二條起點的行。</param>
+    /// <param name="row4">第二條終點的列。</param>
+    /// <param name="column4">第二條終點的行。</param>
+    /// <returns>兩條線段的最短距離，像素。</returns>
+    public static double DistanceSs(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4)
+    {
+        if (NativeCore.TryDistanceSs(row1, column1, row2, column2, row3, column3, row4, column4, out double native))
+            return native;
+        return DistanceSsManaged(row1, column1, row2, column2, row3, column3, row4, column4);
+    }
+
+    /// <summary>點在無限長直線上的垂足。兩個端點重合時，垂足就是那個點。</summary>
+    /// <remarks>
+    /// 點在直線上的垂足。原理：把點投影到由兩點決定的無限長直線。投影可以落在線段延長線上。兩點距離平方小於 1e-12 時，垂足就是起點。
+    /// 用途：找出點到直線的最近位置。用法：給點和直線兩端，得到垂足的列與行。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.projection_pl (5, 4, 0, 0, 0, 10, RowProj, ColProj)</code>
+    /// </example>
+    /// <param name="row">點的列。</param>
+    /// <param name="column">點的行。</param>
+    /// <param name="row1">直線起點的列。</param>
+    /// <param name="column1">直線起點的行。</param>
+    /// <param name="row2">直線終點的列。</param>
+    /// <param name="column2">直線終點的行。</param>
+    /// <returns>垂足的列與行。</returns>
+    public static (double Row, double Column) ProjectionPl(double row, double column, double row1, double column1, double row2, double column2)
+    {
+        if (NativeCore.TryProjectionPl(row, column, row1, column1, row2, column2, out double rowProj, out double columnProj))
+            return (rowProj, columnProj);
+        return ProjectionPlManaged(row, column, row1, column1, row2, column2);
+    }
+
+    /// <summary>點到圓周的距離。點在圓內時距離仍是正的，表示離圓周多遠。</summary>
+    /// <remarks>
+    /// 點到圓周的距離。原理：先量點到圓心的距離，再減去半徑的絕對值，結果取絕對值。負半徑和正半徑相同。半徑為 0 時，距離就是到圓心。
+    /// 用途：判斷點離圓周有多遠。用法：給點、圓心和半徑。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.distance_pc (110, 160, 110, 150, 42, Distance)</code>
+    /// </example>
+    /// <param name="row">點的列。</param>
+    /// <param name="column">點的行。</param>
+    /// <param name="centerRow">圓心的列。</param>
+    /// <param name="centerCol">圓心的行。</param>
+    /// <param name="radius">圓的半徑。負值會先取絕對值。</param>
+    /// <returns>點到圓周的距離，像素。</returns>
+    public static double DistancePc(double row, double column, double centerRow, double centerCol, double radius)
+    {
+        if (NativeCore.TryDistancePc(row, column, centerRow, centerCol, radius, out double native))
+            return native;
+        return Math.Abs(GaugeHypot(row - centerRow, column - centerCol) - Math.Abs(radius));
+    }
+
+    /// <summary>兩直線較小的夾角，範圍 0 到 π/2 弳度。方向相反的兩條線視為平行。</summary>
+    /// <remarks>
+    /// 兩直線的夾角。原理：把兩條線化成單位方向，取內積的絕對值，再求反餘弦。平行時為 0，垂直時為 π/2。任一條線的兩個點重疊會失敗。
+    /// 用途：量兩條邊是否垂直或平行。用法：依序給兩條線的起點與終點。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.angle_ll (0, 0, 0, 10, 0, 0, 10, 0, Angle)</code>
+    /// </example>
+    /// <param name="row1">第一條線起點的列。</param>
+    /// <param name="column1">第一條線起點的行。</param>
+    /// <param name="row2">第一條線終點的列。</param>
+    /// <param name="column2">第一條線終點的行。</param>
+    /// <param name="row3">第二條線起點的列。</param>
+    /// <param name="column3">第二條線起點的行。</param>
+    /// <param name="row4">第二條線終點的列。</param>
+    /// <param name="column4">第二條線終點的行。</param>
+    /// <returns>夾角，弳度，範圍 0 到 π/2。</returns>
+    public static double AngleLl(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4)
+    {
+        if (NativeCore.TryAngleLl(row1, column1, row2, column2, row3, column3, row4, column4, out double native))
+            return native;
+        return AngleLlManaged(row1, column1, row2, column2, row3, column3, row4, column4);
+    }
+
+    /// <summary>兩條無限長直線的交點。平行時會失敗。</summary>
+    /// <remarks>
+    /// 兩直線的交點。原理：用兩條線的方向向量求交點參數。交點可以落在線段延長線上。方向向量的行列式絕對值小於 1e-8 時視為平行，包含其中一條線退化成一點。
+    /// 用途：求兩條邊延長後的交點。用法：依序給兩條線的起點與終點，得到交點的列與行。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.intersection_ll (0, 10, 50, 10, 20, 0, 20, 40, Row, Column)</code>
+    /// </example>
+    /// <param name="row1">第一條線起點的列。</param>
+    /// <param name="column1">第一條線起點的行。</param>
+    /// <param name="row2">第一條線終點的列。</param>
+    /// <param name="column2">第一條線終點的行。</param>
+    /// <param name="row3">第二條線起點的列。</param>
+    /// <param name="column3">第二條線起點的行。</param>
+    /// <param name="row4">第二條線終點的列。</param>
+    /// <param name="column4">第二條線終點的行。</param>
+    /// <returns>交點的列與行。</returns>
+    public static (double Row, double Column) IntersectionLl(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4)
+    {
+        if (NativeCore.TryIntersectionLl(row1, column1, row2, column2, row3, column3, row4, column4, out double row, out double column))
+            return (row, column);
+        return IntersectionLlManaged(row1, column1, row2, column2, row3, column3, row4, column4);
+    }
+
+    /// <summary>有向直線和水平方向的夾角。水平朝右是 0，朝下是 π/2，範圍 −π 到 π。</summary>
+    /// <remarks>
+    /// 直線的方向。原理：用 atan2(終點列減起點列, 終點行減起點行)。正角度在畫面上順時針。兩個點的列差與行差都小於 1e-12 時沒有方向，會失敗。
+    /// 用途：量一條有方向的邊朝哪裡。用法：給起點與終點的列、行。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.angle_lx (0, 0, 0, 10, Angle)</code>
+    /// </example>
+    /// <param name="row1">起點的列。</param>
+    /// <param name="column1">起點的行。</param>
+    /// <param name="row2">終點的列。</param>
+    /// <param name="column2">終點的行。</param>
+    /// <returns>和水平方向的夾角，弳度。</returns>
+    public static double AngleLx(double row1, double column1, double row2, double column2)
+    {
+        if (NativeCore.TryAngleLx(row1, column1, row2, column2, out double native))
+            return native;
+        return AngleLxManaged(row1, column1, row2, column2);
+    }
+
+    /// <summary>無向直線的方向。把 angle_lx 收到 −π/2 到 π/2。朝右和朝左都是 0，朝下是 π/2。</summary>
+    /// <remarks>
+    /// 無向直線的方向。原理：先求有向角，再每次加減 π，直到落在 −π/2 到 π/2。兩個點重合時會失敗。
+    /// 用途：量一條不分方向的邊的傾角。用法：給起點與終點的列、行。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.line_orientation (0, 0, 0, 10, Phi)</code>
+    /// </example>
+    /// <param name="row1">起點的列。</param>
+    /// <param name="column1">起點的行。</param>
+    /// <param name="row2">終點的列。</param>
+    /// <param name="column2">終點的行。</param>
+    /// <returns>無向直線的角度，弳度。</returns>
+    public static double LineOrientation(double row1, double column1, double row2, double column2)
+    {
+        if (NativeCore.TryLineOrientation(row1, column1, row2, column2, out double native))
+            return native;
+        double phi = AngleLxManaged(row1, column1, row2, column2);
+        while (phi > Math.PI / 2)
+            phi -= Math.PI;
+        while (phi < -Math.PI / 2)
+            phi += Math.PI;
+        return phi;
+    }
+
     static void GaugeReady(ImageBuffer image, double sigma, double threshold, out byte[] gray, out byte[]? domain)
     {
         if (image == null)
@@ -1277,5 +1508,225 @@ public static partial class Operators
         if (!double.IsFinite(best))
             throw new InvalidOperationException("區域是空的");
         return best;
+    }
+
+    static double[] ContourDistances(IReadOnlyList<EdgePoint[]> contours, double row1, double column1, double row2, double column2, bool segment)
+    {
+        if (contours == null)
+            throw new ArgumentNullException(nameof(contours));
+        var distances = new List<double>();
+        foreach (EdgePoint[] contour in contours)
+        {
+            if (contour == null || contour.Length < 2)
+                continue;
+            if (segment)
+            {
+                if (NativeCore.TryDistanceSc(contour, row1, column1, row2, column2, out double native))
+                    distances.Add(native);
+                else
+                    distances.Add(DistanceScManaged(contour, row1, column1, row2, column2));
+            }
+            else if (NativeCore.TryDistanceLc(contour, row1, column1, row2, column2, out double native))
+                distances.Add(native);
+            else
+                distances.Add(DistanceLcManaged(contour, row1, column1, row2, column2));
+        }
+        if (distances.Count == 0)
+            throw new InvalidOperationException("輪廓是空的");
+        return distances.ToArray();
+    }
+
+    static double PointOnSegment(double row, double column, double row1, double column1, double row2, double column2)
+    {
+        double drow = row2 - row1;
+        double dcol = column2 - column1;
+        double length = GaugeHypot(drow, dcol);
+        if (length < 1e-6)
+            throw new InvalidOperationException("直線的兩個點重疊");
+        double scale = ((row - row1) * drow + (column - column1) * dcol) / (length * length);
+        if (scale < 0)
+            scale = 0;
+        else if (scale > 1)
+            scale = 1;
+        return GaugeHypot(row - (row1 + scale * drow), column - (column1 + scale * dcol));
+    }
+
+    static double DistanceSrManaged(Region region, double row1, double column1, double row2, double column2)
+    {
+        double best = double.PositiveInfinity;
+        bool found = false;
+        for (int run = 0; run < region.Rows.Length; run++)
+        {
+            for (int column = region.Columns[run]; column < region.Columns[run] + region.Lengths[run]; column++)
+            {
+                double dist = PointOnSegment(region.Rows[run], column, row1, column1, row2, column2);
+                if (!found || dist < best || double.IsNaN(dist))
+                {
+                    best = dist;
+                    found = true;
+                }
+            }
+        }
+        if (!found)
+            throw new InvalidOperationException("區域是空的");
+        return best;
+    }
+
+    static double DistanceLcManaged(EdgePoint[] contour, double row1, double column1, double row2, double column2)
+    {
+        double dx = column2 - column1;
+        double dy = row2 - row1;
+        double length = GaugeHypot(dx, dy);
+        if (length < 1e-6)
+            throw new InvalidOperationException("直線的兩個點重疊");
+        dx /= length;
+        dy /= length;
+        double best = double.PositiveInfinity;
+        foreach (EdgePoint point in contour)
+        {
+            double dist = Math.Abs((point.Column - column1) * dy - (point.Row - row1) * dx);
+            if (dist < best || double.IsNaN(dist))
+                best = dist;
+        }
+        return best;
+    }
+
+    static double Side(double originRow, double originCol, double aRow, double aCol, double bRow, double bCol)
+    {
+        return (aRow - originRow) * (bCol - originCol) - (aCol - originCol) * (bRow - originRow);
+    }
+
+    static bool SegmentsCross(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4)
+    {
+        double left = Side(row1, column1, row2, column2, row3, column3);
+        double right = Side(row1, column1, row2, column2, row4, column4);
+        double start = Side(row3, column3, row4, column4, row1, column1);
+        double end = Side(row3, column3, row4, column4, row2, column2);
+        return left * right < 0 && start * end < 0;
+    }
+
+    static double DistanceScManaged(EdgePoint[] contour, double row1, double column1, double row2, double column2)
+    {
+        double best = PointOnSegment(contour[0].Row, contour[0].Column, row1, column1, row2, column2);
+        for (int i = 1; i < contour.Length; i++)
+        {
+            double dist = PointOnSegment(contour[i].Row, contour[i].Column, row1, column1, row2, column2);
+            if (dist < best || double.IsNaN(dist))
+                best = dist;
+        }
+        for (int i = 0; i + 1 < contour.Length; i++)
+        {
+            if (SegmentsCross(row1, column1, row2, column2, contour[i].Row, contour[i].Column, contour[i + 1].Row, contour[i + 1].Column))
+                return 0;
+        }
+        for (int i = 0; i + 1 < contour.Length; i++)
+        {
+            double first = PointOnSegment(row1, column1, contour[i].Row, contour[i].Column, contour[i + 1].Row, contour[i + 1].Column);
+            double second = PointOnSegment(row2, column2, contour[i].Row, contour[i].Column, contour[i + 1].Row, contour[i + 1].Column);
+            if (first < best || double.IsNaN(first))
+                best = first;
+            if (second < best || double.IsNaN(second))
+                best = second;
+        }
+        return best;
+    }
+
+    static double PointGap(double row, double column, double row1, double column1, double row2, double column2)
+    {
+        double drow = row2 - row1;
+        double dcol = column2 - column1;
+        double length2 = drow * drow + dcol * dcol;
+        double projRow = row1;
+        double projCol = column1;
+        if (length2 >= 1e-12)
+        {
+            double scale = ((row - row1) * drow + (column - column1) * dcol) / length2;
+            if (scale < 0)
+            {
+                projRow = row1;
+                projCol = column1;
+            }
+            else if (scale > 1)
+            {
+                projRow = row2;
+                projCol = column2;
+            }
+            else
+            {
+                projRow = row1 + scale * drow;
+                projCol = column1 + scale * dcol;
+            }
+        }
+        return GaugeHypot(row - projRow, column - projCol);
+    }
+
+    static double DistanceSsManaged(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4)
+    {
+        if (SegmentsCross(row1, column1, row2, column2, row3, column3, row4, column4))
+            return 0;
+        double gap = PointGap(row1, column1, row3, column3, row4, column4);
+        double next = PointGap(row2, column2, row3, column3, row4, column4);
+        if (next < gap)
+            gap = next;
+        next = PointGap(row3, column3, row1, column1, row2, column2);
+        if (next < gap)
+            gap = next;
+        next = PointGap(row4, column4, row1, column1, row2, column2);
+        if (next < gap)
+            gap = next;
+        return gap;
+    }
+
+    static (double Row, double Column) ProjectionPlManaged(double row, double column, double row1, double column1, double row2, double column2)
+    {
+        double drow = row2 - row1;
+        double dcol = column2 - column1;
+        double length2 = drow * drow + dcol * dcol;
+        if (length2 < 1e-12)
+            return (row1, column1);
+        double scale = ((row - row1) * drow + (column - column1) * dcol) / length2;
+        return (row1 + scale * drow, column1 + scale * dcol);
+    }
+
+    static double AngleLlManaged(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4)
+    {
+        double ax = column2 - column1;
+        double ay = row2 - row1;
+        double alen = GaugeHypot(ax, ay);
+        if (alen < 1e-6)
+            throw new InvalidOperationException("第一條線的兩個點重疊");
+        double bx = column4 - column3;
+        double by = row4 - row3;
+        double blen = GaugeHypot(bx, by);
+        if (blen < 1e-6)
+            throw new InvalidOperationException("第二條線的兩個點重疊");
+        double dot = Math.Abs((ax / alen) * (bx / blen) + (ay / alen) * (by / blen));
+        if (!(dot > 0))
+            dot = 0;
+        else if (!(dot < 1))
+            dot = 1;
+        return Math.Acos(dot);
+    }
+
+    static (double Row, double Column) IntersectionLlManaged(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4)
+    {
+        double d1x = column2 - column1;
+        double d1y = row2 - row1;
+        double d2x = column4 - column3;
+        double d2y = row4 - row3;
+        double det = d1x * d2y - d1y * d2x;
+        if (Math.Abs(det) < 1e-8)
+            throw new InvalidOperationException("兩條線平行，沒有交點");
+        double t = ((column3 - column1) * d2y - (row3 - row1) * d2x) / det;
+        return (row1 + d1y * t, column1 + d1x * t);
+    }
+
+    static double AngleLxManaged(double row1, double column1, double row2, double column2)
+    {
+        double drow = row2 - row1;
+        double dcol = column2 - column1;
+        if (Math.Abs(drow) < 1e-12 && Math.Abs(dcol) < 1e-12)
+            throw new InvalidOperationException("兩個點重合，沒有方向");
+        return Math.Atan2(drow, dcol);
     }
 }

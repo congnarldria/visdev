@@ -3042,6 +3042,50 @@ sealed class ProgramRun
                 Need(args, 6);
                 Set(args[5], Operators.DistanceLr(RegionsOf(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4])));
                 return;
+            case "distance_sr":
+                Need(args, 6);
+                Set(args[5], Operators.DistanceSr(RegionsOf(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4])));
+                return;
+            case "distance_lc":
+                Need(args, 6);
+                Set(args[5], Operators.DistanceLc(ContoursOf(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4])));
+                return;
+            case "distance_sc":
+                Need(args, 6);
+                Set(args[5], Operators.DistanceSc(ContoursOf(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4])));
+                return;
+            case "distance_ss":
+                Need(args, 9);
+                Set(args[8], Operators.DistanceSs(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]), Num(args[6]), Num(args[7])));
+                return;
+            case "projection_pl":
+                Need(args, 8);
+                var projected = Operators.ProjectionPl(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]));
+                Set(args[6], projected.Row);
+                Set(args[7], projected.Column);
+                return;
+            case "distance_pc":
+                Need(args, 6);
+                Set(args[5], Operators.DistancePc(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4])));
+                return;
+            case "angle_ll":
+                Need(args, 9);
+                Set(args[8], Operators.AngleLl(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]), Num(args[6]), Num(args[7])));
+                return;
+            case "intersection_ll":
+                Need(args, 10);
+                var hit = Operators.IntersectionLl(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]), Num(args[6]), Num(args[7]));
+                Set(args[8], hit.Row);
+                Set(args[9], hit.Column);
+                return;
+            case "angle_lx":
+                Need(args, 5);
+                Set(args[4], Operators.AngleLx(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3])));
+                return;
+            case "line_orientation":
+                Need(args, 5);
+                Set(args[4], Operators.LineOrientation(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3])));
+                return;
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }
@@ -3219,6 +3263,16 @@ sealed class ProgramRun
         if (value is Region[] many)
             return many;
         throw new InvalidOperationException(token + " 必須是區域");
+    }
+
+    EdgePoint[][] ContoursOf(string token)
+    {
+        object value = Eval(token);
+        if (value is EdgePoint[][] many)
+            return many;
+        if (value is EdgePoint[] one)
+            return new[] { one };
+        throw new InvalidOperationException(token + " 必須是輪廓");
     }
 
     ImageBuffer ConvolOf(string[] args)

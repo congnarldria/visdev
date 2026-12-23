@@ -7252,6 +7252,89 @@ static void CompareGauge()
     if (opened.Used != 50)
         throw new InvalidOperationException($"開放多邊形點數應是 50，得到 {opened.Used}");
 
+    var beside = new Region(8, 8, new[] { 2 }, new[] { 4 }, new[] { 3 });
+    var farPixel = new Region(8, 8, new[] { 6 }, new[] { 1 }, new[] { 1 });
+    ExpectGaugeNear("區域到線段延長線", Operators.DistanceSr(new[] { beside }, 0, 0, 0, 3)[0], Math.Sqrt(5), 1e-12);
+    ExpectGaugeNear("區域在線段旁", Operators.DistanceSr(new[] { beside }, 0, 4, 0, 6)[0], 2, 1e-12);
+    double[] segmentBoth = Operators.DistanceSr(new[] { empty, beside, farPixel }, 0, 0, 0, 3);
+    if (segmentBoth.Length != 2 || Math.Abs(segmentBoth[0] - Math.Sqrt(5)) > 1e-12 || Math.Abs(segmentBoth[1] - 6) > 1e-12)
+        throw new InvalidOperationException($"多物件線段距離應是 √5 與 6，得到 {string.Join(",", segmentBoth)}");
+    ExpectGaugeThrow(() => Operators.DistanceSr(new[] { empty }, 0, 0, 0, 10), "空");
+    ExpectGaugeThrow(() => Operators.DistanceSr(new[] { beside }, 1, 1, 1, 1), "重疊");
+    if (!double.IsNaN(Operators.DistanceSr(new[] { beside }, double.NaN, 0, 0, 10)[0]))
+        throw new InvalidOperationException("NaN 線段的區域距離應是 NaN");
+
+    var lineContour = new[] { new EdgePoint(2, 4), new EdgePoint(2, 6) };
+    var shortContour = new[] { new EdgePoint(2, 4) };
+    var laterContour = new[] { new EdgePoint(6, 1), new EdgePoint(6, 2) };
+    ExpectGaugeNear("輪廓到直線", Operators.DistanceLc(new[] { lineContour }, 0, 0, 0, 10)[0], 2, 1e-12);
+    ExpectGaugeNear("略過短輪廓", Operators.DistanceLc(new[] { shortContour, laterContour }, 0, 0, 0, 10)[0], 6, 1e-12);
+    ExpectGaugeThrow(() => Operators.DistanceLc(new[] { shortContour }, 0, 0, 0, 10), "空");
+    ExpectGaugeThrow(() => Operators.DistanceLc(new[] { lineContour }, 1, 1, 1, 1), "重疊");
+    if (!double.IsNaN(Operators.DistanceLc(new[] { new[] { new EdgePoint(double.NaN, 2), new EdgePoint(2, 6) } }, 0, 0, 0, 10)[0]))
+        throw new InvalidOperationException("NaN 輪廓點的直線距離應是 NaN");
+
+    var openSquare = new[] { new EdgePoint(2, 2), new EdgePoint(2, 8), new EdgePoint(8, 8), new EdgePoint(8, 2) };
+    ExpectGaugeNear("輪廓到線段", Operators.DistanceSc(new[] { lineContour }, 0, 0, 0, 10)[0], 2, 1e-12);
+    ExpectGaugeNear("輪廓與線段相交", Operators.DistanceSc(new[] { lineContour }, 1, 5, 3, 5)[0], 0, 1e-12);
+    ExpectGaugeNear("開放輪廓不封閉", Operators.DistanceSc(new[] { openSquare }, 4, 1, 4, 3)[0], 2, 1e-12);
+    ExpectGaugeNear("線段靠近開放端", Operators.DistanceSc(new[] { openSquare }, 5, 1, 5, 3)[0], 3, 1e-12);
+    ExpectGaugeNear("端點落在輪廓上", Operators.DistanceSc(new[] { lineContour }, 2, 6, 4, 6)[0], 0, 1e-12);
+    ExpectGaugeThrow(() => Operators.DistanceSc(new[] { lineContour }, 2, 5, 2, 5), "重疊");
+
+    ExpectGaugeNear("平行線段", Operators.DistanceSs(0, 0, 0, 10, 5, 0, 5, 10), 5, 1e-12);
+    ExpectGaugeNear("相交線段", Operators.DistanceSs(0, 0, 10, 10, 0, 10, 10, 0), 0, 1e-12);
+    ExpectGaugeNear("端點相碰", Operators.DistanceSs(0, 0, 0, 10, 0, 10, 5, 10), 0, 1e-12);
+    ExpectGaugeNear("共線重疊", Operators.DistanceSs(0, 0, 0, 10, 0, 5, 0, 15), 0, 1e-12);
+    ExpectGaugeNear("共線空隙", Operators.DistanceSs(0, 0, 0, 10, 0, 12, 0, 20), 2, 1e-12);
+    ExpectGaugeNear("退化線段距離", Operators.DistanceSs(1, 1, 1, 1, 0, 0, 0, 10), 1, 1e-12);
+    if (!double.IsNaN(Operators.DistanceSs(double.NaN, 0, 0, 10, 5, 0, 5, 10)))
+        throw new InvalidOperationException("第一個端點是 NaN 時線段距離應是 NaN");
+    ExpectGaugeNear("後面的 NaN 不蓋掉有限距離", Operators.DistanceSs(0, 0, 0, 10, double.NaN, 0, 5, 10), 5, 1e-12);
+
+    var foot = Operators.ProjectionPl(5, 4, 0, 0, 0, 10);
+    ExpectGaugeNear("垂足列", foot.Row, 0, 1e-12);
+    ExpectGaugeNear("垂足行", foot.Column, 4, 1e-12);
+    var extended = Operators.ProjectionPl(0, 20, 0, 0, 0, 10);
+    ExpectGaugeNear("延長線垂足行", extended.Column, 20, 1e-12);
+    var collapsed = Operators.ProjectionPl(5, 4, 2, 3, 2, 3);
+    ExpectGaugeNear("重合垂足列", collapsed.Row, 2, 1e-12);
+    ExpectGaugeNear("重合垂足行", collapsed.Column, 3, 1e-12);
+
+    ExpectGaugeNear("點在圓內", Operators.DistancePc(110, 150, 110, 150, 42), 42, 1e-12);
+    ExpectGaugeNear("點在圓周", Operators.DistancePc(110, 192, 110, 150, 42), 0, 1e-12);
+    ExpectGaugeNear("負半徑", Operators.DistancePc(110, 160, 110, 150, -42), 32, 1e-12);
+    ExpectGaugeNear("零半徑", Operators.DistancePc(110, 160, 110, 150, 0), 10, 1e-12);
+    if (!double.IsNaN(Operators.DistancePc(double.NaN, 160, 110, 150, 42)))
+        throw new InvalidOperationException("NaN 點的圓周距離應是 NaN");
+
+    ExpectGaugeNear("直角", Operators.AngleLl(0, 0, 0, 10, 0, 0, 10, 0), Math.PI / 2, 1e-12);
+    ExpectGaugeNear("反向平行", Operators.AngleLl(0, 0, 0, 10, 0, 10, 0, 0), 0, 1e-12);
+    ExpectGaugeNear("四十五度", Operators.AngleLl(0, 0, 0, 10, 0, 0, 10, 10), Math.PI / 4, 1e-12);
+    ExpectGaugeThrow(() => Operators.AngleLl(0, 0, 0, 0, 0, 0, 10, 0), "第一條");
+    ExpectGaugeThrow(() => Operators.AngleLl(0, 0, 0, 10, 1, 1, 1, 1), "第二條");
+    double nanAngle = Operators.AngleLl(double.NaN, 0, 0, 10, 0, 0, 10, 0);
+    if (double.IsNaN(nanAngle) || Math.Abs(nanAngle - Math.PI / 2) > 1e-12)
+        throw new InvalidOperationException($"NaN 夾角應是 π/2，得到 {nanAngle}");
+
+    var cross = Operators.IntersectionLl(0, 10, 50, 10, 20, 0, 20, 40);
+    ExpectGaugeNear("交點列", cross.Row, 20, 1e-12);
+    ExpectGaugeNear("交點行", cross.Column, 10, 1e-12);
+    var extendedHit = Operators.IntersectionLl(0, 0, 0, 10, 5, 20, 15, 20);
+    ExpectGaugeNear("延長線交點行", extendedHit.Column, 20, 1e-12);
+    ExpectGaugeThrow(() => Operators.IntersectionLl(0, 0, 0, 10, 2, 0, 2, 10), "平行");
+    ExpectGaugeThrow(() => Operators.IntersectionLl(0, 0, 0, 0, 0, 0, 10, 0), "平行");
+
+    ExpectGaugeNear("朝右", Operators.AngleLx(0, 0, 0, 10), 0, 1e-12);
+    ExpectGaugeNear("朝左", Operators.AngleLx(0, 10, 0, 0), Math.PI, 1e-12);
+    ExpectGaugeNear("朝下", Operators.AngleLx(0, 0, 10, 0), Math.PI / 2, 1e-12);
+    ExpectGaugeNear("朝上", Operators.AngleLx(10, 0, 0, 0), -Math.PI / 2, 1e-12);
+    ExpectGaugeThrow(() => Operators.AngleLx(1, 1, 1, 1), "重合");
+    ExpectGaugeNear("無向朝左", Operators.LineOrientation(0, 10, 0, 0), 0, 1e-12);
+    ExpectGaugeNear("無向朝下", Operators.LineOrientation(0, 0, 10, 0), Math.PI / 2, 1e-12);
+    ExpectGaugeNear("無向朝上", Operators.LineOrientation(10, 0, 0, 0), -Math.PI / 2, 1e-12);
+    ExpectGaugeThrow(() => Operators.LineOrientation(1, 1, 1, 1), "重合");
+
     double nativeManaged = CompareGaugeNativeManaged(image, stepImage, near);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
@@ -7272,6 +7355,17 @@ static double CompareGaugeNativeManaged(ImageBuffer image, ImageBuffer stepImage
     double managedPl = Operators.DistancePl(20, 0, 0, 10, 50, 10);
     double managedPs = Operators.DistancePs(0, 0, 0, 10, 0, 20);
     double managedLr = Operators.DistanceLr(new[] { near }, 0, 0, 0, 10)[0];
+    double managedSr = Operators.DistanceSr(new[] { near }, 0, 0, 0, 3)[0];
+    var sampleContour = new[] { new[] { new EdgePoint(2, 4), new EdgePoint(2, 6) } };
+    double managedLc = Operators.DistanceLc(sampleContour, 0, 0, 0, 10)[0];
+    double managedSc = Operators.DistanceSc(sampleContour, 0, 0, 0, 10)[0];
+    double managedSs = Operators.DistanceSs(0, 0, 0, 10, 5, 0, 5, 10);
+    var managedFoot = Operators.ProjectionPl(5, 4, 0, 0, 0, 10);
+    double managedPc = Operators.DistancePc(110, 160, 110, 150, 42);
+    double managedAngle = Operators.AngleLl(0, 0, 0, 10, 0, 0, 10, 10);
+    var managedHit = Operators.IntersectionLl(0, 10, 50, 10, 20, 0, 20, 40);
+    double managedLx = Operators.AngleLx(0, 10, 0, 0);
+    double managedPhi = Operators.LineOrientation(0, 0, 10, 10);
     NativeCore.UseNative = true;
     var nativePoint = Operators.GaugePoint(image, 110, 80, 110, 220, 1, 8, "all", "first");
     var nativeLine = Operators.GaugeLine(image, 200, 380, 200, 480, 12);
@@ -7284,6 +7378,16 @@ static double CompareGaugeNativeManaged(ImageBuffer image, ImageBuffer stepImage
     double nativePl = Operators.DistancePl(20, 0, 0, 10, 50, 10);
     double nativePs = Operators.DistancePs(0, 0, 0, 10, 0, 20);
     double nativeLr = Operators.DistanceLr(new[] { near }, 0, 0, 0, 10)[0];
+    double nativeSr = Operators.DistanceSr(new[] { near }, 0, 0, 0, 3)[0];
+    double nativeLc = Operators.DistanceLc(sampleContour, 0, 0, 0, 10)[0];
+    double nativeSc = Operators.DistanceSc(sampleContour, 0, 0, 0, 10)[0];
+    double nativeSs = Operators.DistanceSs(0, 0, 0, 10, 5, 0, 5, 10);
+    var nativeFoot = Operators.ProjectionPl(5, 4, 0, 0, 0, 10);
+    double nativePc = Operators.DistancePc(110, 160, 110, 150, 42);
+    double nativeAngle = Operators.AngleLl(0, 0, 0, 10, 0, 0, 10, 10);
+    var nativeHit = Operators.IntersectionLl(0, 10, 50, 10, 20, 0, 20, 40);
+    double nativeLx = Operators.AngleLx(0, 10, 0, 0);
+    double nativePhi = Operators.LineOrientation(0, 0, 10, 10);
     NativeCore.UseNative = previous;
     double worst = 0;
     worst = Math.Max(worst, Math.Abs(nativePoint.Hits[0].Column - managedPoint.Hits[0].Column));
@@ -7302,6 +7406,18 @@ static double CompareGaugeNativeManaged(ImageBuffer image, ImageBuffer stepImage
     worst = Math.Max(worst, Math.Abs(nativePl - managedPl));
     worst = Math.Max(worst, Math.Abs(nativePs - managedPs));
     worst = Math.Max(worst, Math.Abs(nativeLr - managedLr));
+    worst = Math.Max(worst, Math.Abs(nativeSr - managedSr));
+    worst = Math.Max(worst, Math.Abs(nativeLc - managedLc));
+    worst = Math.Max(worst, Math.Abs(nativeSc - managedSc));
+    worst = Math.Max(worst, Math.Abs(nativeSs - managedSs));
+    worst = Math.Max(worst, Math.Abs(nativeFoot.Row - managedFoot.Row));
+    worst = Math.Max(worst, Math.Abs(nativeFoot.Column - managedFoot.Column));
+    worst = Math.Max(worst, Math.Abs(nativePc - managedPc));
+    worst = Math.Max(worst, Math.Abs(nativeAngle - managedAngle));
+    worst = Math.Max(worst, Math.Abs(nativeHit.Row - managedHit.Row));
+    worst = Math.Max(worst, Math.Abs(nativeHit.Column - managedHit.Column));
+    worst = Math.Max(worst, Math.Abs(nativeLx - managedLx));
+    worst = Math.Max(worst, Math.Abs(nativePhi - managedPhi));
     if (nativeLine.Used != managedLine.Used || nativeCircle.Used != managedCircle.Used || nativeRect.Used != managedRect.Used || nativeWedge.Used != managedWedge.Used || nativePoly.Used != managedPoly.Used)
         throw new InvalidOperationException("原生與 C# 的擬合點數不同");
     if (worst > 1e-8)
