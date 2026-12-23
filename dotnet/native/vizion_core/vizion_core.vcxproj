@@ -444,6 +444,18 @@
       <AdditionalOptions Condition="'$(Platform)'=='Win32'">/arch:IA32 /fp:precise %(AdditionalOptions)</AdditionalOptions>
       <AdditionalOptions Condition="'$(Platform)'=='x64'">/fp:precise %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
+    <ClCompile Include="src\contour_xld_tools.c">
+      <AdditionalOptions Condition="'$(Platform)'=='Win32'">/arch:IA32 /fp:precise %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Platform)'=='x64'">/fp:precise %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="src\contour_xld_measure.c">
+      <AdditionalOptions Condition="'$(Platform)'=='Win32'">/arch:IA32 /fp:precise %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Platform)'=='x64'">/fp:precise %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="src\contour_xld_draw.c">
+      <AdditionalOptions Condition="'$(Platform)'=='Win32'">/arch:IA32 /fp:precise %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Platform)'=='x64'">/fp:precise %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
     <ClCompile Include="src\contour_xld_sse2.c">
       <EnableEnhancedInstructionSet>StreamingSIMDExtensions2</EnableEnhancedInstructionSet>
     </ClCompile>
@@ -454,6 +466,7 @@
   <ItemGroup>
     <ClInclude Include="include\vizion_core.h" />
     <ClInclude Include="src\threshold_internal.h" />
+    <ClInclude Include="src\contour_xld_internal.h" />
     <ClInclude Include="src\rotate_internal.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

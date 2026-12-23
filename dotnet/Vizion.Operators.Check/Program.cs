@@ -7701,8 +7701,9 @@ static void CompareGauge()
     double batch72 = CompareBatch72();
     double batch73 = CompareBatch73();
     double batch74 = CompareBatch74();
+    double batch75 = CompareBatch75();
 
-    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66), batch67), batch68), batch69), batch70), batch71), batch72), batch73), batch74);
+    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66), batch67), batch68), batch69), batch70), batch71), batch72), batch73), batch74), batch75);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
 }
@@ -10431,6 +10432,143 @@ static double CompareBatch74()
     if (worst > 0)
         throw new InvalidOperationException($"第 74 批原生與 C# 差 {worst}");
     Console.WriteLine($"第 74 批原生與 C# 最大差 {worst:0.0e+0}");
+    return worst;
+}
+
+static double CompareBatch75()
+{
+    var box = new[]
+    {
+        new[]
+        {
+            new EdgePoint(10, 10), new EdgePoint(10, 40), new EdgePoint(40, 40), new EdgePoint(40, 10), new EdgePoint(10, 10)
+        }
+    };
+    var diag = new[] { new[] { new EdgePoint(0, 0), new EdgePoint(20, 20) } };
+    EdgePoint[][] sides = Operators.SegmentContoursXld(box, "lines", 1);
+    if (sides.Length != 4 || sides[0].Length != 2)
+        throw new InvalidOperationException("方框 lines 應切成 4 段");
+    EdgePoint[][] corners = Operators.SegmentContoursXld(box, "ANGLE", 0.5);
+    if (corners.Length != 4)
+        throw new InvalidOperationException("方框 angle 應切成 4 段");
+    ExpectGaugeThrow(() => Operators.SegmentContoursXld(box, "circles", 1), "Mode 只能是 lines 或 angle");
+    EdgePoint[][] kept = Operators.SelectContoursXld(sides, "contour_length", 20, 40);
+    if (kept.Length != 4)
+        throw new InvalidOperationException("長度 30 的邊應全部留下");
+    EdgePoint[][] smooth = Operators.SmoothContoursXld(box, 5);
+    if (smooth.Length != 1 || smooth[0].Length != box[0].Length)
+        throw new InvalidOperationException("平滑後應維持閉合點數");
+    EdgePoint[][] closed = Operators.CloseContoursXld(diag);
+    if (closed[0].Length != 3 || closed[0][0].Row != closed[0][^1].Row || closed[0][0].Column != closed[0][^1].Column)
+        throw new InvalidOperationException("對角線閉合後應回到起點");
+    EdgePoint[][] again = Operators.CloseContoursXld(box);
+    if (again[0].Length != box[0].Length)
+        throw new InvalidOperationException("已閉合輪廓不應再加點");
+    var mixed = new[]
+    {
+        new[] { new EdgePoint(30, 5), new EdgePoint(30, 8) },
+        new[] { new EdgePoint(10, 20), new EdgePoint(12, 22) },
+        new[] { new EdgePoint(10, 4), new EdgePoint(11, 6) }
+    };
+    EdgePoint[][] sorted = Operators.SortContoursXld(mixed, "character", "true", "row");
+    if (sorted[0][0].Row != 10 || sorted[0][0].Column != 4 || sorted[2][0].Row != 30)
+        throw new InvalidOperationException("character 應先列後行");
+    EdgePoint[][] sortedDesc = Operators.SortContoursXld(mixed, "upper_left", "false", "column");
+    if (sortedDesc[0][0].Column != 20)
+        throw new InvalidOperationException("column 由大到小應先留下較右的輪廓");
+    Region[] filled = Operators.GenRegionContourXld(box, "filled");
+    Region[] margin = Operators.GenRegionContourXld(box, "margin");
+    if (filled.Length != 1 || margin.Length != 1)
+        throw new InvalidOperationException("方框應轉成一個區域");
+    if (Operators.AreaCenterOf(filled)[0].Area <= Operators.AreaCenterOf(margin)[0].Area)
+        throw new InvalidOperationException("filled 面積應大於 margin");
+    ExpectGaugeThrow(() => Operators.GenRegionContourXld(box, "both"), "Mode 只能是 filled 或 margin");
+    double[] length = Operators.LengthXld(diag);
+    ExpectGaugeNear("對角線長度", length[0], 20 * Math.Sqrt(2), 1e-12);
+    ContourAreaCenter center = Operators.AreaCenterXld(box);
+    ExpectGaugeNear("方框面積", center.Area[0], 900, 1e-9);
+    ExpectGaugeNear("方框中心列", center.Row[0], 25, 1e-9);
+    ExpectGaugeNear("方框中心行", center.Column[0], 25, 1e-9);
+    EdgePoint[][] cross = Operators.GenCrossContourXld(new[] { 10.0 }, new[] { 20.0 }, 16, 0);
+    if (cross.Length != 2 || cross[0][0].Column != 12 || cross[0][1].Column != 28 || cross[1][0].Row != 2 || cross[1][1].Row != 18)
+        throw new InvalidOperationException("十字端點不對");
+    var pixels = new byte[32 * 24];
+    for (int row = 0; row < 24; row++)
+    {
+        for (int col = 0; col < 32; col++)
+            pixels[row * 32 + col] = (byte)(col < 16 ? 20 : 220);
+    }
+    var image = ImageBuffer.Gray(32, 24, pixels);
+    SobelDirResult dir = Operators.SobelDir(image, "sum_sqrt", 3);
+    if (dir.Amplitude.Pixels[12 * 32 + 2] != 0 || dir.Direction.Pixels[12 * 32 + 2] != 128)
+        throw new InvalidOperationException("平坦區振幅應是 0，方向應是 128");
+    if (dir.Direction.Pixels[12 * 32 + 16] < 120 || dir.Direction.Pixels[12 * 32 + 16] > 136)
+        throw new InvalidOperationException("向右變亮的邊緣方向應接近 128");
+    ExpectGaugeThrow(() => Operators.SobelDir(image, "sum_abs", 4), "Size 必須是正奇數");
+    ExpectGaugeThrow(() => Operators.SobelDir(image, "other", 3), "FilterType 只能是 sum_abs 或 sum_sqrt");
+    ExpectGaugeThrow(() => Operators.SobelDir(image, "sum_abs", 33), "The kernel size must be odd and not larger than 31");
+
+    bool previous = NativeCore.UseNative;
+    double worst = 0;
+    try
+    {
+        NativeCore.UseNative = true;
+        EdgePoint[][] nativeSides = Operators.SegmentContoursXld(box, "lines", 1);
+        EdgePoint[][] nativeAngle = Operators.SegmentContoursXld(box, "angle", 0.5);
+        EdgePoint[][] nativeKept = Operators.SelectContoursXld(sides, "ra", 0, 100);
+        EdgePoint[][] nativeSmooth = Operators.SmoothContoursXld(box, 4);
+        EdgePoint[][] nativeClosed = Operators.CloseContoursXld(diag);
+        EdgePoint[][] nativeSorted = Operators.SortContoursXld(mixed, "character", "desc", "row");
+        Region[] nativeFilled = Operators.GenRegionContourXld(box, "filled");
+        Region[] nativeMargin = Operators.GenRegionContourXld(box, "MARGIN");
+        double[] nativeLength = Operators.LengthXld(new[] { box[0], diag[0] });
+        ContourAreaCenter nativeCenter = Operators.AreaCenterXld(new[] { box[0], diag[0] });
+        EdgePoint[][] nativeCross = Operators.GenCrossContourXld(new[] { 10.0, 4.0 }, new[] { 20.0, 8.0 }, 16, 0.3);
+        SobelDirResult nativeDir = Operators.SobelDir(image, "sum_abs", 5);
+        NativeCore.UseNative = false;
+        worst = Math.Max(worst, ContourDiff(nativeSides, Operators.SegmentContoursXld(box, "lines", 1)));
+        worst = Math.Max(worst, ContourDiff(nativeAngle, Operators.SegmentContoursXld(box, "angle", 0.5)));
+        worst = Math.Max(worst, ContourDiff(nativeKept, Operators.SelectContoursXld(sides, "ra", 0, 100)));
+        worst = Math.Max(worst, ContourDiff(nativeSmooth, Operators.SmoothContoursXld(box, 4)));
+        worst = Math.Max(worst, ContourDiff(nativeClosed, Operators.CloseContoursXld(diag)));
+        worst = Math.Max(worst, ContourDiff(nativeSorted, Operators.SortContoursXld(mixed, "character", "desc", "row")));
+        worst = Math.Max(worst, ContourRegionDiff(nativeFilled, Operators.GenRegionContourXld(box, "filled")));
+        worst = Math.Max(worst, ContourRegionDiff(nativeMargin, Operators.GenRegionContourXld(box, "MARGIN")));
+        worst = Math.Max(worst, FeatureDiff(nativeLength, Operators.LengthXld(new[] { box[0], diag[0] })));
+        ContourAreaCenter managedCenter = Operators.AreaCenterXld(new[] { box[0], diag[0] });
+        worst = Math.Max(worst, FeatureDiff(nativeCenter.Area, managedCenter.Area));
+        worst = Math.Max(worst, FeatureDiff(nativeCenter.Row, managedCenter.Row));
+        worst = Math.Max(worst, FeatureDiff(nativeCenter.Column, managedCenter.Column));
+        worst = Math.Max(worst, ContourDiff(nativeCross, Operators.GenCrossContourXld(new[] { 10.0, 4.0 }, new[] { 20.0, 8.0 }, 16, 0.3)));
+        SobelDirResult managedDir = Operators.SobelDir(image, "sum_abs", 5);
+        worst = Math.Max(worst, PixelDiff(nativeDir.Amplitude, managedDir.Amplitude));
+        worst = Math.Max(worst, PixelDiff(nativeDir.Direction, managedDir.Direction));
+    }
+    finally
+    {
+        NativeCore.UseNative = previous;
+    }
+    if (worst > 0)
+        throw new InvalidOperationException($"第 75 批原生與 C# 差 {worst}");
+    Console.WriteLine($"第 75 批原生與 C# 最大差 {worst:0.0e+0}");
+    return worst;
+}
+
+static double ContourRegionDiff(Region[] left, Region[] right)
+{
+    if (left.Length != right.Length)
+        throw new InvalidOperationException("原生與 C# 的區域個數不同");
+    double worst = 0;
+    for (int i = 0; i < left.Length; i++)
+    {
+        if (left[i].Width != right[i].Width || left[i].Height != right[i].Height)
+            throw new InvalidOperationException("原生與 C# 的區域尺寸不同");
+        var a = Operators.AreaCenterOf(left[i])[0];
+        var b = Operators.AreaCenterOf(right[i])[0];
+        worst = Math.Max(worst, ProfileDiff(a.Area, b.Area));
+        worst = Math.Max(worst, ProfileDiff(a.Row, b.Row));
+        worst = Math.Max(worst, ProfileDiff(a.Column, b.Column));
+    }
     return worst;
 }
 

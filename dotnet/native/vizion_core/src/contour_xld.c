@@ -1,4 +1,5 @@
 #include "vizion_core.h"
+#include "contour_xld_internal.h"
 
 #include <limits.h>
 #include <math.h>
@@ -200,15 +201,29 @@ static float vizion_sobel_magnitude(float dx, float dy)
     return sqrtf(dx * dx + dy * dy);
 }
 
-/* 純量 Sobel 振幅，用來和 SIMD 路徑逐像素比對。 */
-int vizion_sobel_amp_scalar(const uint8_t* gray, int width, int height, int size, int sum_sqrt, uint8_t* out)
+/* 可分離 Sobel 梯度，邊界 REFLECT_101，和 sobel_amp 同一套核。 */
+int vizion_sobel_grad(const uint8_t* gray, int width, int height, int size, float* dx, float* dy)
 {
     float kx[32];
     float ky[32];
-    float* dx;
-    float* dy;
     int kxn = 0;
     int kyn = 0;
+    if (!gray || !dx || !dy || width < 1 || height < 1 || size < 1 || (size % 2) == 0 || size > 31)
+        return -1;
+    vizion_sobel_kernels(size, 1, 0, kx, &kxn, ky, &kyn);
+    if (vizion_sep_sobel(gray, width, height, kx, kxn, ky, kyn, dx) != 0)
+        return -1;
+    vizion_sobel_kernels(size, 0, 1, kx, &kxn, ky, &kyn);
+    if (vizion_sep_sobel(gray, width, height, kx, kxn, ky, kyn, dy) != 0)
+        return -1;
+    return 0;
+}
+
+/* 純量 Sobel 振幅，用來和 SIMD 路徑逐像素比對。 */
+int vizion_sobel_amp_scalar(const uint8_t* gray, int width, int height, int size, int sum_sqrt, uint8_t* out)
+{
+    float* dx;
+    float* dy;
     int count;
     int i;
     if (!gray || !out || width < 1 || height < 1 || size < 1 || (size % 2) == 0 || size > 31)
@@ -221,14 +236,7 @@ int vizion_sobel_amp_scalar(const uint8_t* gray, int width, int height, int size
         free(dy);
         return -1;
     }
-    vizion_sobel_kernels(size, 1, 0, kx, &kxn, ky, &kyn);
-    if (vizion_sep_sobel(gray, width, height, kx, kxn, ky, kyn, dx) != 0) {
-        free(dx);
-        free(dy);
-        return -1;
-    }
-    vizion_sobel_kernels(size, 0, 1, kx, &kxn, ky, &kyn);
-    if (vizion_sep_sobel(gray, width, height, kx, kxn, ky, kyn, dy) != 0) {
+    if (vizion_sobel_grad(gray, width, height, size, dx, dy) != 0) {
         free(dx);
         free(dy);
         return -1;
@@ -249,12 +257,8 @@ int vizion_sobel_amp_scalar(const uint8_t* gray, int width, int height, int size
 /* Sobel 振幅：可分離核對齊 OpenCV，邊界 REFLECT_101，輸出截成 8 位元。 */
 int vizion_sobel_amp(const uint8_t* gray, int width, int height, int size, int sum_sqrt, uint8_t* out)
 {
-    float kx[32];
-    float ky[32];
     float* dx;
     float* dy;
-    int kxn = 0;
-    int kyn = 0;
     int count;
     int flags;
     int i;
@@ -268,14 +272,7 @@ int vizion_sobel_amp(const uint8_t* gray, int width, int height, int size, int s
         free(dy);
         return -1;
     }
-    vizion_sobel_kernels(size, 1, 0, kx, &kxn, ky, &kyn);
-    if (vizion_sep_sobel(gray, width, height, kx, kxn, ky, kyn, dx) != 0) {
-        free(dx);
-        free(dy);
-        return -1;
-    }
-    vizion_sobel_kernels(size, 0, 1, kx, &kxn, ky, &kyn);
-    if (vizion_sep_sobel(gray, width, height, kx, kxn, ky, kyn, dy) != 0) {
+    if (vizion_sobel_grad(gray, width, height, size, dx, dy) != 0) {
         free(dx);
         free(dy);
         return -1;
@@ -1301,147 +1298,237 @@ static int vizion_choice(vizion_pcg64* rng, int pop, int size, int* idx)
     return 0;
 }
 
-/* 用 Jacobi 旋轉做薄 SVD，給橢圓最小平方用。 */
-static int vizion_jacobi_svd(const double* src, int rows, int cols, double* u, double* w, double* vt)
+/* OpenCV 單邊 Jacobi 的薄 SVD。列數小於 25 時，cv2.solve 走的就是這條路徑。 */
+static int vizion_jacobi_svd(const double* src, int rows, int cols, double* at, double* w, double* vt)
 {
-    double* a;
-    double* v;
+    double ww[8];
     int iter;
-    int p;
-    int q;
     int i;
-    int changed;
-    if (cols > 8 || rows < cols)
+    int j;
+    int k;
+    int max_iter;
+    const double eps = 2.2204460492503131e-16 * 10.0;
+    const double minval = 2.2250738585072014e-308;
+    if (cols > 8 || cols < 1 || rows < cols)
         return -1;
-    a = (double*)malloc((size_t)rows * (size_t)cols * sizeof(double));
-    v = (double*)malloc((size_t)cols * (size_t)cols * sizeof(double));
-    if (!a || !v) {
-        free(a);
-        free(v);
-        return -1;
+    max_iter = rows > 30 ? rows : 30;
+    for (i = 0; i < cols; i++) {
+        double sd = 0.0;
+        for (k = 0; k < rows; k++) {
+            at[i * rows + k] = src[k * cols + i];
+            sd += at[i * rows + k] * at[i * rows + k];
+        }
+        ww[i] = sd;
+        for (k = 0; k < cols; k++)
+            vt[i * cols + k] = 0.0;
+        vt[i * cols + i] = 1.0;
     }
-    memcpy(a, src, (size_t)rows * (size_t)cols * sizeof(double));
-    memset(v, 0, (size_t)cols * (size_t)cols * sizeof(double));
-    for (i = 0; i < cols; i++)
-        v[i * cols + i] = 1.0;
-    for (iter = 0; iter < 80; iter++) {
-        changed = 0;
-        for (p = 0; p < cols - 1; p++) {
-            for (q = p + 1; q < cols; q++) {
-                double app = 0.0;
-                double aqq = 0.0;
-                double apq = 0.0;
-                double tau;
-                double t;
+    for (iter = 0; iter < max_iter; iter++) {
+        int changed = 0;
+        for (i = 0; i < cols - 1; i++) {
+            for (j = i + 1; j < cols; j++) {
+                double a = ww[i];
+                double b = ww[j];
+                double p = 0.0;
+                double beta;
+                double gamma;
                 double c;
                 double s;
-                for (i = 0; i < rows; i++) {
-                    double ap = a[i * cols + p];
-                    double aq = a[i * cols + q];
-                    app += ap * ap;
-                    aqq += aq * aq;
-                    apq += ap * aq;
-                }
-                if (fabs(apq) <= 1e-15 * sqrt(app * aqq + 1e-30))
+                for (k = 0; k < rows; k++)
+                    p += at[i * rows + k] * at[j * rows + k];
+                if (fabs(p) <= eps * sqrt(a * b))
                     continue;
-                changed = 1;
-                tau = (aqq - app) / (2.0 * apq);
-                t = (tau >= 0.0 ? 1.0 : -1.0) / (fabs(tau) + sqrt(1.0 + tau * tau));
-                c = 1.0 / sqrt(1.0 + t * t);
-                s = t * c;
-                for (i = 0; i < rows; i++) {
-                    double ap = a[i * cols + p];
-                    double aq = a[i * cols + q];
-                    a[i * cols + p] = c * ap - s * aq;
-                    a[i * cols + q] = s * ap + c * aq;
+                p *= 2.0;
+                beta = a - b;
+                gamma = hypot(p, beta);
+                if (beta < 0.0) {
+                    double delta = (gamma - beta) * 0.5;
+                    s = sqrt(delta / gamma);
+                    c = p / (gamma * s * 2.0);
+                } else {
+                    c = sqrt((gamma + beta) / (gamma * 2.0));
+                    s = p / (gamma * c * 2.0);
                 }
-                for (i = 0; i < cols; i++) {
-                    double vp = v[i * cols + p];
-                    double vq = v[i * cols + q];
-                    v[i * cols + p] = c * vp - s * vq;
-                    v[i * cols + q] = s * vp + c * vq;
+                a = 0.0;
+                b = 0.0;
+                for (k = 0; k < rows; k++) {
+                    double t0 = c * at[i * rows + k] + s * at[j * rows + k];
+                    double t1 = -s * at[i * rows + k] + c * at[j * rows + k];
+                    at[i * rows + k] = t0;
+                    at[j * rows + k] = t1;
+                    a += t0 * t0;
+                    b += t1 * t1;
+                }
+                ww[i] = a;
+                ww[j] = b;
+                changed = 1;
+                for (k = 0; k < cols; k++) {
+                    double t0 = c * vt[i * cols + k] + s * vt[j * cols + k];
+                    double t1 = -s * vt[i * cols + k] + c * vt[j * cols + k];
+                    vt[i * cols + k] = t0;
+                    vt[j * cols + k] = t1;
                 }
             }
         }
         if (!changed)
             break;
     }
-    {
-        double norms[8];
-        int order[8];
-        for (p = 0; p < cols; p++) {
-            double acc = 0.0;
-            for (i = 0; i < rows; i++)
-                acc += a[i * cols + p] * a[i * cols + p];
-            norms[p] = sqrt(acc);
-            order[p] = p;
+    for (i = 0; i < cols; i++) {
+        double sd = 0.0;
+        for (k = 0; k < rows; k++)
+            sd += at[i * rows + k] * at[i * rows + k];
+        ww[i] = sqrt(sd);
+    }
+    for (i = 0; i < cols - 1; i++) {
+        int best = i;
+        for (k = i + 1; k < cols; k++) {
+            if (ww[best] < ww[k])
+                best = k;
         }
-        for (p = 0; p < cols; p++) {
-            for (q = p + 1; q < cols; q++) {
-                if (norms[order[q]] > norms[order[p]]) {
-                    int tmp = order[p];
-                    order[p] = order[q];
-                    order[q] = tmp;
-                }
+        if (best != i) {
+            double tmp = ww[i];
+            ww[i] = ww[best];
+            ww[best] = tmp;
+            for (k = 0; k < rows; k++) {
+                double t = at[i * rows + k];
+                at[i * rows + k] = at[best * rows + k];
+                at[best * rows + k] = t;
+            }
+            for (k = 0; k < cols; k++) {
+                double t = vt[i * cols + k];
+                vt[i * cols + k] = vt[best * cols + k];
+                vt[best * cols + k] = t;
             }
         }
-        for (p = 0; p < cols; p++) {
-            w[p] = norms[order[p]];
-            for (i = 0; i < rows; i++)
-                u[i * cols + p] = w[p] > 1e-300 ? a[i * cols + order[p]] / w[p] : 0.0;
-            for (q = 0; q < cols; q++)
-                vt[p * cols + q] = v[q * cols + order[p]];
+    }
+    for (i = 0; i < cols; i++)
+        w[i] = ww[i];
+    {
+        uint64_t rng = 0x12345678u;
+        for (i = 0; i < cols; i++) {
+            double sd = ww[i];
+            int ii;
+            for (ii = 0; ii < 100 && sd <= minval; ii++) {
+                double val0 = 1.0 / (double)rows;
+                double asum;
+                for (k = 0; k < rows; k++) {
+                    unsigned bits;
+                    rng = (uint64_t)(unsigned)rng * 4164903690u + (unsigned)(rng >> 32);
+                    bits = (unsigned)rng;
+                    at[i * rows + k] = (bits & 256u) != 0 ? val0 : -val0;
+                }
+                for (iter = 0; iter < 2; iter++) {
+                    for (j = 0; j < i; j++) {
+                        sd = 0.0;
+                        for (k = 0; k < rows; k++)
+                            sd += at[i * rows + k] * at[j * rows + k];
+                        asum = 0.0;
+                        for (k = 0; k < rows; k++) {
+                            double t = at[i * rows + k] - sd * at[j * rows + k];
+                            at[i * rows + k] = t;
+                            asum += fabs(t);
+                        }
+                        asum = asum > eps * 100.0 ? 1.0 / asum : 0.0;
+                        for (k = 0; k < rows; k++)
+                            at[i * rows + k] *= asum;
+                    }
+                }
+                sd = 0.0;
+                for (k = 0; k < rows; k++)
+                    sd += at[i * rows + k] * at[i * rows + k];
+                sd = sqrt(sd);
+            }
+            {
+                double scale = sd > minval ? 1.0 / sd : 0.0;
+                for (k = 0; k < rows; k++)
+                    at[i * rows + k] *= scale;
+            }
         }
     }
-    free(a);
-    free(v);
+    return 0;
+}
+
+/* 這份 OpenCV 滾輪的 theRNG，預設狀態 0xffffffff，橢圓擬合的擾動跟它同一條序列。 */
+static uint64_t vizion_cv_rng_state = 0xffffffffu;
+
+/* 產生下一個 32 位元，乘數與進位和 OpenCV RNG::next 相同。 */
+static unsigned vizion_cv_rng_next(void)
+{
+    vizion_cv_rng_state = (uint64_t)(unsigned)vizion_cv_rng_state * 4164903690u + (unsigned)(vizion_cv_rng_state >> 32);
+    return (unsigned)vizion_cv_rng_state;
+}
+
+/* 均勻值落在 [a, b)，先把 32 位元轉成單精度再乘 2^-32。 */
+static float vizion_cv_rng_uniform(float a, float b)
+{
+    float unit = (float)vizion_cv_rng_next() * 2.3283064365386962890625e-10f;
+    return unit * (b - a) + a;
+}
+
+/* 這份 OpenCV 的 getOfs：先抽到的均勻值加在列，後抽到的加在欄。eps 為 0 仍要消耗亂數。 */
+void vizion_cv_ellipse_ofs(float eps, float* dcol, float* drow)
+{
+    float first = vizion_cv_rng_uniform(-eps, eps);
+    float second = vizion_cv_rng_uniform(-eps, eps);
+    *drow = first;
+    *dcol = second;
+}
+
+/* 解開最小平方，並交回最大與最小奇異值，給橢圓的病態判斷用。回代門檻與 OpenCV SVBkSb 相同。 */
+static int vizion_svd_solve_w(const double* a, int rows, int cols, const double* b, double* x, double* w0, double* wlast)
+{
+    double* at;
+    double* w;
+    double* vt;
+    double threshold = 0.0;
+    int i;
+    int j;
+    at = (double*)malloc((size_t)rows * (size_t)cols * sizeof(double));
+    w = (double*)malloc((size_t)cols * sizeof(double));
+    vt = (double*)malloc((size_t)cols * (size_t)cols * sizeof(double));
+    if (!at || !w || !vt) {
+        free(at);
+        free(w);
+        free(vt);
+        return -1;
+    }
+    if (vizion_jacobi_svd(a, rows, cols, at, w, vt) != 0) {
+        free(at);
+        free(w);
+        free(vt);
+        return -1;
+    }
+    if (w0)
+        *w0 = w[0];
+    if (wlast)
+        *wlast = w[cols - 1];
+    for (i = 0; i < cols; i++) {
+        threshold += w[i];
+        x[i] = 0.0;
+    }
+    threshold *= 2.2204460492503131e-16 * 2.0;
+    for (i = 0; i < cols; i++) {
+        double wi = w[i];
+        double s = 0.0;
+        if (fabs(wi) <= threshold)
+            continue;
+        wi = 1.0 / wi;
+        for (j = 0; j < rows; j++)
+            s += at[i * rows + j] * b[j];
+        s *= wi;
+        for (j = 0; j < cols; j++)
+            x[j] = x[j] + s * vt[i * cols + j];
+    }
+    free(at);
+    free(w);
+    free(vt);
     return 0;
 }
 
 /* 用 SVD 解最小平方，過小的奇異值當成 0。 */
 static int vizion_svd_solve(const double* a, int rows, int cols, const double* b, double* x)
 {
-    double* u;
-    double* w;
-    double* vt;
-    double* ub;
-    int i;
-    int j;
-    u = (double*)malloc((size_t)rows * (size_t)cols * sizeof(double));
-    w = (double*)malloc((size_t)cols * sizeof(double));
-    vt = (double*)malloc((size_t)cols * (size_t)cols * sizeof(double));
-    ub = (double*)malloc((size_t)cols * sizeof(double));
-    if (!u || !w || !vt || !ub) {
-        free(u);
-        free(w);
-        free(vt);
-        free(ub);
-        return -1;
-    }
-    if (vizion_jacobi_svd(a, rows, cols, u, w, vt) != 0) {
-        free(u);
-        free(w);
-        free(vt);
-        free(ub);
-        return -1;
-    }
-    for (j = 0; j < cols; j++) {
-        double acc = 0.0;
-        for (i = 0; i < rows; i++)
-            acc += u[i * cols + j] * b[i];
-        ub[j] = w[j] > 1e-12 * (w[0] > 0 ? w[0] : 1.0) ? acc / w[j] : 0.0;
-    }
-    for (i = 0; i < cols; i++) {
-        double acc = 0.0;
-        for (j = 0; j < cols; j++)
-            acc += vt[j * cols + i] * ub[j];
-        x[i] = acc;
-    }
-    free(u);
-    free(w);
-    free(vt);
-    free(ub);
-    return 0;
+    return vizion_svd_solve_w(a, rows, cols, b, x, 0, 0);
 }
 
 /* 解 2×2 線性方程。 */
@@ -1505,12 +1592,44 @@ static int vizion_fit_ellipse_raw(const double* cols, const double* rows, int n,
         a[i * 5 + 3] = x;
         a[i * 5 + 4] = y;
     }
-    if (vizion_svd_solve(a, n, 5, b, gfp) != 0) {
-        free(px);
-        free(py);
-        free(a);
-        free(b);
-        return -2;
+    {
+        double w0 = 0.0;
+        double wlast = 0.0;
+        if (vizion_svd_solve_w(a, n, 5, b, gfp, &w0, &wlast) != 0) {
+            free(px);
+            free(py);
+            free(a);
+            free(b);
+            return -2;
+        }
+        /* 最小奇異值相對最大奇異值過小就視為病態，依 OpenCV 用亂數把點輕輕推開再擬合一次。 */
+        if (w0 * 1.19209290e-7 > wlast) {
+            float eps = (float)(s / ((double)n * 2.0) * 1e-3);
+            for (i = 0; i < n; i++) {
+                float dcol;
+                float drow;
+                vizion_cv_ellipse_ofs(eps, &dcol, &drow);
+                px[i] = px[i] + dcol;
+                py[i] = py[i] + drow;
+            }
+            for (i = 0; i < n; i++) {
+                double x = ((double)px[i] - (double)cx) * scale;
+                double y = ((double)py[i] - (double)cy) * scale;
+                b[i] = 10000.0;
+                a[i * 5] = -x * x;
+                a[i * 5 + 1] = -y * y;
+                a[i * 5 + 2] = -x * y;
+                a[i * 5 + 3] = x;
+                a[i * 5 + 4] = y;
+            }
+            if (vizion_svd_solve(a, n, 5, b, gfp) != 0) {
+                free(px);
+                free(py);
+                free(a);
+                free(b);
+                return -2;
+            }
+        }
     }
     {
         double A00 = 2.0 * gfp[0];
@@ -1562,7 +1681,7 @@ static int vizion_fit_ellipse_raw(const double* cols, const double* rows, int n,
         double tmp = *width;
         *width = *height;
         *height = tmp;
-        *angle = 90.0 + rp[4] * 180.0 / 3.14159265358979323846;
+        *angle = (double)(float)(90.0 + rp[4] * 180.0 / 3.14159265358979323846);
     }
     if (*angle < -180.0)
         *angle += 360.0;
@@ -1641,7 +1760,7 @@ static int vizion_fit_ellipse_robust(const double* cols, const double* rows, int
     int i;
     if (n < 5)
         return -2;
-    if (vizion_fit_ellipse_raw(cols, rows, n, &ecol, &erow, &width, &height, &angle) != 0)
+    if (vizion_xld_fit_ellipse_cv(cols, rows, n, &ecol, &erow, &width, &height, &angle) != 0)
         return -2;
     err = (double*)malloc((size_t)n * sizeof(double));
     if (!err)
@@ -1723,7 +1842,7 @@ static int vizion_fit_ellipse_robust(const double* cols, const double* rows, int
                             w++;
                         }
                     }
-                    if (vizion_fit_ellipse_raw(kc, kr, keep_n, &ecol, &erow, &width, &height, &angle) != 0) {
+                    if (vizion_xld_fit_ellipse_cv(kc, kr, keep_n, &ecol, &erow, &width, &height, &angle) != 0) {
                         ecol = best_col;
                         erow = best_row;
                         width = best_w;
@@ -2543,6 +2662,32 @@ done:
     return code;
 }
 
+/* OpenCV fitEllipseNoDirect：點先收成 float32。 */
+int vizion_xld_fit_ellipse_raw(const double* cols, const double* rows, int n, double* col, double* row, double* width, double* height, double* angle)
+{
+    return vizion_fit_ellipse_raw(cols, rows, n, col, row, width, height, angle);
+}
+
+/* 剛好 5 點走 Direct，其餘走 NoDirect，和 cv2.fitEllipse 相同。 */
+int vizion_xld_fit_ellipse_cv(const double* cols, const double* rows, int n, double* col, double* row, double* width, double* height, double* angle)
+{
+    if (n == 5)
+        return vizion_xld_fit_ellipse_direct(cols, rows, n, col, row, width, height, angle);
+    return vizion_xld_fit_ellipse_raw(cols, rows, n, col, row, width, height, angle);
+}
+
+/* 單精度凸包，順序對齊 OpenCV。回傳頂點數。 */
+int vizion_xld_float_hull(const float* cols, const float* rows, int count, float* hull_c, float* hull_r)
+{
+    return vizion_float_hull(cols, rows, count, hull_c, hull_r);
+}
+
+/* 最小外接矩形。angle 是度。 */
+int vizion_xld_min_area_rect(const double* cols, const double* rows, int count, double* cx, double* cy, double* width, double* height, double* angle)
+{
+    return vizion_min_area_rect_f(cols, rows, count, cx, cy, width, height, angle);
+}
+
 /* 輪廓自我檢查：Sobel、區域轉輪廓、亂數抽樣、橢圓擬合與合併。 */
 int vizion_contour_xld_selftest(void)
 {
@@ -2617,6 +2762,63 @@ int vizion_contour_xld_selftest(void)
             return 13;
         if (oc_n != 1 || oc[0] != 0.0 || oc[olen[0] - 1] != 24.0)
             return 14;
+    }
+    {
+        double diag_c[2] = {0, 20};
+        double diag_r[2] = {0, 20};
+        int diag_len[1] = {2};
+        double closed_c[8];
+        double closed_r[8];
+        int closed_len[2];
+        int closed_pts = 0, closed_n = 0;
+        double length = 0.0;
+        if (vizion_close_contours_xld(diag_c, diag_r, diag_len, 1, closed_c, closed_r, closed_len, 8, 2, &closed_pts, &closed_n) != 0)
+            return 15;
+        if (closed_n != 1 || closed_len[0] != 3 || closed_c[2] != 0.0 || closed_r[2] != 0.0)
+            return 16;
+        if (vizion_length_xld(diag_c, diag_r, diag_len, 1, &length) != 0)
+            return 17;
+        if (fabs(length - 20.0 * sqrt(2.0)) > 1e-12)
+            return 18;
+    }
+    {
+        double row = 10.0, col = 20.0;
+        double cross_c[8];
+        double cross_r[8];
+        int cross_len[4];
+        int cross_pts = 0, cross_n = 0;
+        if (vizion_gen_cross_contour_xld(&row, &col, 1, 16.0, 0.0, cross_c, cross_r, cross_len, 8, 4, &cross_pts, &cross_n) != 0)
+            return 19;
+        if (cross_n != 2 || cross_len[0] != 2 || cross_c[0] != 12.0 || cross_r[0] != 10.0 || cross_c[1] != 28.0 || cross_r[1] != 10.0)
+            return 20;
+        if (cross_c[2] != 20.0 || cross_r[2] != 2.0 || cross_c[3] != 20.0 || cross_r[3] != 18.0)
+            return 21;
+    }
+    {
+        uint8_t flat[16];
+        uint8_t amp[16];
+        uint8_t dir[16];
+        uint8_t amp_s[16];
+        uint8_t dir_s[16];
+        memset(flat, 40, sizeof(flat));
+        if (vizion_sobel_dir(flat, 4, 4, 3, 1, amp, dir) != 0)
+            return 22;
+        if (vizion_sobel_dir_scalar(flat, 4, 4, 3, 1, amp_s, dir_s) != 0)
+            return 23;
+        for (i = 0; i < 16; i++) {
+            if (amp[i] != 0 || dir[i] != 128 || amp_s[i] != amp[i] || dir_s[i] != dir[i])
+                return 24;
+        }
+    }
+    {
+        double box_c[5] = {10, 40, 40, 10, 10};
+        double box_r[5] = {10, 10, 40, 40, 10};
+        int box_len[1] = {5};
+        double area = 0.0, crow = 0.0, ccol = 0.0;
+        if (vizion_area_center_xld(box_c, box_r, box_len, 1, &area, &crow, &ccol) != 0)
+            return 25;
+        if (fabs(area - 900.0) > 1e-9 || fabs(crow - 25.0) > 1e-9 || fabs(ccol - 25.0) > 1e-9)
+            return 26;
     }
     return 0;
 }

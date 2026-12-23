@@ -2,10 +2,10 @@
 
 目錄共 1195 個，和 `dotnet/Photonix/operators.json` 同一份。Python 引擎裡每個都有函式。
 這裡的「還沒實作」是指 Photonix 執行到該行會停下來，訊息是「還沒接上這個算子」。
-已接上的 673 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
+已接上的 683 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
 `tuple_is_serializable` 是在問 tuple 能不能序列化，不是序列埠，所以留在 Tuple。
 
-還沒接上、且與硬體無關：495 個。排除的硬體算子：27 個。
+還沒接上、且與硬體無關：485 個。排除的硬體算子：27 個。
 
 ## 數量
 
@@ -19,7 +19,7 @@
 | 形態學 | 0 |
 | 區域 | 0 |
 | 特徵 | 0 |
-| 輪廓 | 81 |
+| 輪廓 | 71 |
 | 量測 | 0 |
 | 文字 | 8 |
 | 條碼 | 18 |
@@ -31,7 +31,7 @@
 | 顯示 | 10 |
 | 矩陣 | 65 |
 | Tuple | 148 |
-| 合計 | 495 |
+| 合計 | 485 |
 
 ## 已接上，不列入
 
@@ -743,6 +743,16 @@
 - Vizion.fit_rectangle2_contour_xld
 - Vizion.union_adjacent_contours_xld
 - Vizion.union_collinear_contours_xld
+- Vizion.segment_contours_xld
+- Vizion.select_contours_xld
+- Vizion.smooth_contours_xld
+- Vizion.close_contours_xld
+- Vizion.sort_contours_xld
+- Vizion.gen_region_contour_xld
+- Vizion.length_xld
+- Vizion.area_center_xld
+- Vizion.gen_cross_contour_xld
+- Vizion.sobel_dir
 
 ## 還沒接上
 
@@ -784,18 +794,8 @@
 
 ### 特徵（0）
 
-### 輪廓（81）
+### 輪廓（71）
 
-- Vizion.segment_contours_xld
-- Vizion.select_contours_xld
-- Vizion.smooth_contours_xld
-- Vizion.close_contours_xld
-- Vizion.sort_contours_xld
-- Vizion.gen_region_contour_xld
-- Vizion.length_xld
-- Vizion.area_center_xld
-- Vizion.gen_cross_contour_xld
-- Vizion.sobel_dir
 - Vizion.edges_image
 - Vizion.close_edges
 - Vizion.get_region_convex

@@ -8,7 +8,7 @@ public static partial class Operators
         int n = cols.Length;
         if (n < 5)
             return false;
-        if (!FitEllipseRaw(cols, rows, out double ecol, out double erow, out double width, out double height, out double angle))
+        if (!FitEllipseCv(cols, rows, out double ecol, out double erow, out double width, out double height, out double angle))
             return false;
         double[] err = EllipseError(cols, rows, ecol, erow, width, height, angle);
         double maxErr = 0;
@@ -68,7 +68,7 @@ public static partial class Operators
                         w++;
                     }
                 }
-                if (!FitEllipseRaw(kc, kr, out ecol, out erow, out width, out height, out angle))
+                if (!FitEllipseCv(kc, kr, out ecol, out erow, out width, out height, out angle))
                 {
                     ecol = bestCol;
                     erow = bestRow;
@@ -101,6 +101,14 @@ public static partial class Operators
         row = erow;
         col = ecol;
         return true;
+    }
+
+    // 剛好 5 點走 Direct，其餘走 NoDirect，和 cv2.fitEllipse 相同。
+    static bool FitEllipseCv(double[] cols, double[] rows, out double col, out double row, out double width, out double height, out double angle)
+    {
+        if (cols.Length == 5)
+            return FitEllipseDirect(cols, rows, out col, out row, out width, out height, out angle);
+        return FitEllipseRaw(cols, rows, out col, out row, out width, out height, out angle);
     }
 
     static bool FitEllipseRaw(double[] cols, double[] rows, out double col, out double row, out double width, out double height, out double angle)
@@ -139,8 +147,32 @@ public static partial class Operators
             a[i * 5 + 4] = y;
         }
         var gfp = new double[5];
-        if (!SvdSolve(a, n, 5, b, gfp))
+        if (!SvdSolveW(a, n, 5, b, gfp, out double w0, out double wlast))
             return false;
+        // 最小奇異值相對最大奇異值過小就視為病態，依 OpenCV 用亂數把點輕輕推開再擬合一次。
+        if (w0 * 1.19209290e-7 > wlast)
+        {
+            float eps = (float)(spread / (n * 2.0) * 1e-3);
+            for (int i = 0; i < n; i++)
+            {
+                CvEllipseOfs(eps, out float dcol, out float drow);
+                px[i] += dcol;
+                py[i] += drow;
+            }
+            for (int i = 0; i < n; i++)
+            {
+                double x = ((double)px[i] - cx) * scale;
+                double y = ((double)py[i] - cy) * scale;
+                b[i] = 10000.0;
+                a[i * 5] = -x * x;
+                a[i * 5 + 1] = -y * y;
+                a[i * 5 + 2] = -x * y;
+                a[i * 5 + 3] = x;
+                a[i * 5 + 4] = y;
+            }
+            if (!SvdSolve(a, n, 5, b, gfp))
+                return false;
+        }
         if (!Solve2(2.0 * gfp[0], gfp[2], gfp[2], 2.0 * gfp[1], gfp[3], gfp[4], out double rx, out double ry))
             return false;
         a = new double[n * 3];
@@ -174,7 +206,7 @@ public static partial class Operators
             double tmp = width;
             width = height;
             height = tmp;
-            angle = 90.0 + rp4 * 180.0 / Math.PI;
+            angle = (float)(90.0 + rp4 * 180.0 / Math.PI);
         }
         if (angle < -180.0)
             angle += 360.0;
@@ -561,113 +593,215 @@ public static partial class Operators
         return ok;
     }
 
+    // 這份 OpenCV 滾輪的 theRNG，預設狀態 0xffffffff。
+    static uint CvRngState = 0xffffffffu;
+
+    // 產生下一個 32 位元，乘數與進位和 OpenCV RNG::next 相同。
+    static uint CvRngNext()
+    {
+        ulong state = CvRngState;
+        state = (ulong)(uint)state * 4164903690UL + (uint)(state >> 32);
+        CvRngState = (uint)state;
+        return CvRngState;
+    }
+
+    // 均勻值落在 [a, b)，先把 32 位元轉成單精度再乘 2^-32。
+    static float CvRngUniform(float lo, float hi)
+    {
+        float unit = (float)CvRngNext() * 2.3283064365386962890625e-10f;
+        return unit * (hi - lo) + lo;
+    }
+
+    // 這份 OpenCV 的 getOfs：先抽到的均勻值加在列，後抽到的加在欄。eps 為 0 仍要消耗亂數。
+    static void CvEllipseOfs(float eps, out float dcol, out float drow)
+    {
+        drow = CvRngUniform(-eps, eps);
+        dcol = CvRngUniform(-eps, eps);
+    }
+
     static bool SvdSolve(double[] a, int rows, int cols, double[] b, double[] x)
     {
-        if (!JacobiSvd(a, rows, cols, out double[] u, out double[] w, out double[] vt))
+        return SvdSolveW(a, rows, cols, b, x, out _, out _);
+    }
+
+    // 解開最小平方，並交回最大與最小奇異值，給橢圓的病態判斷用。回代門檻與 OpenCV SVBkSb 相同。
+    static bool SvdSolveW(double[] a, int rows, int cols, double[] b, double[] x, out double w0, out double wlast)
+    {
+        w0 = 0;
+        wlast = 0;
+        if (!JacobiSvd(a, rows, cols, out double[] at, out double[] w, out double[] vt))
             return false;
-        var ub = new double[cols];
-        for (int j = 0; j < cols; j++)
-        {
-            double acc = 0;
-            for (int i = 0; i < rows; i++)
-                acc += u[i * cols + j] * b[i];
-            ub[j] = w[j] > 1e-12 * (w[0] > 0 ? w[0] : 1.0) ? acc / w[j] : 0.0;
-        }
+        w0 = w[0];
+        wlast = w[cols - 1];
+        double threshold = 0;
         for (int i = 0; i < cols; i++)
         {
-            double acc = 0;
+            threshold += w[i];
+            x[i] = 0;
+        }
+        threshold *= 2.2204460492503131e-16 * 2.0;
+        for (int i = 0; i < cols; i++)
+        {
+            double wi = w[i];
+            if (Math.Abs(wi) <= threshold)
+                continue;
+            wi = 1.0 / wi;
+            double s = 0;
+            for (int j = 0; j < rows; j++)
+                s += at[i * rows + j] * b[j];
+            s *= wi;
             for (int j = 0; j < cols; j++)
-                acc += vt[j * cols + i] * ub[j];
-            x[i] = acc;
+                x[j] = x[j] + s * vt[i * cols + j];
         }
         return true;
     }
 
-    static bool JacobiSvd(double[] src, int rows, int cols, out double[] u, out double[] w, out double[] vt)
+    // OpenCV 單邊 Jacobi 的薄 SVD。列數小於 25 時，cv2.solve 走的就是這條路徑。
+    static bool JacobiSvd(double[] src, int rows, int cols, out double[] at, out double[] w, out double[] vt)
     {
-        u = Array.Empty<double>();
+        at = Array.Empty<double>();
         w = Array.Empty<double>();
         vt = Array.Empty<double>();
-        if (cols > 8 || rows < cols)
+        if (cols > 8 || cols < 1 || rows < cols)
             return false;
-        var a = (double[])src.Clone();
-        var v = new double[cols * cols];
+        at = new double[cols * rows];
+        w = new double[cols];
+        vt = new double[cols * cols];
+        var ww = new double[cols];
+        const double eps = 2.2204460492503131e-16 * 10.0;
+        const double minval = 2.2250738585072014e-308;
+        int maxIter = rows > 30 ? rows : 30;
         for (int i = 0; i < cols; i++)
-            v[i * cols + i] = 1;
-        for (int iter = 0; iter < 80; iter++)
+        {
+            double sd = 0;
+            for (int k = 0; k < rows; k++)
+            {
+                at[i * rows + k] = src[k * cols + i];
+                sd += at[i * rows + k] * at[i * rows + k];
+            }
+            ww[i] = sd;
+            vt[i * cols + i] = 1;
+        }
+        for (int iter = 0; iter < maxIter; iter++)
         {
             bool changed = false;
-            for (int p = 0; p < cols - 1; p++)
+            for (int i = 0; i < cols - 1; i++)
             {
-                for (int q = p + 1; q < cols; q++)
+                for (int j = i + 1; j < cols; j++)
                 {
-                    double app = 0, aqq = 0, apq = 0;
-                    for (int i = 0; i < rows; i++)
-                    {
-                        double ap = a[i * cols + p];
-                        double aq = a[i * cols + q];
-                        app += ap * ap;
-                        aqq += aq * aq;
-                        apq += ap * aq;
-                    }
-                    if (Math.Abs(apq) <= 1e-15 * Math.Sqrt(app * aqq + 1e-30))
+                    double aa = ww[i];
+                    double bb = ww[j];
+                    double p = 0;
+                    for (int k = 0; k < rows; k++)
+                        p += at[i * rows + k] * at[j * rows + k];
+                    if (Math.Abs(p) <= eps * Math.Sqrt(aa * bb))
                         continue;
-                    changed = true;
-                    double tau = (aqq - app) / (2.0 * apq);
-                    double t = (tau >= 0 ? 1.0 : -1.0) / (Math.Abs(tau) + Math.Sqrt(1.0 + tau * tau));
-                    double c = 1.0 / Math.Sqrt(1.0 + t * t);
-                    double s = t * c;
-                    for (int i = 0; i < rows; i++)
+                    p *= 2.0;
+                    double beta = aa - bb;
+                    double gamma = Hypot(p, beta);
+                    double c, s;
+                    if (beta < 0.0)
                     {
-                        double ap = a[i * cols + p];
-                        double aq = a[i * cols + q];
-                        a[i * cols + p] = c * ap - s * aq;
-                        a[i * cols + q] = s * ap + c * aq;
+                        double delta = (gamma - beta) * 0.5;
+                        s = Math.Sqrt(delta / gamma);
+                        c = p / (gamma * s * 2.0);
                     }
-                    for (int i = 0; i < cols; i++)
+                    else
                     {
-                        double vp = v[i * cols + p];
-                        double vq = v[i * cols + q];
-                        v[i * cols + p] = c * vp - s * vq;
-                        v[i * cols + q] = s * vp + c * vq;
+                        c = Math.Sqrt((gamma + beta) / (gamma * 2.0));
+                        s = p / (gamma * c * 2.0);
+                    }
+                    aa = 0;
+                    bb = 0;
+                    for (int k = 0; k < rows; k++)
+                    {
+                        double t0 = c * at[i * rows + k] + s * at[j * rows + k];
+                        double t1 = -s * at[i * rows + k] + c * at[j * rows + k];
+                        at[i * rows + k] = t0;
+                        at[j * rows + k] = t1;
+                        aa += t0 * t0;
+                        bb += t1 * t1;
+                    }
+                    ww[i] = aa;
+                    ww[j] = bb;
+                    changed = true;
+                    for (int k = 0; k < cols; k++)
+                    {
+                        double t0 = c * vt[i * cols + k] + s * vt[j * cols + k];
+                        double t1 = -s * vt[i * cols + k] + c * vt[j * cols + k];
+                        vt[i * cols + k] = t0;
+                        vt[j * cols + k] = t1;
                     }
                 }
             }
             if (!changed)
                 break;
         }
-        var norms = new double[cols];
-        var order = new int[cols];
-        for (int p = 0; p < cols; p++)
+        for (int i = 0; i < cols; i++)
         {
-            double acc = 0;
-            for (int i = 0; i < rows; i++)
-                acc += a[i * cols + p] * a[i * cols + p];
-            norms[p] = Math.Sqrt(acc);
-            order[p] = p;
+            double sd = 0;
+            for (int k = 0; k < rows; k++)
+                sd += at[i * rows + k] * at[i * rows + k];
+            ww[i] = Math.Sqrt(sd);
         }
-        for (int p = 0; p < cols; p++)
+        for (int i = 0; i < cols - 1; i++)
         {
-            for (int q = p + 1; q < cols; q++)
+            int best = i;
+            for (int k = i + 1; k < cols; k++)
             {
-                if (norms[order[q]] > norms[order[p]])
-                {
-                    int tmp = order[p];
-                    order[p] = order[q];
-                    order[q] = tmp;
-                }
+                if (ww[best] < ww[k])
+                    best = k;
+            }
+            if (best != i)
+            {
+                (ww[i], ww[best]) = (ww[best], ww[i]);
+                for (int k = 0; k < rows; k++)
+                    (at[i * rows + k], at[best * rows + k]) = (at[best * rows + k], at[i * rows + k]);
+                for (int k = 0; k < cols; k++)
+                    (vt[i * cols + k], vt[best * cols + k]) = (vt[best * cols + k], vt[i * cols + k]);
             }
         }
-        u = new double[rows * cols];
-        w = new double[cols];
-        vt = new double[cols * cols];
-        for (int p = 0; p < cols; p++)
+        for (int i = 0; i < cols; i++)
+            w[i] = ww[i];
+        ulong rng = 0x12345678u;
+        for (int i = 0; i < cols; i++)
         {
-            w[p] = norms[order[p]];
-            for (int i = 0; i < rows; i++)
-                u[i * cols + p] = w[p] > 1e-300 ? a[i * cols + order[p]] / w[p] : 0;
-            for (int q = 0; q < cols; q++)
-                vt[p * cols + q] = v[q * cols + order[p]];
+            double sd = ww[i];
+            for (int ii = 0; ii < 100 && sd <= minval; ii++)
+            {
+                double val0 = 1.0 / rows;
+                for (int k = 0; k < rows; k++)
+                {
+                    rng = (ulong)(uint)rng * 4164903690UL + (uint)(rng >> 32);
+                    at[i * rows + k] = ((uint)rng & 256u) != 0 ? val0 : -val0;
+                }
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    for (int j = 0; j < i; j++)
+                    {
+                        sd = 0;
+                        for (int k = 0; k < rows; k++)
+                            sd += at[i * rows + k] * at[j * rows + k];
+                        double asum = 0;
+                        for (int k = 0; k < rows; k++)
+                        {
+                            double t = at[i * rows + k] - sd * at[j * rows + k];
+                            at[i * rows + k] = t;
+                            asum += Math.Abs(t);
+                        }
+                        asum = asum > eps * 100.0 ? 1.0 / asum : 0.0;
+                        for (int k = 0; k < rows; k++)
+                            at[i * rows + k] *= asum;
+                    }
+                }
+                sd = 0;
+                for (int k = 0; k < rows; k++)
+                    sd += at[i * rows + k] * at[i * rows + k];
+                sd = Math.Sqrt(sd);
+            }
+            double scale = sd > minval ? 1.0 / sd : 0.0;
+            for (int k = 0; k < rows; k++)
+                at[i * rows + k] *= scale;
         }
         return true;
     }

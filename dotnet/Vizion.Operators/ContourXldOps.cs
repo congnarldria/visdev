@@ -12,6 +12,12 @@ public readonly record struct ContourEllipseFit(EdgePoint[][] Ellipses, double[]
 /// <summary>輪廓擬合旋轉矩形的結果。Length1、Length2 是半長與半寬。</summary>
 public readonly record struct ContourRectangleFit(EdgePoint[][] Rectangles, double[] Row, double[] Column, double[] Phi, double[] Length1, double[] Length2);
 
+/// <summary>輪廓面積與質心。每一條輪廓各有一個面積、列與行。</summary>
+public readonly record struct ContourAreaCenter(double[] Area, double[] Row, double[] Column);
+
+/// <summary>Sobel 振幅圖與方向圖。方向 0 到 255，朝右是 128。</summary>
+public readonly record struct SobelDirResult(ImageBuffer Amplitude, ImageBuffer Direction);
+
 public static partial class Operators
 {
     /// <summary>Sobel 振幅。</summary>

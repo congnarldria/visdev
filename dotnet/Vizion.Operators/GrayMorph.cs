@@ -1004,6 +1004,8 @@ public static partial class Operators
         return count;
     }
 
+    internal static Region RegionFromMaskPublic(int width, int height, byte[] mask) => RegionFromMask(width, height, mask);
+
     static Region RegionFromMask(int width, int height, byte[] mask)
     {
         var rows = new List<int>();

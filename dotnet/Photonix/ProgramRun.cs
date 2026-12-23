@@ -4732,6 +4732,86 @@ sealed class ProgramRun
                 ShowEdges(collinear);
                 return;
             }
+            case "segment_contours_xld":
+            {
+                Need(args, 4);
+                EdgePoint[][] split = Operators.SegmentContoursXld(ContoursOf(args[0]), Word(args[2]), Num(args[3]));
+                Set(args[1], split);
+                ShowEdges(split);
+                return;
+            }
+            case "select_contours_xld":
+            {
+                Need(args, 5);
+                EdgePoint[][] selected = Operators.SelectContoursXld(ContoursOf(args[0]), Word(args[2]), Num(args[3]), Num(args[4]));
+                Set(args[1], selected);
+                ShowEdges(selected);
+                return;
+            }
+            case "smooth_contours_xld":
+            {
+                Need(args, 3);
+                EdgePoint[][] smoothed = Operators.SmoothContoursXld(ContoursOf(args[0]), Num(args[2]));
+                Set(args[1], smoothed);
+                ShowEdges(smoothed);
+                return;
+            }
+            case "close_contours_xld":
+            {
+                Need(args, 2);
+                EdgePoint[][] closedContours = Operators.CloseContoursXld(ContoursOf(args[0]));
+                Set(args[1], closedContours);
+                ShowEdges(closedContours);
+                return;
+            }
+            case "sort_contours_xld":
+            {
+                Need(args, 5);
+                EdgePoint[][] sortedContours = Operators.SortContoursXld(ContoursOf(args[0]), Word(args[2]), Word(args[3]), Word(args[4]));
+                Set(args[1], sortedContours);
+                ShowEdges(sortedContours);
+                return;
+            }
+            case "gen_region_contour_xld":
+            {
+                Need(args, 3);
+                Region[] contourRegions = Operators.GenRegionContourXld(ContoursOf(args[0]), Word(args[2]));
+                Set(args[1], contourRegions);
+                Show(contourRegions);
+                return;
+            }
+            case "length_xld":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.LengthXld(ContoursOf(args[0])));
+                return;
+            }
+            case "area_center_xld":
+            {
+                Need(args, 4);
+                ContourAreaCenter contourCenter = Operators.AreaCenterXld(ContoursOf(args[0]));
+                Set(args[1], contourCenter.Area);
+                Set(args[2], contourCenter.Row);
+                Set(args[3], contourCenter.Column);
+                return;
+            }
+            case "gen_cross_contour_xld":
+            {
+                Need(args, 5);
+                EdgePoint[][] crosses = Operators.GenCrossContourXld(NumList(args[1]), NumList(args[2]), Num(args[3]), Num(args[4]));
+                Set(args[0], crosses);
+                ShowEdges(crosses);
+                return;
+            }
+            case "sobel_dir":
+            {
+                Need(args, 5);
+                SobelDirResult sobelDir = Operators.SobelDir(ImageOf(args[0]), Word(args[3]), Num(args[4]));
+                Set(args[1], sobelDir.Amplitude);
+                Set(args[2], sobelDir.Direction);
+                Image = sobelDir.Amplitude;
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }

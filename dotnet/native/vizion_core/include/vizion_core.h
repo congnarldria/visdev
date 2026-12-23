@@ -2385,6 +2385,71 @@ VIZION_EXPORT int VIZION_CALL vizion_union_contours_xld(
 
 VIZION_EXPORT int VIZION_CALL vizion_contour_xld_selftest(void);
 
+/* 把輪廓截成多段。mode 0 是 lines，1 是 angle。輸出緩衝傳 NULL 時只回傳點數與條數。 */
+VIZION_EXPORT int VIZION_CALL vizion_segment_contours_xld(
+    const double* cols, const double* rows, const int* chain_len, int chain_count,
+    int mode, double max_dist,
+    double* out_cols, double* out_rows, int* out_chain_len,
+    int point_capacity, int chain_capacity,
+    int* point_count, int* out_chain_count);
+
+/* 留下特徵落在 min 與 max（含）的輪廓。特徵名稱不支援回 -1。 */
+VIZION_EXPORT int VIZION_CALL vizion_select_contours_xld(
+    const double* cols, const double* rows, const int* chain_len, int chain_count,
+    const char* feature, double min_value, double max_value,
+    double* out_cols, double* out_rows, int* out_chain_len,
+    int point_capacity, int chain_capacity, int* point_count, int* out_chain_count);
+
+/* 高斯窗平滑。num_points 會收成至少 3 的奇數。 */
+VIZION_EXPORT int VIZION_CALL vizion_smooth_contours_xld(
+    const double* cols, const double* rows, const int* chain_len, int chain_count, int num_points,
+    double* out_cols, double* out_rows, int* out_chain_len,
+    int point_capacity, int chain_capacity, int* point_count, int* out_chain_count);
+
+/* 未閉合輪廓把起點補到最後。 */
+VIZION_EXPORT int VIZION_CALL vizion_close_contours_xld(
+    const double* cols, const double* rows, const int* chain_len, int chain_count,
+    double* out_cols, double* out_rows, int* out_chain_len,
+    int point_capacity, int chain_capacity, int* point_count, int* out_chain_count);
+
+/* 依中心排序。character 非 0 時先列後行；否則 by_column 非 0 時先行後列。 */
+VIZION_EXPORT int VIZION_CALL vizion_sort_contours_xld(
+    const double* cols, const double* rows, const int* chain_len, int chain_count,
+    int character, int ascending, int by_column,
+    double* out_cols, double* out_rows, int* out_chain_len,
+    int point_capacity, int chain_capacity, int* point_count, int* out_chain_count);
+
+/* 輪廓轉區域。mode 0 filled、1 margin。masks 傳 NULL 時只回傳畫布與留下的張數。 */
+VIZION_EXPORT int VIZION_CALL vizion_gen_region_contour_xld(
+    const double* cols, const double* rows, const int* chain_len, int chain_count, int mode,
+    int* width, int* height, uint8_t* masks, int* kept, int mask_capacity, int* kept_count);
+
+/* 每條輪廓的折線長度。 */
+VIZION_EXPORT int VIZION_CALL vizion_length_xld(
+    const double* cols, const double* rows, const int* chain_len, int chain_count, double* lengths);
+
+/* 每條輪廓的面積與質心。 */
+VIZION_EXPORT int VIZION_CALL vizion_area_center_xld(
+    const double* cols, const double* rows, const int* chain_len, int chain_count,
+    double* areas, double* out_rows, double* out_cols);
+
+/* 依中心、全長與弳度產生十字。每個中心兩條線。 */
+VIZION_EXPORT int VIZION_CALL vizion_gen_cross_contour_xld(
+    const double* rows, const double* cols, int count, double size, double angle,
+    double* out_cols, double* out_rows, int* out_chain_len,
+    int point_capacity, int chain_capacity, int* point_count, int* out_chain_count);
+
+/* Sobel 振幅與方向。方向 0..255，朝右是 128。 */
+VIZION_EXPORT int VIZION_CALL vizion_sobel_dir(
+    const uint8_t* gray, int width, int height, int size, int sum_sqrt, uint8_t* amp, uint8_t* dir);
+
+VIZION_EXPORT int VIZION_CALL vizion_sobel_dir_scalar(
+    const uint8_t* gray, int width, int height, int size, int sum_sqrt, uint8_t* amp, uint8_t* dir);
+
+/* 一條輪廓的 23 個特徵，順序和 Python XLD_FEATURES 相同。 */
+VIZION_EXPORT int VIZION_CALL vizion_xld_measures(
+    const double* cols, const double* rows, int n, double* values);
+
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);
 
 #ifdef __cplusplus
