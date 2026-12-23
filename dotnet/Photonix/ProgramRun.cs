@@ -2422,6 +2422,54 @@ sealed class ProgramRun
                 Set(args[2], alignedSelected);
                 Show(alignedSelected);
                 return;
+            case "grid_index":
+                Need(args, 3);
+                Operators.GridIndex(RegionsOf(args[0]), args.Length > 3 ? Num(args[3]) : 0, out double[] gridRows, out double[] gridCols);
+                Set(args[1], gridRows);
+                Set(args[2], gridCols);
+                return;
+            case "sort_grid":
+                Need(args, 2);
+                Region[] gridSorted = Operators.SortGrid(RegionsOf(args[0]), args.Length > 2 ? Num(args[2]) : 0);
+                Set(args[1], gridSorted);
+                Show(gridSorted);
+                return;
+            case "grid_size":
+                Need(args, 3);
+                Operators.GridSize(RegionsOf(args[0]), args.Length > 3 ? Num(args[3]) : 0, out double gridRowCount, out double gridColCount);
+                Set(args[1], gridRowCount);
+                Set(args[2], gridColCount);
+                return;
+            case "grid_pitch":
+                Need(args, 3);
+                Operators.GridPitch(RegionsOf(args[0]), args.Length > 3 ? Num(args[3]) : 0, out double gridRowPitch, out double gridColPitch);
+                Set(args[1], gridRowPitch);
+                Set(args[2], gridColPitch);
+                return;
+            case "missing_cell":
+                Need(args, 2);
+                Region[] missingCells = Operators.MissingCell(RegionsOf(args[0]), args.Length > 2 ? Num(args[2]) : 0);
+                Set(args[1], missingCells);
+                Show(missingCells);
+                return;
+            case "select_grid":
+                Need(args, 4);
+                Region[] gridSelected = Operators.SelectGrid(RegionsOf(args[0]), Num(args[2]), Num(args[3]), args.Length > 4 ? Num(args[4]) : 0);
+                Set(args[1], gridSelected);
+                Show(gridSelected);
+                return;
+            case "cell_center":
+                Need(args, 5);
+                Operators.CellCenter(RegionsOf(args[0]), Num(args[1]), Num(args[2]), args.Length > 5 ? Num(args[5]) : 0, out double cellRow, out double cellCol);
+                Set(args[3], cellRow);
+                Set(args[4], cellCol);
+                return;
+            case "grid_label":
+                Need(args, 2);
+                var gridLabel = Operators.GridLabel(RegionsOf(args[0]), args.Length > 2 ? Num(args[2]) : 0);
+                Set(args[1], gridLabel);
+                Image = gridLabel;
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;

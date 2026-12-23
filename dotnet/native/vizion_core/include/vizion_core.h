@@ -606,6 +606,32 @@ VIZION_EXPORT int VIZION_CALL vizion_region_align_apply(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_align_selftest(void);
 
+/* 依物件中心分列，再用同一列最小相鄰間距編行號。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_grid_view(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, double gap,
+    int* row_index, int* col_index, int* sort_order,
+    int* cluster_count, int* max_col,
+    double* row_pitch, double* col_pitch, double* origin,
+    double* object_row, double* object_col, double* cluster_row);
+
+/* 某一列缺掉的行補成矩形，列由上到下、行由左到右。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_missing_cell(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, double gap,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written,
+    int* out_offsets, int* out_counts, int miss_cap, int* miss_count);
+
+/* 像素值寫成行號，後面的物件蓋掉重疊處。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_grid_label(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, double gap, uint8_t* label);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_grid_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */

@@ -676,6 +676,7 @@ static void SelfTest()
     CompareRegionNeighbor();
     CompareRegionMatch();
     CompareRegionAlign();
+    CompareRegionGrid();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2231,6 +2232,7 @@ static void MorphNativeCheck()
     CompareRegionNeighbor();
     CompareRegionMatch();
     CompareRegionAlign();
+    CompareRegionGrid();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -4367,6 +4369,173 @@ static void CompareRegionAlign()
     {
         var other = SplitRect(40, 20, 0, 0, 4, 4);
         Operators.AlignDelta(new[] { template }, new[] { other }, out _, out _);
+        throw new InvalidOperationException("尺寸不同應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+}
+
+static void CompareRegionGrid()
+{
+    var a = SplitRect(80, 60, 10, 10, 13, 13);
+    var b = SplitRect(80, 60, 10, 30, 13, 33);
+    var c = SplitRect(80, 60, 10, 50, 13, 53);
+    var d = SplitRect(80, 60, 30, 10, 33, 13);
+    var e = SplitRect(80, 60, 30, 50, 33, 53);
+    Region[] parts = { a, b, c, d, e };
+    var pixel = new Region(8, 8, new[] { 3 }, new[] { 3 }, new[] { 1 });
+    var line = new Region(20, 20, new[] { 5 }, new[] { 2 }, new[] { 8 });
+    var empty = new Region(80, 60, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var shortBox = SplitRect(80, 60, 0, 0, 2, 2);
+    var tallBox = SplitRect(80, 60, 10, 0, 13, 2);
+    var stayA = SplitRect(80, 60, 10, 10, 13, 13);
+    var stayB = SplitRect(80, 60, 14, 10, 17, 13);
+    var bank0 = new Region(10, 10, new[] { 1 }, new[] { 0 }, new[] { 1 });
+    var bank1 = new Region(10, 10, new[] { 1 }, new[] { 2 }, new[] { 1 });
+    var bank2 = new Region(10, 10, new[] { 1 }, new[] { 5 }, new[] { 1 });
+    var twin = SplitRect(80, 60, 10, 10, 13, 13);
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    Operators.GridIndex(parts, 0, out double[] managedRow, out double[] managedCol);
+    Region[] managedSort = Operators.SortGrid(parts, 0);
+    Operators.GridSize(parts, 0, out double managedRows, out double managedCols);
+    Operators.GridPitch(parts, 0, out double managedRowPitch, out double managedColPitch);
+    Region[] managedMiss = Operators.MissingCell(parts, 0);
+    Region[] managedCell = Operators.SelectGrid(parts, 2, 3, 0);
+    Operators.CellCenter(parts, 2, 2, 0, out double managedHoleR, out double managedHoleC);
+    ImageBuffer managedLabel = Operators.GridLabel(parts, 0);
+    NativeCore.UseNative = true;
+    Operators.GridIndex(parts, 0, out double[] nativeRow, out double[] nativeCol);
+    Region[] nativeSort = Operators.SortGrid(parts, 0);
+    Operators.GridSize(parts, 0, out double nativeRows, out double nativeCols);
+    Operators.GridPitch(parts, 0, out double nativeRowPitch, out double nativeColPitch);
+    Region[] nativeMiss = Operators.MissingCell(parts, 0);
+    Region[] nativeCell = Operators.SelectGrid(parts, 2, 3, 0);
+    Operators.CellCenter(parts, 2, 2, 0, out double nativeHoleR, out double nativeHoleC);
+    ImageBuffer nativeLabel = Operators.GridLabel(parts, 0);
+    NativeCore.UseNative = previous;
+    if (!managedRow.SequenceEqual(nativeRow) || !managedCol.SequenceEqual(nativeCol))
+        throw new InvalidOperationException("格子編號和後備不同");
+    SameObjects(managedSort, nativeSort, "格子排序後備");
+    SameObjects(managedMiss, nativeMiss, "缺格後備");
+    SameObjects(managedCell, nativeCell, "取格後備");
+    if (managedRows != nativeRows || managedCols != nativeCols || managedRowPitch != nativeRowPitch || managedColPitch != nativeColPitch)
+        throw new InvalidOperationException("格子大小或間距和後備不同");
+    if (managedHoleR != nativeHoleR || managedHoleC != nativeHoleC)
+        throw new InvalidOperationException("空格中心和後備不同");
+    if (!managedLabel.Pixels.SequenceEqual(nativeLabel.Pixels))
+        throw new InvalidOperationException("行號圖和後備不同");
+    if (nativeRows != 2 || nativeCols != 3 || nativeRowPitch != 20 || nativeColPitch != 20)
+        throw new InvalidOperationException("2x3 格子的列行和 Python 不同");
+    if (nativeRow[0] != 1 || nativeRow[3] != 2 || nativeRow[4] != 2)
+        throw new InvalidOperationException("列號和 Python 不同");
+    if (nativeCol[0] != 1 || nativeCol[1] != 2 || nativeCol[2] != 3 || nativeCol[3] != 1 || nativeCol[4] != 3)
+        throw new InvalidOperationException("行號和 Python 不同");
+    var sortCenter = Operators.AreaCenterOf(nativeSort);
+    if (Math.Abs(sortCenter[0].Column - 11.5) > 1e-9 || Math.Abs(sortCenter[2].Column - 51.5) > 1e-9 || Math.Abs(sortCenter[3].Column - 11.5) > 1e-9 || Math.Abs(sortCenter[4].Row - 31.5) > 1e-9)
+        throw new InvalidOperationException("格子排序和 Python 不同");
+    if (nativeMiss.Length != 1 || nativeMiss[0].Area != 16)
+        throw new InvalidOperationException("缺格個數或面積和 Python 不同");
+    var missCenter = Operators.AreaCenterOf(nativeMiss);
+    if (Math.Abs(missCenter[0].Row - 31.5) > 1e-9 || Math.Abs(missCenter[0].Column - 31.5) > 1e-9)
+        throw new InvalidOperationException("缺格中心和 Python 不同");
+    var cellCenter = Operators.AreaCenterOf(nativeCell);
+    if (nativeCell.Length != 1 || nativeCell[0].Area != 16 || Math.Abs(cellCenter[0].Row - 31.5) > 1e-9 || Math.Abs(cellCenter[0].Column - 51.5) > 1e-9)
+        throw new InvalidOperationException("取出的格子和 Python 不同");
+    if (Math.Abs(nativeHoleR - 31.5) > 1e-9 || Math.Abs(nativeHoleC - 31.5) > 1e-9)
+        throw new InvalidOperationException("空格中心和 Python 不同");
+    if (nativeLabel.Pixels[11 * 80 + 11] != 1 || nativeLabel.Pixels[11 * 80 + 31] != 2 || nativeLabel.Pixels[31 * 80 + 51] != 3 || nativeLabel.Pixels[31 * 80 + 31] != 0)
+        throw new InvalidOperationException("行號圖和 Python 不同");
+    Operators.GridIndex(new[] { pixel }, 0, out double[] pixelRow, out double[] pixelCol);
+    Operators.GridPitch(new[] { pixel }, 0, out double pixelRowPitch, out double pixelColPitch);
+    if (pixelRow[0] != 1 || pixelCol[0] != 1 || pixelRowPitch != 0 || pixelColPitch != 0)
+        throw new InvalidOperationException("單點應是 1 列 1 行，間距 0");
+    Operators.GridIndex(new[] { line }, 0, out _, out _);
+    var lineCenter = Operators.AreaCenterOf(line);
+    if (Math.Abs(lineCenter[0].Row - 5) > 1e-9 || Math.Abs(lineCenter[0].Column - 5.5) > 1e-9)
+        throw new InvalidOperationException("細線重心和 OpenCV 5 不同");
+    Operators.GridSize(new[] { shortBox, tallBox }, 0, out double evenRows, out _);
+    if (evenRows != 2)
+        throw new InvalidOperationException("高度 3 與 4 的中位數 3.5 應分成兩列");
+    Operators.GridIndex(new[] { stayA, stayB }, 0, out double[] stayRow, out _);
+    if (stayRow[0] != 1 || stayRow[1] != 1)
+        throw new InvalidOperationException("列差剛好等於高度應留在同一列");
+    Operators.GridIndex(new[] { bank0, bank1, bank2 }, 0, out _, out double[] bankCol);
+    if (bankCol[0] != 1 || bankCol[1] != 2 || bankCol[2] != 3)
+        throw new InvalidOperationException("2.5 應依 Python round 取偶數成行號 3");
+    Region[] twins = Operators.SelectGrid(new[] { a, twin }, 1, 1, 0);
+    if (twins.Length != 2)
+        throw new InvalidOperationException("同一格的兩個物件應全部留下");
+    Operators.SelectGrid(parts, 1.5, 3, 0);
+    var clipped = MatchRuns(80, 60, new[] { -1, 10, 11, 12, 13, 60 }, new[] { 0, 10, 10, 10, 10, 0 }, new[] { 4, 4, 4, 4, 4, 4 });
+    Operators.GridIndex(new[] { clipped }, 0, out double[] clipRow, out double[] clipCol);
+    Operators.CellCenter(new[] { clipped }, 1, 1, 0, out double clipCenterRow, out double clipCenterCol);
+    if (clipRow[0] != 1 || clipCol[0] != 1)
+        throw new InvalidOperationException("越界行程裁切後仍應能編號");
+    if (Math.Abs(clipCenterRow - 11.5) > 1e-9 || Math.Abs(clipCenterCol - 11.5) > 1e-9)
+        throw new InvalidOperationException("越界裁切後的重心和 OpenCV 5 不同");
+    if (Operators.MissingCell(new[] { a, b, SplitRect(80, 60, 30, 10, 33, 13), SplitRect(80, 60, 30, 30, 33, 33) }, 0).Length != 0)
+        throw new InvalidOperationException("沒有缺格時應得到空集合");
+    try
+    {
+        Operators.GridIndex(Array.Empty<Region>(), 0, out _, out _);
+        throw new InvalidOperationException("空清單應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.GridIndex(new[] { empty }, 0, out _, out _);
+        throw new InvalidOperationException("空物件應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.GridIndex(parts, -1, out _, out _);
+        throw new InvalidOperationException("負的 Gap 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.GridIndex(parts, double.NaN, out _, out _);
+        throw new InvalidOperationException("NaN 的 Gap 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectGrid(parts, 2, 2, 0);
+        throw new InvalidOperationException("空格應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectGrid(parts, 3, 1, 0);
+        throw new InvalidOperationException("超出格子範圍應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.CellCenter(parts, 0, 1, 0, out _, out _);
+        throw new InvalidOperationException("列號 0 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.GridSize(new[] { a, SplitRect(40, 20, 0, 0, 3, 3) }, 0, out _, out _);
         throw new InvalidOperationException("尺寸不同應失敗");
     }
     catch (ArgumentException)

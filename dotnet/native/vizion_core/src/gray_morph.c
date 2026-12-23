@@ -440,5 +440,8 @@ int vizion_morph_selftest(void)
     if (recon != 0)
         return 620 + recon;
     recon = vizion_region_align_selftest();
-    return recon == 0 ? 0 : 650 + recon;
+    if (recon != 0)
+        return 650 + recon;
+    recon = vizion_region_grid_selftest();
+    return recon == 0 ? 0 : 690 + recon;
 }

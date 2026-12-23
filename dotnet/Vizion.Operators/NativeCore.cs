@@ -603,6 +603,30 @@ public static class NativeCore
         int[]? missOffsets, int[]? missCounts, int missCap, out int missPieces);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_grid_view(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height, double gap,
+        int[] rowIndex, int[] colIndex, int[] sortOrder,
+        out int clusterCount, out int maxCol,
+        out double rowPitch, out double colPitch, out double origin,
+        double[] objectRow, double[] objectCol, double[] clusterRow);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_missing_cell(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height, double gap,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written,
+        int[]? outOffsets, int[]? outCounts, int missCap, out int missCount);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_grid_label(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height, double gap, byte[] label);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_nesting(
         int[] rows, int[] columns, int[] lengths, int runCount,
         int[] offsets, int[] counts, int objects,
@@ -4812,6 +4836,130 @@ public static class NativeCore
             if (code != 0)
                 return false;
             hu = values;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool TryRegionGridView(IReadOnlyList<Region> regions, double gap, out Operators.GridView view)
+    {
+        view = new Operators.GridView();
+        if (!IsLoaded || !UseNative || regions == null || regions.Count == 0)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            int objects = regions.Count;
+            var rowIndex = new int[objects];
+            var colIndex = new int[objects];
+            var sortOrder = new int[objects];
+            var objectRow = new double[objects];
+            var objectCol = new double[objects];
+            var clusterRow = new double[objects];
+            int code = vizion_region_grid_view(
+                rows, columns, lengths, rows.Length, offsets, counts, objects,
+                regions[0].Width, regions[0].Height, gap,
+                rowIndex, colIndex, sortOrder, out int clusters, out int maxCol,
+                out double rowPitch, out double colPitch, out double origin,
+                objectRow, objectCol, clusterRow);
+            if (code != 0 || clusters < 1 || clusters > objects)
+                return false;
+            var trimmed = new double[clusters];
+            Array.Copy(clusterRow, trimmed, clusters);
+            view.Rows = objectRow;
+            view.Cols = objectCol;
+            view.RowIndex = rowIndex;
+            view.ColIndex = colIndex;
+            view.SortOrder = sortOrder;
+            view.ClusterRow = trimmed;
+            view.Clusters = clusters;
+            view.MaxCol = maxCol;
+            view.RowPitch = rowPitch;
+            view.Pitch = colPitch;
+            view.Origin = origin;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionMissingCell(IReadOnlyList<Region> regions, double gap, out Region[] missing)
+    {
+        missing = Array.Empty<Region>();
+        if (!IsLoaded || !UseNative || regions == null || regions.Count == 0)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            int code = vizion_region_missing_cell(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                regions[0].Width, regions[0].Height, gap,
+                null, null, null, 0, out int written, null, null, 0, out int pieces);
+            if (code != 0 || written < 0 || pieces < 0)
+                return false;
+            var outRows = new int[Math.Max(written, 1)];
+            var outColumns = new int[Math.Max(written, 1)];
+            var outLengths = new int[Math.Max(written, 1)];
+            var outOffsets = new int[Math.Max(pieces, 1)];
+            var outCounts = new int[Math.Max(pieces, 1)];
+            code = vizion_region_missing_cell(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                regions[0].Width, regions[0].Height, gap,
+                outRows, outColumns, outLengths, written, out int filled, outOffsets, outCounts, pieces, out int filledPieces);
+            if (code != 0 || filled != written || filledPieces != pieces)
+                return false;
+            missing = pieces == 0 ? Array.Empty<Region>() : AlignPieces(regions[0].Width, regions[0].Height, outRows, outColumns, outLengths, outOffsets, outCounts, written, pieces);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionGridLabel(IReadOnlyList<Region> regions, double gap, out byte[] label)
+    {
+        label = Array.Empty<byte>();
+        if (!IsLoaded || !UseNative || regions == null || regions.Count == 0)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            int width = regions[0].Width;
+            int height = regions[0].Height;
+            if (width < 1 || height < 1 || width > int.MaxValue / height)
+                return false;
+            var pixels = new byte[width * height];
+            int code = vizion_region_grid_label(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                width, height, gap, pixels);
+            if (code != 0)
+                return false;
+            label = pixels;
             return true;
         }
         catch (DllNotFoundException)
