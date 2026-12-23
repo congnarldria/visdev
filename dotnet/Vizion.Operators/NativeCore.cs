@@ -536,6 +536,14 @@ public static class NativeCore
         int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_border(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height,
+        int[] top, int[] bottom, int[] left, int[] right, int[] distance,
+        int[] pointRows, int[] pointColumns, int[] sides);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_nesting(
         int[] rows, int[] columns, int[] lengths, int runCount,
         int[] offsets, int[] counts, int objects,
@@ -4377,6 +4385,57 @@ public static class NativeCore
             holders = holderValues;
             inside = insideValues;
             depth = depthValues;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionBorder(IReadOnlyList<Region> regions, out int[] top, out int[] bottom, out int[] left, out int[] right, out int[] distance, out int[] pointRows, out int[] pointColumns, out int[] sides)
+    {
+        top = Array.Empty<int>();
+        bottom = Array.Empty<int>();
+        left = Array.Empty<int>();
+        right = Array.Empty<int>();
+        distance = Array.Empty<int>();
+        pointRows = Array.Empty<int>();
+        pointColumns = Array.Empty<int>();
+        sides = Array.Empty<int>();
+        if (!IsLoaded || !UseNative || regions == null || regions.Count == 0)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            var topValues = new int[regions.Count];
+            var bottomValues = new int[regions.Count];
+            var leftValues = new int[regions.Count];
+            var rightValues = new int[regions.Count];
+            var distanceValues = new int[regions.Count];
+            var rowValues = new int[regions.Count];
+            var columnValues = new int[regions.Count];
+            var sideValues = new int[regions.Count];
+            int code = vizion_region_border(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                regions[0].Width, regions[0].Height,
+                topValues, bottomValues, leftValues, rightValues, distanceValues,
+                rowValues, columnValues, sideValues);
+            if (code != 0)
+                return false;
+            top = topValues;
+            bottom = bottomValues;
+            left = leftValues;
+            right = rightValues;
+            distance = distanceValues;
+            pointRows = rowValues;
+            pointColumns = columnValues;
+            sides = sideValues;
             return true;
         }
         catch (DllNotFoundException)

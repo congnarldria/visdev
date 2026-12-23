@@ -672,6 +672,7 @@ static void SelfTest()
     CompareRegionPartition();
     CompareRegionDefect();
     CompareRegionNest();
+    CompareRegionBorder();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2223,6 +2224,7 @@ static void MorphNativeCheck()
     CompareRegionPartition();
     CompareRegionDefect();
     CompareRegionNest();
+    CompareRegionBorder();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -3639,6 +3641,144 @@ static void CompareRegionNest()
     {
         Operators.NestingDepth(Array.Empty<Region>());
         throw new InvalidOperationException("空集合物件應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+}
+
+static void CompareRegionBorder()
+{
+    var touchTop = SplitRect(80, 60, 0, 20, 9, 29);
+    var touchLeft = SplitRect(80, 60, 20, 0, 29, 4);
+    var center = SplitRect(80, 60, 25, 35, 34, 44);
+    var nearRight = SplitRect(80, 60, 40, 70, 49, 77);
+    Region[] parts = { touchTop, touchLeft, center, nearRight };
+    var empty = new Region(80, 60, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var corner = SplitRect(30, 20, 0, 0, 3, 3);
+    var pixel = new Region(1, 1, new[] { 0 }, new[] { 0 }, new[] { 1 });
+    var thin = new Region(1, 5, new[] { 2 }, new[] { 0 }, new[] { 1 });
+    var line = new Region(20, 10, new[] { 2 }, new[] { 4 }, new[] { 7 });
+    var tieA = SplitRect(20, 20, 5, 5, 6, 6);
+    var tieB = SplitRect(20, 20, 5, 13, 6, 14);
+    Region[] ties = { tieA, tieB };
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    Region[] managedTouch = Operators.SelectBorder(parts, "touch");
+    Region[] managedInner = Operators.SelectBorder(parts, "inner");
+    Region[] managedTop = Operators.SelectBorderSide(parts, "top");
+    Region[] managedMargin = Operators.SelectMargin(parts, 3);
+    Region[] managedBand = Operators.SelectBorderRange(parts, 1, 10);
+    Region[] managedFar = Operators.FarthestBorder(parts);
+    double[] managedDistance = Operators.BorderDistance(parts);
+    Operators.BorderGap(parts, out double[] managedGapTop, out double[] managedGapBottom, out double[] managedGapLeft, out double[] managedGapRight);
+    Operators.BorderPoint(parts, out double[] managedRows, out double[] managedCols, out string[] managedSides);
+    NativeCore.UseNative = true;
+    Region[] nativeTouch = Operators.SelectBorder(parts, "touch");
+    Region[] nativeInner = Operators.SelectBorder(parts, "inner");
+    Region[] nativeTop = Operators.SelectBorderSide(parts, "top");
+    Region[] nativeMargin = Operators.SelectMargin(parts, 3);
+    Region[] nativeBand = Operators.SelectBorderRange(parts, 1, 10);
+    Region[] nativeFar = Operators.FarthestBorder(parts);
+    double[] nativeDistance = Operators.BorderDistance(parts);
+    Operators.BorderGap(parts, out double[] nativeGapTop, out double[] nativeGapBottom, out double[] nativeGapLeft, out double[] nativeGapRight);
+    Operators.BorderPoint(parts, out double[] nativeRows, out double[] nativeCols, out string[] nativeSides);
+    NativeCore.UseNative = previous;
+    SameObjects(managedTouch, nativeTouch, "碰邊後備");
+    SameObjects(managedInner, nativeInner, "內緣後備");
+    SameObjects(managedTop, nativeTop, "上邊後備");
+    SameObjects(managedMargin, nativeMargin, "邊距後備");
+    SameObjects(managedBand, nativeBand, "邊距範圍後備");
+    SameObjects(managedFar, nativeFar, "最遠邊緣後備");
+    if (!managedDistance.SequenceEqual(nativeDistance) || !managedGapTop.SequenceEqual(nativeGapTop) || !managedGapBottom.SequenceEqual(nativeGapBottom)
+        || !managedGapLeft.SequenceEqual(nativeGapLeft) || !managedGapRight.SequenceEqual(nativeGapRight)
+        || !managedRows.SequenceEqual(nativeRows) || !managedCols.SequenceEqual(nativeCols) || !managedSides.SequenceEqual(nativeSides))
+        throw new InvalidOperationException("邊緣距離、空隙或最近點和後備不同");
+    if (nativeTouch.Length != 2 || nativeTouch[0].Area != 100 || nativeTouch[1].Area != 50)
+        throw new InvalidOperationException("碰到邊緣的物件和 Python 不同");
+    if (nativeInner.Length != 2 || nativeInner[0].Area != 100 || nativeInner[1].Area != 80)
+        throw new InvalidOperationException("完全在裡面的物件和 Python 不同");
+    if (nativeTop.Length != 1 || nativeTop[0].Area != 100 || Operators.SelectBorderSide(parts, "right").Length != 0)
+        throw new InvalidOperationException("某一邊的物件和 Python 不同");
+    if (nativeMargin.Length != 1 || nativeMargin[0].Area != 100)
+        throw new InvalidOperationException("邊距篩選和 Python 不同");
+    if (nativeBand.Length != 1 || nativeBand[0].Area != 80 || Operators.SelectBorderRange(parts, 10, 1)[0].Area != 80)
+        throw new InvalidOperationException("邊緣距離範圍和 Python 不同");
+    if (nativeFar.Length != 1 || nativeFar[0].Area != 100)
+        throw new InvalidOperationException("離邊緣最遠的物件和 Python 不同");
+    var farCenter = Operators.AreaCenterOf(nativeFar);
+    if (Math.Abs(farCenter[0].Row - 29.5) > 1e-9 || Math.Abs(farCenter[0].Column - 39.5) > 1e-9)
+        throw new InvalidOperationException("最遠物件的中心和 Python 不同");
+    if (nativeDistance[0] != 0 || nativeDistance[1] != 0 || nativeDistance[2] != 25 || nativeDistance[3] != 2)
+        throw new InvalidOperationException("邊緣距離和 Python 不同");
+    if (nativeGapTop[0] != 0 || nativeGapTop[1] != 20 || nativeGapTop[2] != 25 || nativeGapTop[3] != 40)
+        throw new InvalidOperationException("上邊空隙和 Python 不同");
+    if (nativeGapBottom[0] != 50 || nativeGapBottom[2] != 25 || nativeGapBottom[3] != 10)
+        throw new InvalidOperationException("下邊空隙和 Python 不同");
+    if (nativeGapLeft[1] != 0 || nativeGapLeft[2] != 35 || nativeGapRight[1] != 75 || nativeGapRight[3] != 2)
+        throw new InvalidOperationException("左右空隙和 Python 不同");
+    if (nativeRows[0] != 0 || nativeCols[0] != 20 || nativeSides[0] != "top"
+        || nativeRows[1] != 20 || nativeCols[1] != 0 || nativeSides[1] != "left"
+        || nativeRows[2] != 25 || nativeCols[2] != 35 || nativeSides[2] != "top"
+        || nativeRows[3] != 40 || nativeCols[3] != 77 || nativeSides[3] != "right")
+        throw new InvalidOperationException("最近邊緣點和 Python 不同");
+    Operators.BorderPoint(corner, out double[] cornerRows, out double[] cornerCols, out string[] cornerSides);
+    Operators.BorderGap(corner, out double[] cornerTop, out _, out double[] cornerLeft, out _);
+    if (cornerRows[0] != 0 || cornerCols[0] != 0 || cornerSides[0] != "top" || cornerTop[0] != 0 || cornerLeft[0] != 0)
+        throw new InvalidOperationException("左上角應優先算上邊");
+    Operators.BorderPoint(pixel, out double[] pixelRows, out double[] pixelCols, out string[] pixelSides);
+    if (Operators.BorderDistance(pixel)[0] != 0 || pixelRows[0] != 0 || pixelCols[0] != 0 || pixelSides[0] != "top")
+        throw new InvalidOperationException("1x1 畫布的邊緣點不對");
+    Operators.BorderPoint(thin, out _, out _, out string[] thinSides);
+    Operators.BorderGap(thin, out double[] thinTop, out _, out double[] thinLeft, out double[] thinRight);
+    if (thinSides[0] != "left" || thinTop[0] != 2 || thinLeft[0] != 0 || thinRight[0] != 0)
+        throw new InvalidOperationException("寬度 1 的畫布應優先算左邊");
+    Operators.BorderPoint(line, out double[] lineRows, out double[] lineCols, out string[] lineSides);
+    if (Operators.BorderDistance(line)[0] != 2 || lineRows[0] != 2 || lineCols[0] != 4 || lineSides[0] != "top")
+        throw new InvalidOperationException("細線的最近邊緣點和 Python 不同");
+    if (Operators.SelectMargin(nearRight, 0).Length != 1 || Operators.SelectMargin(nearRight, 2).Length != 1 || Operators.SelectMargin(nearRight, 2.000001).Length != 1)
+        throw new InvalidOperationException("Margin 門檻和 Python 不同");
+    var tieCenter = Operators.AreaCenterOf(Operators.FarthestBorder(ties));
+    if (Math.Abs(tieCenter[0].Row - 5.5) > 1e-9 || Math.Abs(tieCenter[0].Column - 5.5) > 1e-9)
+        throw new InvalidOperationException("一樣遠時應留排前面的物件");
+    if (Operators.SelectBorderSide(corner, "top").Length != 1 || Operators.SelectBorderSide(corner, "left").Length != 1)
+        throw new InvalidOperationException("左上角應同時碰到上邊和左邊");
+    try
+    {
+        Operators.SelectBorder(empty, "inner");
+        throw new InvalidOperationException("空區域應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectBorder(new Region[] { center, empty }, "inner");
+        throw new InvalidOperationException("空物件應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectBorder(parts, "edge");
+        throw new InvalidOperationException("無效 Mode 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectBorderSide(parts, "up");
+        throw new InvalidOperationException("無效 Side 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectMargin(parts, -1);
+        throw new InvalidOperationException("負的 Margin 應失敗");
     }
     catch (ArgumentException)
     {

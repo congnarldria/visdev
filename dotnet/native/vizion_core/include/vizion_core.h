@@ -531,6 +531,16 @@ VIZION_EXPORT int VIZION_CALL vizion_region_nesting(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_nest_selftest(void);
 
+/* 每個物件到影像四邊的空隙、最近距離，以及掃描時第一個最近點和它靠哪一邊。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_border(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height,
+    int* top, int* bottom, int* left, int* right, int* distance,
+    int* point_rows, int* point_columns, int* sides);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_border_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */

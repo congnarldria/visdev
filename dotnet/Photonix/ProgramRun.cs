@@ -2243,6 +2243,55 @@ sealed class ProgramRun
                 Need(args, 2);
                 Set(args[1], Operators.NestingDepth(RegionsOf(args[0])));
                 return;
+            case "select_border":
+                Need(args, 3);
+                Region[] borderKept = Operators.SelectBorder(RegionsOf(args[0]), Word(args[2]));
+                Set(args[1], borderKept);
+                Show(borderKept);
+                return;
+            case "select_border_side":
+                Need(args, 3);
+                Region[] sideBorder = Operators.SelectBorderSide(RegionsOf(args[0]), Word(args[2]));
+                Set(args[1], sideBorder);
+                Show(sideBorder);
+                return;
+            case "select_margin":
+                Need(args, 3);
+                Region[] marginKept = Operators.SelectMargin(RegionsOf(args[0]), Num(args[2]));
+                Set(args[1], marginKept);
+                Show(marginKept);
+                return;
+            case "select_border_range":
+                Need(args, 4);
+                Region[] rangeKept = Operators.SelectBorderRange(RegionsOf(args[0]), Num(args[2]), Num(args[3]));
+                Set(args[1], rangeKept);
+                Show(rangeKept);
+                return;
+            case "farthest_border":
+                Need(args, 2);
+                Region[] farKept = Operators.FarthestBorder(RegionsOf(args[0]));
+                Set(args[1], farKept);
+                Show(farKept);
+                return;
+            case "border_distance":
+                Need(args, 2);
+                Set(args[1], Operators.BorderDistance(RegionsOf(args[0])));
+                return;
+            case "border_gap":
+                Need(args, 5);
+                Operators.BorderGap(RegionsOf(args[0]), out double[] gapTop, out double[] gapBottom, out double[] gapLeft, out double[] gapRight);
+                Set(args[1], gapTop);
+                Set(args[2], gapBottom);
+                Set(args[3], gapLeft);
+                Set(args[4], gapRight);
+                return;
+            case "border_point":
+                Need(args, 4);
+                Operators.BorderPoint(RegionsOf(args[0]), out double[] borderRows, out double[] borderCols, out string[] borderSides);
+                Set(args[1], borderRows);
+                Set(args[2], borderCols);
+                Set(args[3], borderSides);
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;
@@ -2361,6 +2410,18 @@ sealed class ProgramRun
                 if (slot != 0)
                     throw new InvalidOperationException("索引 " + pos + " 超出範圍");
                 return single;
+            }
+            if (value is string[] words)
+            {
+                if (slot < 0 || slot >= words.Length)
+                    throw new InvalidOperationException("索引 " + pos + " 超出範圍");
+                return words[slot];
+            }
+            if (value is string word)
+            {
+                if (slot != 0)
+                    throw new InvalidOperationException("索引 " + pos + " 超出範圍");
+                return word;
             }
             throw new InvalidOperationException(indexed.Groups[1].Value + " 必須是數字");
         }
