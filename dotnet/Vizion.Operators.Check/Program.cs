@@ -7687,8 +7687,9 @@ static void CompareGauge()
     double batch58 = CompareBatch58();
     double batch59 = CompareBatch59();
     double batch60 = CompareBatch60();
+    double batch61 = CompareBatch61();
 
-    double nativeManaged = Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60);
+    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
 }
@@ -8092,6 +8093,130 @@ static double CompareBatch60()
     if (worst > 1e-6)
         throw new InvalidOperationException($"第 60 批原生與 C# 差 {worst}");
     Console.WriteLine($"第 60 批原生與 C# 最大差 {worst:0.0e+0}");
+    return worst;
+}
+
+static double CompareBatch61()
+{
+    double[] identity = Operators.HomMat2dIdentity();
+    double[] parts = Operators.HomMat2dToAffinePar(identity);
+    ExpectGaugeNear("單位矩陣 Sx", parts[0], 1, 1e-12);
+    ExpectGaugeNear("單位矩陣 Sy", parts[1], 1, 1e-12);
+    ExpectGaugeNear("單位矩陣 Phi", parts[2], 0, 1e-12);
+    double[] reflected = Operators.HomMat2dToAffinePar(new[] { 1.0, 0, 0, 0, -1, 0 });
+    ExpectGaugeNear("鏡射 Sx", reflected[0], -1, 1e-12);
+    ExpectGaugeNear("鏡射 Phi", reflected[2], -Math.PI, 1e-12);
+    ExpectGaugeThrow(() => Operators.HomMat2dToAffinePar(new[] { 1.0, 0, 0, 0, 0, 0 }), "y 倍率");
+    double[] rigid = Operators.VectorAngleToRigid(10, 0, 0, 0, 10, Math.PI / 2);
+    ExpectGaugeNear("點角剛體", rigid[1], -1, 1e-12);
+    ExpectGaugeNear("點角平移", rigid[5], 0, 1e-12);
+    var nanRigid = Operators.VectorAngleToRigid(double.NaN, 0, 0, 0, 0, 0);
+    if (!double.IsNaN(nanRigid[2]))
+        throw new InvalidOperationException("NaN 起點應得到 NaN 平移");
+
+    double[] pose = Operators.CreatePose(1, 2, 3, 0.2, -0.3, 0.4, "Rp+T", "gba", "point");
+    ExpectGaugeNear("姿態 Tx", pose[0], 1, 1e-12);
+    ExpectGaugeNear("姿態型別", pose[6], 0, 0);
+    double[] shifted = Operators.ConvertPoseType(pose, "R(p-T)", "gba", "point");
+    ExpectGaugeNear("R(p-T) 型別", shifted[6], 1, 0);
+    double[] coord = Operators.ConvertPoseType(pose, "Rp+T", "gba", "coordinate_system");
+    ExpectGaugeNear("座標系型別", coord[6], 2, 0);
+    double[] gimbal = Operators.CreatePose(1, 2, 3, 0.3, Math.PI / 2, 0.4, "Rp+T", "gba", "coordinate_system");
+    if (gimbal.Length != 7)
+        throw new InvalidOperationException("萬向節鎖姿態長度不對");
+    ExpectGaugeThrow(() => Operators.CreatePose(0, 0, 0, 0, 0, 0, "Rp+T", "abg", "point"), "gba");
+    ExpectGaugeThrow(() => Operators.ConvertPoseType(shifted, "Rp+T", "gba", "point"), "型別碼 0");
+
+    var pixels = new byte[12 * 16];
+    for (int i = 0; i < pixels.Length; i++)
+        pixels[i] = (byte)((i * 7) % 256);
+    var picture = ImageBuffer.Gray(16, 12, pixels);
+    var rolled = Operators.ShiftImage(picture, 2.5, -1);
+    if (rolled.Pixels[0] != pixels[10 * 16 + 1])
+        throw new InvalidOperationException("循環平移 2.5 應收成 2，行 -1 應從右邊捲回來");
+    var padded = Operators.PadImage(picture, 1, 1, 0, 0, 2.5, "constant");
+    if (padded.Width != 17 || padded.Height != 13 || padded.Pixels[0] != 2 || padded.Pixels[17 + 1] != pixels[0])
+        throw new InvalidOperationException("constant 補邊或灰階捨入不對");
+    var mirrored = Operators.PadImage(picture, 1, 0, 0, 0, 0, "mirror");
+    if (mirrored.Pixels[0] != pixels[16])
+        throw new InvalidOperationException("mirror 補邊應取第二列，不重複邊緣");
+    ExpectGaugeThrow(() => Operators.PadImage(picture, 12, 0, 0, 0, 0, "mirror"), "鏡射");
+    var cyclic = Operators.PadImage(picture, 1, 0, 0, 0, 0, "cyclic");
+    if (cyclic.Pixels[0] != pixels[11 * 16])
+        throw new InvalidOperationException("cyclic 補邊應從最後一列捲過來");
+    double[] move = { 1, 0, 1, 0, 1, 2 };
+    var sized = Operators.AffineTransImageSize(picture, move, "nearest_neighbor", 16, 12);
+    if (sized.Pixels[1 * 16 + 2] != pixels[0])
+        throw new InvalidOperationException("指定尺寸仿射應把 (0,0) 送到列 1 行 2");
+    ExpectGaugeThrow(() => Operators.AffineTransImageSize(picture, new[] { 0.0, 0, 0, 0, 0, 0 }, "bicubic", 4, 4), "一條線");
+    var stamp = ImageBuffer.Gray(2, 2, new byte[] { 7, 7, 7, 7 });
+    var tiled = Operators.TileImagesOffset(stamp, 1, 2, 0, 0, 1, 1, 4, 4);
+    if (tiled.Pixels[1 * 4 + 2] != 7 || tiled.Pixels[0] != 0)
+        throw new InvalidOperationException("貼圖位置不對");
+    var projected = Operators.ProjectiveTransImageSize(picture, move, "nearest_neighbor", 16, 12);
+    if (projected.Pixels[1 * 16 + 2] != pixels[0])
+        throw new InvalidOperationException("指定尺寸投影應把 (0,0) 送到列 1 行 2");
+    var singular = Operators.ProjectiveTransImageSize(picture, new double[9], "nearest_neighbor", 4, 4);
+    if (singular.Pixels.Any(value => value != 0))
+        throw new InvalidOperationException("奇異投影應整張補 0");
+    var polar = Operators.PolarTransImageExt(picture, 6, 8, 0, Math.PI, 1, 5, 16, 8, "bilinear");
+    var restored = Operators.PolarTransImageInv(polar, 6, 8, 0, Math.PI, 1, 5, 16, 12, "bilinear");
+    if (restored.Width != 16 || restored.Height != 12)
+        throw new InvalidOperationException("極座標還原尺寸不對");
+    ExpectGaugeThrow(() => Operators.PolarTransImageInv(polar, 6, 8, 0, 0, 1, 5, 16, 12, "bilinear"), "範圍");
+    var domain = new Region(16, 12, new[] { 2, 3, 4 }, new[] { 3, 3, 3 }, new[] { 8, 8, 8 });
+    var masked = Operators.ReduceDomain(picture, domain);
+    var maskedShift = Operators.ShiftImage(masked, 1, 0);
+    if (maskedShift.Domain == null || maskedShift.Pixels[3 * 16 + 3] != pixels[2 * 16 + 3])
+        throw new InvalidOperationException("循環平移應一起移動定義域");
+    var maskedAffine = Operators.AffineTransImageSize(masked, identity, "nearest_neighbor", 16, 12);
+    if (maskedAffine.Domain == null || maskedAffine.Pixels[0] != 0)
+        throw new InvalidOperationException("指定尺寸仿射的定義域外應清成 0");
+    var maskedPolar = Operators.PolarTransImageInv(Operators.ReduceDomain(polar, new Region(16, 8, new[] { 1 }, new[] { 2 }, new[] { 4 })), 6, 8, 0, Math.PI, 1, 5, 16, 12, "nearest_neighbor");
+    if (maskedPolar.Domain == null)
+        throw new InvalidOperationException("極座標還原應帶回定義域");
+
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    double[] managedParts = Operators.HomMat2dToAffinePar(new[] { 1.0, 0.5, 2, 0.1, 1.2, -3 });
+    var managedShift = Operators.ShiftImage(picture, 3, 4);
+    var managedPad = Operators.PadImage(picture, 2, 1, 1, 2, 9, "mirror");
+    var managedAffine = Operators.AffineTransImageSize(picture, move, "bicubic", 18, 14);
+    var managedTile = Operators.TileImagesOffset(picture, -1, 2, 1, 1, 4, 5, 10, 8);
+    var managedProj = Operators.ProjectiveTransImageSize(picture, new[] { 1.0, 0.02, 0.5, -0.01, 1, 0.25, 0.001, -0.0005, 1 }, "bilinear", 16, 12);
+    var managedPolar = Operators.PolarTransImageInv(polar, 5.5, 7.5, 0.2, 2.4, 0.5, 6, 16, 12, "bilinear");
+    double[] managedRigid = Operators.VectorAngleToRigid(3, 4, 0.2, 8, -1, 1.1);
+    double[] managedPose = Operators.CreatePose(1, 2, 3, 0.2, -0.3, 0.4, "R(p-T)", "gba", "coordinate_system");
+    double[] managedConverted = Operators.ConvertPoseType(pose, "R(p-T)", "gba", "coordinate_system");
+    NativeCore.UseNative = true;
+    double[] nativeParts = Operators.HomMat2dToAffinePar(new[] { 1.0, 0.5, 2, 0.1, 1.2, -3 });
+    var nativeShift = Operators.ShiftImage(picture, 3, 4);
+    var nativePad = Operators.PadImage(picture, 2, 1, 1, 2, 9, "mirror");
+    var nativeAffine = Operators.AffineTransImageSize(picture, move, "bicubic", 18, 14);
+    var nativeTile = Operators.TileImagesOffset(picture, -1, 2, 1, 1, 4, 5, 10, 8);
+    var nativeProj = Operators.ProjectiveTransImageSize(picture, new[] { 1.0, 0.02, 0.5, -0.01, 1, 0.25, 0.001, -0.0005, 1 }, "bilinear", 16, 12);
+    var nativePolar = Operators.PolarTransImageInv(polar, 5.5, 7.5, 0.2, 2.4, 0.5, 6, 16, 12, "bilinear");
+    double[] nativeRigid = Operators.VectorAngleToRigid(3, 4, 0.2, 8, -1, 1.1);
+    double[] nativePose = Operators.CreatePose(1, 2, 3, 0.2, -0.3, 0.4, "R(p-T)", "gba", "coordinate_system");
+    double[] nativeConverted = Operators.ConvertPoseType(pose, "R(p-T)", "gba", "coordinate_system");
+    NativeCore.UseNative = previous;
+
+    double worst = HomDiff(nativeParts, managedParts);
+    worst = Math.Max(worst, HomDiff(nativeRigid, managedRigid));
+    for (int i = 0; i < 7; i++)
+    {
+        worst = Math.Max(worst, Math.Abs(nativePose[i] - managedPose[i]));
+        worst = Math.Max(worst, Math.Abs(nativeConverted[i] - managedConverted[i]));
+    }
+    worst = Math.Max(worst, PixelDiff(nativeShift, managedShift));
+    worst = Math.Max(worst, PixelDiff(nativePad, managedPad));
+    worst = Math.Max(worst, PixelDiff(nativeAffine, managedAffine));
+    worst = Math.Max(worst, PixelDiff(nativeTile, managedTile));
+    worst = Math.Max(worst, PixelDiff(nativeProj, managedProj));
+    worst = Math.Max(worst, PixelDiff(nativePolar, managedPolar));
+    if (worst > 1e-6)
+        throw new InvalidOperationException($"第 61 批原生與 C# 差 {worst}");
+    Console.WriteLine($"第 61 批原生與 C# 最大差 {worst:0.0e+0}");
     return worst;
 }
 

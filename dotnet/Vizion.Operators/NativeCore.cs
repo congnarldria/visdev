@@ -7756,4 +7756,212 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_hom_vector_to_proj_hom_mat2d(double[] px, double[] py, double[] pw, double[] qx, double[] qy, double[] qw, int count, double[] out9);
+
+    public static bool TryHomMat2dToAffinePar(double[] matrix, out double[] values, out bool degenerate)
+    {
+        values = new double[6];
+        degenerate = false;
+        if (!IsLoaded || !UseNative || matrix == null)
+            return false;
+        try
+        {
+            int code = vizion_hom_mat2d_to_affine_par(matrix, matrix.Length, out values[0], out values[1], out values[2], out values[3], out values[4], out values[5]);
+            if (code == -2)
+            {
+                degenerate = true;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryPolarTransImageInv(byte[] src, int srcWidth, int srcHeight, int channels, double row, double column, double angleStart, double angleEnd, double radiusStart, double radiusEnd, int width, int height, int interp, byte[] dst, out bool flat)
+    {
+        flat = false;
+        if (!IsLoaded || !UseNative || src == null || dst == null)
+            return false;
+        try
+        {
+            int code = vizion_polar_trans_image_inv(src, srcWidth, srcHeight, channels, row, column, angleStart, angleEnd, radiusStart, radiusEnd, width, height, interp, dst);
+            if (code == -2)
+            {
+                flat = true;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryShiftImage(byte[] src, int width, int height, int channels, int drow, int dcol, byte[] dst)
+    {
+        if (!IsLoaded || !UseNative || src == null || dst == null)
+            return false;
+        try
+        {
+            return vizion_shift_image(src, width, height, channels, drow, dcol, dst) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryPadImage(byte[] src, int srcWidth, int srcHeight, int channels, int top, int left, int bottom, int right, int gray, int mode, out byte[] pixels, out int width, out int height, out bool tooLong)
+    {
+        pixels = Array.Empty<byte>();
+        width = 0;
+        height = 0;
+        tooLong = false;
+        if (!IsLoaded || !UseNative || src == null)
+            return false;
+        try
+        {
+            int code = vizion_pad_image(src, srcWidth, srcHeight, channels, top, left, bottom, right, gray, mode, null, 0, out width, out height);
+            if (code == -2)
+            {
+                tooLong = true;
+                return false;
+            }
+            if (code != 0 || width < 1 || height < 1)
+                return false;
+            pixels = new byte[width * height * channels];
+            code = vizion_pad_image(src, srcWidth, srcHeight, channels, top, left, bottom, right, gray, mode, pixels, pixels.Length, out width, out height);
+            if (code == -2)
+            {
+                tooLong = true;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryAffineTransImageSize(byte[] src, int srcWidth, int srcHeight, int channels, double[] matrix, int interp, int width, int height, byte[] dst, out bool flat)
+    {
+        flat = false;
+        if (!IsLoaded || !UseNative || src == null || matrix == null || dst == null)
+            return false;
+        try
+        {
+            int code = vizion_affine_trans_image_size(src, srcWidth, srcHeight, channels, matrix, matrix.Length, interp, width, height, dst);
+            if (code == -2)
+            {
+                flat = true;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryTileImagesOffset(byte[] src, int srcWidth, int srcHeight, int channels, int offsetRow, int offsetCol, int row1, int column1, int row2, int column2, int width, int height, byte[] dst, out bool bad)
+    {
+        bad = false;
+        if (!IsLoaded || !UseNative || src == null || dst == null)
+            return false;
+        try
+        {
+            int code = vizion_tile_images_offset(src, srcWidth, srcHeight, channels, offsetRow, offsetCol, row1, column1, row2, column2, width, height, dst);
+            if (code == -2)
+            {
+                bad = true;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryProjectiveTransImageSize(byte[] src, int srcWidth, int srcHeight, int channels, double[] matrix, int interp, int width, int height, byte[] dst)
+    {
+        if (!IsLoaded || !UseNative || src == null || matrix == null || dst == null)
+            return false;
+        try
+        {
+            return vizion_projective_trans_image_size(src, srcWidth, srcHeight, channels, matrix, matrix.Length, interp, width, height, dst) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryVectorAngleToRigid(double row1, double column1, double angle1, double row2, double column2, double angle2, out double[] matrix)
+    {
+        matrix = new double[6];
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_vector_angle_to_rigid(row1, column1, angle1, row2, column2, angle2, matrix) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryCreatePose(double tx, double ty, double tz, double rx, double ry, double rz, int order, int rotation, int view, out double[] pose)
+    {
+        pose = new double[7];
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_create_pose(tx, ty, tz, rx, ry, rz, order, rotation, view, pose) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryConvertPoseType(double[] pose, int order, int rotation, int view, out double[] converted, out bool bad)
+    {
+        converted = new double[7];
+        bad = false;
+        if (!IsLoaded || !UseNative || pose == null)
+            return false;
+        try
+        {
+            int code = vizion_convert_pose_type(pose, pose.Length, order, rotation, view, converted);
+            if (code == -2)
+            {
+                bad = true;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_hom_mat2d_to_affine_par(double[] matrix, int count, out double sx, out double sy, out double phi, out double theta, out double tx, out double ty);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_polar_trans_image_inv(byte[] src, int srcWidth, int srcHeight, int channels, double row, double column, double angleStart, double angleEnd, double radiusStart, double radiusEnd, int width, int height, int interp, byte[] dst);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_shift_image(byte[] src, int width, int height, int channels, int drow, int dcol, byte[] dst);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_pad_image(byte[] src, int srcWidth, int srcHeight, int channels, int top, int left, int bottom, int right, int gray, int mode, byte[]? dst, int dstCapacity, out int outWidth, out int outHeight);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_affine_trans_image_size(byte[] src, int srcWidth, int srcHeight, int channels, double[] matrix, int count, int interp, int width, int height, byte[] dst);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_tile_images_offset(byte[] src, int srcWidth, int srcHeight, int channels, int offsetRow, int offsetCol, int row1, int column1, int row2, int column2, int width, int height, byte[] dst);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_projective_trans_image_size(byte[] src, int srcWidth, int srcHeight, int channels, double[] matrix, int count, int interp, int width, int height, byte[] dst);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_vector_angle_to_rigid(double row1, double column1, double angle1, double row2, double column2, double angle2, double[] out6);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_create_pose(double tx, double ty, double tz, double rx, double ry, double rz, int order, int rotation, int view, double[] out7);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_convert_pose_type(double[] pose, int count, int order, int rotation, int view, double[] out7);
 }

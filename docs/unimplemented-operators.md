@@ -2,10 +2,10 @@
 
 目錄共 1195 個，和 `dotnet/Photonix/operators.json` 同一份。Python 引擎裡每個都有函式。
 這裡的「還沒實作」是指 Photonix 執行到該行會停下來，訊息是「還沒接上這個算子」。
-已接上的 532 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
+已接上的 542 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
 `tuple_is_serializable` 是在問 tuple 能不能序列化，不是序列埠，所以留在 Tuple。
 
-還沒接上、且與硬體無關：636 個。排除的硬體算子：27 個。
+還沒接上、且與硬體無關：626 個。排除的硬體算子：27 個。
 
 ## 數量
 
@@ -14,7 +14,7 @@
 | 檔案 | 20 |
 | 系統 | 4 |
 | 灰階與濾波 | 0 |
-| 幾何 | 31 |
+| 幾何 | 21 |
 | 分割 | 0 |
 | 形態學 | 0 |
 | 區域 | 0 |
@@ -31,7 +31,7 @@
 | 顯示 | 10 |
 | 矩陣 | 65 |
 | Tuple | 148 |
-| 合計 | 636 |
+| 合計 | 626 |
 
 ## 已接上，不列入
 
@@ -602,6 +602,16 @@
 - Vizion.vector_to_similarity
 - Vizion.vector_to_rigid
 - Vizion.hom_mat2d_reflect
+- Vizion.hom_mat2d_to_affine_par
+- Vizion.polar_trans_image_inv
+- Vizion.shift_image
+- Vizion.pad_image
+- Vizion.affine_trans_image_size
+- Vizion.tile_images_offset
+- Vizion.projective_trans_image_size
+- Vizion.vector_angle_to_rigid
+- Vizion.create_pose
+- Vizion.convert_pose_type
 
 ## 還沒接上
 
@@ -637,18 +647,8 @@
 
 ### 灰階與濾波（0）
 
-### 幾何（31）
+### 幾何（21）
 
-- Vizion.hom_mat2d_to_affine_par
-- Vizion.polar_trans_image_inv
-- Vizion.shift_image
-- Vizion.pad_image
-- Vizion.affine_trans_image_size
-- Vizion.tile_images_offset
-- Vizion.projective_trans_image_size
-- Vizion.vector_angle_to_rigid
-- Vizion.create_pose
-- Vizion.convert_pose_type
 - Vizion.pose_to_hom_mat3d
 - Vizion.hom_mat3d_to_pose
 - Vizion.pose_invert

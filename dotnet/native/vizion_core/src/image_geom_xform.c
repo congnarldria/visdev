@@ -1,4 +1,5 @@
 #include "vizion_core.h"
+#include "image_geom_internal.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -1699,5 +1700,497 @@ int vizion_hom_vector_to_proj_hom_mat2d(
         out9[index] = tidy_mat(packed[index]);
     free(src);
     free(dst);
+    return 0;
+}
+
+static int wrap_index(int value, int size)
+{
+    int wrapped = value % size;
+    if (wrapped < 0)
+        wrapped += size;
+    return wrapped;
+}
+
+static int reflect_index(int out, int pad_before, int size)
+{
+    int src = out - pad_before;
+    if (src < 0)
+        return -src;
+    if (src >= size)
+        return size + size - 2 - src;
+    return src;
+}
+
+static int hom_load6_loose(const double* matrix, int count, double out[6])
+{
+    int index;
+    if (!matrix)
+        return -1;
+    if (count == 9)
+        count = 6;
+    if (count != 6)
+        return -1;
+    for (index = 0; index < 6; index++)
+        out[index] = matrix[index];
+    return 0;
+}
+
+static void copy_pixel(const uint8_t* src, uint8_t* dst, int channels)
+{
+    int channel;
+    for (channel = 0; channel < channels; channel++)
+        dst[channel] = src[channel];
+}
+
+static void shift_scalar(const uint8_t* src, int width, int height, int channels, int drow, int dcol, uint8_t* dst)
+{
+    int row, column, channel;
+    for (row = 0; row < height; row++) {
+        int source_row = wrap_index(row - drow, height);
+        for (column = 0; column < width; column++) {
+            int source_column = wrap_index(column - dcol, width);
+            const uint8_t* from = src + ((size_t)source_row * (size_t)width + (size_t)source_column) * (size_t)channels;
+            uint8_t* to = dst + ((size_t)row * (size_t)width + (size_t)column) * (size_t)channels;
+            for (channel = 0; channel < channels; channel++)
+                to[channel] = from[channel];
+        }
+    }
+}
+
+static void fill_bytes(uint8_t* dst, int count, uint8_t value)
+{
+    int index;
+    for (index = 0; index < count; index++)
+        dst[index] = value;
+}
+
+/* 把仿射拆成縮放、旋轉、剪切與平移。y 或 x 倍率接近 0 時回傳 -2。 */
+int vizion_hom_mat2d_to_affine_par(
+    const double* matrix, int count,
+    double* sx, double* sy, double* phi, double* theta, double* tx, double* ty)
+{
+    double hom[6];
+    double scale_y, cos_phi, sin_phi, scale_x;
+    if (!sx || !sy || !phi || !theta || !tx || !ty)
+        return -1;
+    if (hom_load6_loose(matrix, count, hom) != 0)
+        return -1;
+    scale_y = hypot(hom[1], hom[4]);
+    if (scale_y < 1e-12)
+        return -2;
+    cos_phi = hom[4] / scale_y;
+    sin_phi = -hom[1] / scale_y;
+    *phi = tidy_mat(atan2(sin_phi, cos_phi));
+    scale_x = hom[0] * cos_phi + hom[3] * sin_phi;
+    if (fabs(scale_x) < 1e-12)
+        return -2;
+    *sx = tidy_mat(scale_x);
+    *sy = tidy_mat(scale_y);
+    *theta = tidy_mat(atan((hom[3] * cos_phi - hom[0] * sin_phi) / scale_x));
+    *tx = tidy_mat(hom[2]);
+    *ty = tidy_mat(hom[5]);
+    return 0;
+}
+
+/* 把極座標長條還原成直角座標。每個輸出像素用半徑與反正切回到極座標圖再內插。 */
+int vizion_polar_trans_image_inv(
+    const uint8_t* src, int src_w, int src_h, int channels,
+    double row, double column, double angle_start, double angle_end,
+    double radius_start, double radius_end, int width, int height, int interp,
+    uint8_t* dst)
+{
+    int out_row, out_col, channel;
+    double span, radial;
+    double sampled[4];
+    const double pi = 3.14159265358979323846;
+    if (!src || !dst || !finite_size(src_w, src_h, channels) || width < 1 || height < 1 || interp < 0 || interp > 2)
+        return -1;
+    span = angle_end - angle_start;
+    radial = radius_end - radius_start;
+    if (fabs(span) < 1e-12 || fabs(radial) < 1e-12)
+        return -2;
+    for (out_row = 0; out_row < height; out_row++) {
+        for (out_col = 0; out_col < width; out_col++) {
+            double delta_row = (double)out_row - row;
+            double delta_col = (double)out_col - column;
+            double radius = hypot(delta_row, delta_col);
+            double angle = atan2(delta_row, delta_col);
+            float map_x, map_y;
+            uint8_t* to = dst + ((size_t)out_row * (size_t)width + (size_t)out_col) * (size_t)channels;
+            if (span > 0.0) {
+                if (angle < angle_start - 1e-6)
+                    angle += 2.0 * pi;
+            } else if (angle > angle_start + 1e-6) {
+                angle -= 2.0 * pi;
+            }
+            map_x = (float)((angle - angle_start) / span * (double)src_w);
+            map_y = (float)((radius - radius_start) / radial * (double)src_h);
+            if (interp == 2) {
+                sample_cubic(src, src_w, src_h, channels, map_y, map_x, 1, sampled);
+                write_cubic_pixel(to, channels, sampled);
+            } else {
+                for (channel = 0; channel < channels; channel++) {
+                    if (interp == 0)
+                        to[channel] = sample_nearest(src, src_w, src_h, channels, channel, map_x, map_y);
+                    else
+                        to[channel] = sample_linear(src, src_w, src_h, channels, channel, map_x, map_y);
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+/* 循環平移影像。正的列往下、正的行往右，超出的像素從對面捲回來。灰階走 SSE2 或 AVX2 搬列。 */
+int vizion_shift_image(
+    const uint8_t* src, int width, int height, int channels, int drow, int dcol, uint8_t* dst)
+{
+    int flags;
+    if (!src || !dst || !finite_size(width, height, channels))
+        return -1;
+    if (channels == 1) {
+        flags = vizion_cpu_flags();
+        if (flags & VIZION_CPU_SELECTED_AVX2) {
+            vizion_shift_gray_avx2(src, dst, width, height, drow, dcol);
+            return 0;
+        }
+        if (flags & VIZION_CPU_SELECTED_SSE2) {
+            vizion_shift_gray_sse2(src, dst, width, height, drow, dcol);
+            return 0;
+        }
+    }
+    shift_scalar(src, width, height, channels, drow, dcol, dst);
+    return 0;
+}
+
+/* 幫影像補邊。constant 填同一個灰階，mirror 不重複邊緣，cyclic 從對面捲過來。dst 為 NULL 時只寫寬高。 */
+int vizion_pad_image(
+    const uint8_t* src, int src_w, int src_h, int channels,
+    int top, int left, int bottom, int right, int gray, int mode,
+    uint8_t* dst, int dst_capacity, int* out_w, int* out_h)
+{
+    int width, height, need, row, column, channel, flags;
+    if (!src || !out_w || !out_h || !finite_size(src_w, src_h, channels) || mode < 0 || mode > 2)
+        return -1;
+    if (top < 0 || left < 0 || bottom < 0 || right < 0)
+        return -1;
+    if (mode == 1 && (top >= src_h || bottom >= src_h || left >= src_w || right >= src_w))
+        return -2;
+    width = src_w + left + right;
+    height = src_h + top + bottom;
+    *out_w = width;
+    *out_h = height;
+    if (!dst)
+        return 0;
+    need = width * height * channels;
+    if (dst_capacity < need)
+        return -1;
+    if (gray < 0)
+        gray = 0;
+    if (gray > 255)
+        gray = 255;
+    if (mode == 0 && channels == 1) {
+        flags = vizion_cpu_flags();
+        if (flags & VIZION_CPU_SELECTED_AVX2)
+            vizion_fill_gray_avx2(dst, need, (uint8_t)gray);
+        else if (flags & VIZION_CPU_SELECTED_SSE2)
+            vizion_fill_gray_sse2(dst, need, (uint8_t)gray);
+        else
+            fill_bytes(dst, need, (uint8_t)gray);
+    } else if (mode == 0) {
+        for (row = 0; row < need; row += channels) {
+            for (channel = 0; channel < channels; channel++)
+                dst[row + channel] = (uint8_t)gray;
+        }
+    }
+    for (row = 0; row < height; row++) {
+        for (column = 0; column < width; column++) {
+            int source_row, source_column;
+            uint8_t* to = dst + ((size_t)row * (size_t)width + (size_t)column) * (size_t)channels;
+            if (mode == 0) {
+                if (row >= top && row < top + src_h && column >= left && column < left + src_w) {
+                    const uint8_t* from = src + ((size_t)(row - top) * (size_t)src_w + (size_t)(column - left)) * (size_t)channels;
+                    copy_pixel(from, to, channels);
+                }
+                continue;
+            }
+            if (mode == 1) {
+                source_row = reflect_index(row, top, src_h);
+                source_column = reflect_index(column, left, src_w);
+            } else {
+                source_row = wrap_index(row - top, src_h);
+                source_column = wrap_index(column - left, src_w);
+            }
+            copy_pixel(src + ((size_t)source_row * (size_t)src_w + (size_t)source_column) * (size_t)channels, to, channels);
+        }
+    }
+    return 0;
+}
+
+/* 用仿射把影像轉到指定寬高。三次遇到退化矩陣回傳 -2。取樣座標隨像素改變，固定走純量。 */
+int vizion_affine_trans_image_size(
+    const uint8_t* src, int src_w, int src_h, int channels,
+    const double* matrix, int count, int interp, int width, int height, uint8_t* dst)
+{
+    double hom[6];
+    if (!src || !dst || !finite_size(src_w, src_h, channels) || width < 1 || height < 1 || interp < 0 || interp > 2)
+        return -1;
+    if (hom_load6(matrix, count, hom) != 0)
+        return -1;
+    return warp_affine_pixels(src, src_w, src_h, channels, hom, interp, dst, width, height);
+}
+
+/* 把來源矩形貼到大圖指定位置。矩形含邊界，超出大圖的部分切掉，其餘補 0。 */
+int vizion_tile_images_offset(
+    const uint8_t* src, int src_w, int src_h, int channels,
+    int offset_row, int offset_col, int row1, int column1, int row2, int column2,
+    int width, int height, uint8_t* dst)
+{
+    int dest_row, dest_col, src_row, src_col, copy_h, copy_w, row, column, channel, flags;
+    int patch_h, patch_w;
+    if (!src || !dst || !finite_size(src_w, src_h, channels) || width < 1 || height < 1)
+        return -1;
+    if (row2 < row1 || column2 < column1)
+        return -2;
+    if (row1 < 0 || column1 < 0 || row2 >= src_h || column2 >= src_w)
+        return -2;
+    fill_bytes(dst, width * height * channels, 0);
+    if (channels == 1) {
+        flags = vizion_cpu_flags();
+        if (flags & VIZION_CPU_SELECTED_AVX2)
+            vizion_fill_gray_avx2(dst, width * height, 0);
+        else if (flags & VIZION_CPU_SELECTED_SSE2)
+            vizion_fill_gray_sse2(dst, width * height, 0);
+    }
+    patch_h = row2 - row1 + 1;
+    patch_w = column2 - column1 + 1;
+    dest_row = offset_row;
+    dest_col = offset_col;
+    src_row = 0;
+    src_col = 0;
+    if (dest_row < 0) {
+        src_row = -dest_row;
+        dest_row = 0;
+    }
+    if (dest_col < 0) {
+        src_col = -dest_col;
+        dest_col = 0;
+    }
+    copy_h = patch_h - src_row;
+    if (copy_h > height - dest_row)
+        copy_h = height - dest_row;
+    copy_w = patch_w - src_col;
+    if (copy_w > width - dest_col)
+        copy_w = width - dest_col;
+    if (copy_h <= 0 || copy_w <= 0)
+        return 0;
+    if (channels == 1) {
+        flags = vizion_cpu_flags();
+        if (flags & VIZION_CPU_SELECTED_AVX2) {
+            vizion_copy_gray_avx2(src, src_w, row1 + src_row, column1 + src_col, dst, width, dest_row, dest_col, copy_w, copy_h);
+            return 0;
+        }
+        if (flags & VIZION_CPU_SELECTED_SSE2) {
+            vizion_copy_gray_sse2(src, src_w, row1 + src_row, column1 + src_col, dst, width, dest_row, dest_col, copy_w, copy_h);
+            return 0;
+        }
+    }
+    for (row = 0; row < copy_h; row++) {
+        for (column = 0; column < copy_w; column++) {
+            const uint8_t* from = src + ((size_t)(row1 + src_row + row) * (size_t)src_w + (size_t)(column1 + src_col + column)) * (size_t)channels;
+            uint8_t* to = dst + ((size_t)(dest_row + row) * (size_t)width + (size_t)(dest_col + column)) * (size_t)channels;
+            for (channel = 0; channel < channels; channel++)
+                to[channel] = from[channel];
+        }
+    }
+    return 0;
+}
+
+/* 用投影把影像轉到指定寬高。矩陣不能反轉時整張補 0，和參考實作相同。權重接近 0 的像素補 0。 */
+int vizion_projective_trans_image_size(
+    const uint8_t* src, int src_w, int src_h, int channels,
+    const double* matrix, int count, int interp, int width, int height, uint8_t* dst)
+{
+    double hom[9];
+    int code;
+    if (!src || !dst || !finite_size(src_w, src_h, channels) || width < 1 || height < 1 || interp < 0 || interp > 2)
+        return -1;
+    if (proj_load(matrix, count, hom) != 0)
+        return -1;
+    code = warp_proj_pixels(src, src_w, src_h, channels, hom, interp, dst, width, height);
+    if (code == -2) {
+        fill_bytes(dst, width * height * channels, 0);
+        return 0;
+    }
+    return code;
+}
+
+/* 用兩個點和兩個角度建立剛體。旋轉角是終點角減起點角，再把起點轉到終點。 */
+int vizion_vector_angle_to_rigid(
+    double row1, double column1, double angle1,
+    double row2, double column2, double angle2, double* out6)
+{
+    double delta, cosine, sine, tx, ty;
+    if (!out6)
+        return -1;
+    delta = angle2 - angle1;
+    cosine = cos(delta);
+    sine = sin(delta);
+    tx = row2 - (cosine * row1 - sine * column1);
+    ty = column2 - (sine * row1 + cosine * column1);
+    out6[0] = tidy_mat(cosine);
+    out6[1] = tidy_mat(-sine);
+    out6[2] = tidy_mat(tx);
+    out6[3] = tidy_mat(sine);
+    out6[4] = tidy_mat(cosine);
+    out6[5] = tidy_mat(ty);
+    return 0;
+}
+
+static void rotation_gba(double rx, double ry, double rz, double rotation[9])
+{
+    double cx = cos(rx), sx = sin(rx);
+    double cy = cos(ry), sy = sin(ry);
+    double cz = cos(rz), sz = sin(rz);
+    double rxm[9] = {1.0, 0.0, 0.0, 0.0, cx, -sx, 0.0, sx, cx};
+    double rym[9] = {cy, 0.0, sy, 0.0, 1.0, 0.0, -sy, 0.0, cy};
+    double rzm[9] = {cz, -sz, 0.0, sz, cz, 0.0, 0.0, 0.0, 1.0};
+    double mid[9];
+    int row, col, k;
+    for (row = 0; row < 3; row++) {
+        for (col = 0; col < 3; col++) {
+            double acc = 0.0;
+            for (k = 0; k < 3; k++)
+                acc += rxm[row * 3 + k] * rym[k * 3 + col];
+            mid[row * 3 + col] = acc;
+        }
+    }
+    for (row = 0; row < 3; row++) {
+        for (col = 0; col < 3; col++) {
+            double acc = 0.0;
+            for (k = 0; k < 3; k++)
+                acc += mid[row * 3 + k] * rzm[k * 3 + col];
+            rotation[row * 3 + col] = acc;
+        }
+    }
+}
+
+static void angles_gba(const double rotation[9], double* rx, double* ry, double* rz)
+{
+    double sine = rotation[2];
+    double cosine;
+    if (sine > 1.0)
+        sine = 1.0;
+    if (sine < -1.0)
+        sine = -1.0;
+    *ry = asin(sine);
+    cosine = cos(*ry);
+    if (fabs(cosine) > 1e-8) {
+        *rx = atan2(-rotation[5], rotation[8]);
+        *rz = atan2(-rotation[1], rotation[0]);
+    } else {
+        *rx = 0.0;
+        *rz = atan2(rotation[3], rotation[4]);
+    }
+}
+
+static void pose_mul3(const double left[9], const double right[3], double out[3])
+{
+    out[0] = left[0] * right[0] + left[1] * right[1] + left[2] * right[2];
+    out[1] = left[3] * right[0] + left[4] * right[1] + left[5] * right[2];
+    out[2] = left[6] * right[0] + left[7] * right[1] + left[8] * right[2];
+}
+
+static void transpose3(const double matrix[9], double out[9])
+{
+    out[0] = matrix[0];
+    out[1] = matrix[3];
+    out[2] = matrix[6];
+    out[3] = matrix[1];
+    out[4] = matrix[4];
+    out[5] = matrix[7];
+    out[6] = matrix[2];
+    out[7] = matrix[5];
+    out[8] = matrix[8];
+}
+
+/* 建立姿態。旋轉順序是 Rx×Ry×Rz。存下來的一律是 Rp+T、point，型別碼 0。order 0 是 Rp+T、1 是 R(p-T)；view 0 是 point、1 是 coordinate_system。 */
+int vizion_create_pose(
+    double tx, double ty, double tz, double rx, double ry, double rz,
+    int order, int rotation_order, int view, double* out7)
+{
+    double rotation[9], transposed[9], translation[3], moved[3];
+    if (!out7 || (order != 0 && order != 1) || rotation_order != 0 || (view != 0 && view != 1))
+        return -1;
+    rotation_gba(rx, ry, rz, rotation);
+    translation[0] = tx;
+    translation[1] = ty;
+    translation[2] = tz;
+    if (order == 1) {
+        pose_mul3(rotation, translation, moved);
+        translation[0] = -moved[0];
+        translation[1] = -moved[1];
+        translation[2] = -moved[2];
+    }
+    if (view == 1) {
+        transpose3(rotation, transposed);
+        pose_mul3(transposed, translation, moved);
+        translation[0] = -moved[0];
+        translation[1] = -moved[1];
+        translation[2] = -moved[2];
+        memcpy(rotation, transposed, sizeof(rotation));
+        angles_gba(rotation, &rx, &ry, &rz);
+    }
+    out7[0] = tidy_mat(translation[0]);
+    out7[1] = tidy_mat(translation[1]);
+    out7[2] = tidy_mat(translation[2]);
+    out7[3] = tidy_mat(rx);
+    out7[4] = tidy_mat(ry);
+    out7[5] = tidy_mat(rz);
+    out7[6] = 0.0;
+    return 0;
+}
+
+/* 轉換姿態表示法。輸入必須是型別碼 0。coordinate_system 的型別碼是 2，R(p-T) 的型別碼是 1。 */
+int vizion_convert_pose_type(
+    const double* pose, int count, int order, int rotation_order, int view, double* out7)
+{
+    double rotation[9], linear[9], transposed[9], translation[3], moved[3];
+    double rx, ry, rz;
+    int code;
+    if (!pose || !out7 || count != 7 || (order != 0 && order != 1) || rotation_order != 0 || (view != 0 && view != 1))
+        return -1;
+    if ((int)round_even(pose[6]) != 0)
+        return -2;
+    rotation_gba(pose[3], pose[4], pose[5], rotation);
+    memcpy(linear, rotation, sizeof(linear));
+    translation[0] = pose[0];
+    translation[1] = pose[1];
+    translation[2] = pose[2];
+    if (view == 1) {
+        transpose3(linear, transposed);
+        memcpy(linear, transposed, sizeof(linear));
+        pose_mul3(linear, translation, moved);
+        translation[0] = -moved[0];
+        translation[1] = -moved[1];
+        translation[2] = -moved[2];
+    }
+    angles_gba(linear, &rx, &ry, &rz);
+    code = (view == 1 && order == 0) ? 2 : 0;
+    if (order == 1) {
+        transpose3(linear, transposed);
+        pose_mul3(transposed, translation, moved);
+        translation[0] = -moved[0];
+        translation[1] = -moved[1];
+        translation[2] = -moved[2];
+        code = 1;
+    }
+    out7[0] = tidy_mat(translation[0]);
+    out7[1] = tidy_mat(translation[1]);
+    out7[2] = tidy_mat(translation[2]);
+    out7[3] = tidy_mat(rx);
+    out7[4] = tidy_mat(ry);
+    out7[5] = tidy_mat(rz);
+    out7[6] = (double)code;
     return 0;
 }

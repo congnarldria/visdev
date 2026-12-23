@@ -1923,6 +1923,58 @@ VIZION_EXPORT int VIZION_CALL vizion_hom_vector_to_proj_hom_mat2d(
     const double* qx, const double* qy, const double* qw,
     int count, double* out9);
 
+/* 把仿射拆成 Sx、Sy、Phi、Theta、Tx、Ty。倍率接近 0 時回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_hom_mat2d_to_affine_par(
+    const double* matrix, int count,
+    double* sx, double* sy, double* phi, double* theta, double* tx, double* ty);
+
+/* 極座標還原。角度或半徑範圍是 0 時回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_polar_trans_image_inv(
+    const uint8_t* src, int src_w, int src_h, int channels,
+    double row, double column, double angle_start, double angle_end,
+    double radius_start, double radius_end, int width, int height, int interp,
+    uint8_t* dst);
+
+/* 循環平移。drow、dcol 已是整數像素。 */
+VIZION_EXPORT int VIZION_CALL vizion_shift_image(
+    const uint8_t* src, int width, int height, int channels, int drow, int dcol, uint8_t* dst);
+
+/* 補邊。mode 0 constant、1 mirror、2 cyclic。dst 為 NULL 時只寫寬高。鏡射過長回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_pad_image(
+    const uint8_t* src, int src_w, int src_h, int channels,
+    int top, int left, int bottom, int right, int gray, int mode,
+    uint8_t* dst, int dst_capacity, int* out_w, int* out_h);
+
+/* 仿射轉到指定寬高。三次退化回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_affine_trans_image_size(
+    const uint8_t* src, int src_w, int src_h, int channels,
+    const double* matrix, int count, int interp, int width, int height, uint8_t* dst);
+
+/* 把來源矩形貼到大圖。矩形無效回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_tile_images_offset(
+    const uint8_t* src, int src_w, int src_h, int channels,
+    int offset_row, int offset_col, int row1, int column1, int row2, int column2,
+    int width, int height, uint8_t* dst);
+
+/* 投影轉到指定寬高。矩陣不能反轉時整張補 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_projective_trans_image_size(
+    const uint8_t* src, int src_w, int src_h, int channels,
+    const double* matrix, int count, int interp, int width, int height, uint8_t* dst);
+
+/* 兩個點與兩個角度建立剛體。 */
+VIZION_EXPORT int VIZION_CALL vizion_vector_angle_to_rigid(
+    double row1, double column1, double angle1,
+    double row2, double column2, double angle2, double* out6);
+
+/* 建立姿態。order 0 是 Rp+T、1 是 R(p-T)；rotation 0 是 gba；view 0 是 point、1 是 coordinate_system。 */
+VIZION_EXPORT int VIZION_CALL vizion_create_pose(
+    double tx, double ty, double tz, double rx, double ry, double rz,
+    int order, int rotation_order, int view, double* out7);
+
+/* 轉換姿態。輸入型別碼不是 0 時回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_convert_pose_type(
+    const double* pose, int count, int order, int rotation_order, int view, double* out7);
+
 VIZION_EXPORT int VIZION_CALL vizion_image_geom_selftest(void);
 
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);

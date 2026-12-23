@@ -3621,6 +3621,100 @@ sealed class ProgramRun
                 Set(args[5], Operators.HomMat2dReflect(NumList(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4])));
                 return;
             }
+            case "hom_mat2d_to_affine_par":
+            {
+                Need(args, 7);
+                double[] parts = Operators.HomMat2dToAffinePar(NumList(args[0]));
+                Set(args[1], parts[0]);
+                Set(args[2], parts[1]);
+                Set(args[3], parts[2]);
+                Set(args[4], parts[3]);
+                Set(args[5], parts[4]);
+                Set(args[6], parts[5]);
+                return;
+            }
+            case "polar_trans_image_inv":
+            {
+                Need(args, 11);
+                int wide = (int)Math.Round(Num(args[8]), MidpointRounding.ToEven);
+                int high = (int)Math.Round(Num(args[9]), MidpointRounding.ToEven);
+                var restored = Operators.PolarTransImageInv(ImageOf(args[0]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]), Num(args[6]), Num(args[7]), wide, high, Word(args[10]));
+                Set(args[1], restored);
+                Image = restored;
+                return;
+            }
+            case "shift_image":
+            {
+                Need(args, 4);
+                var shifted = Operators.ShiftImage(ImageOf(args[0]), Num(args[2]), Num(args[3]));
+                Set(args[1], shifted);
+                Image = shifted;
+                return;
+            }
+            case "pad_image":
+            {
+                Need(args, 8);
+                var padded = Operators.PadImage(ImageOf(args[0]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]), Num(args[6]), Word(args[7]));
+                Set(args[1], padded);
+                Image = padded;
+                return;
+            }
+            case "affine_trans_image_size":
+            {
+                Need(args, 6);
+                int wide = (int)Math.Round(Num(args[4]), MidpointRounding.ToEven);
+                int high = (int)Math.Round(Num(args[5]), MidpointRounding.ToEven);
+                var warped = Operators.AffineTransImageSize(ImageOf(args[0]), NumList(args[2]), Word(args[3]), wide, high);
+                Set(args[1], warped);
+                Image = warped;
+                return;
+            }
+            case "tile_images_offset":
+            {
+                Need(args, 10);
+                int wide = (int)Math.Round(Num(args[8]), MidpointRounding.ToEven);
+                int high = (int)Math.Round(Num(args[9]), MidpointRounding.ToEven);
+                var tiled = Operators.TileImagesOffset(
+                    ImageOf(args[0]),
+                    (int)Math.Round(Num(args[2]), MidpointRounding.ToEven),
+                    (int)Math.Round(Num(args[3]), MidpointRounding.ToEven),
+                    (int)Math.Round(Num(args[4]), MidpointRounding.ToEven),
+                    (int)Math.Round(Num(args[5]), MidpointRounding.ToEven),
+                    (int)Math.Round(Num(args[6]), MidpointRounding.ToEven),
+                    (int)Math.Round(Num(args[7]), MidpointRounding.ToEven),
+                    wide, high);
+                Set(args[1], tiled);
+                Image = tiled;
+                return;
+            }
+            case "projective_trans_image_size":
+            {
+                Need(args, 6);
+                int wide = (int)Math.Round(Num(args[4]), MidpointRounding.ToEven);
+                int high = (int)Math.Round(Num(args[5]), MidpointRounding.ToEven);
+                var warped = Operators.ProjectiveTransImageSize(ImageOf(args[0]), NumList(args[2]), Word(args[3]), wide, high);
+                Set(args[1], warped);
+                Image = warped;
+                return;
+            }
+            case "vector_angle_to_rigid":
+            {
+                Need(args, 7);
+                Set(args[6], Operators.VectorAngleToRigid(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5])));
+                return;
+            }
+            case "create_pose":
+            {
+                Need(args, 10);
+                Set(args[9], Operators.CreatePose(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]), Word(args[6]), Word(args[7]), Word(args[8])));
+                return;
+            }
+            case "convert_pose_type":
+            {
+                Need(args, 5);
+                Set(args[4], Operators.ConvertPoseType(NumList(args[0]), Word(args[1]), Word(args[2]), Word(args[3])));
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }

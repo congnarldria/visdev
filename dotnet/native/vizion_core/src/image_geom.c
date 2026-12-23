@@ -806,5 +806,37 @@ int vizion_image_geom_selftest(void)
                 return 27;
         }
     }
+    {
+        double sx = 0.0, sy = 0.0, phi = 0.0, theta = 0.0, tx = 0.0, ty = 0.0;
+        double ident6[6] = {1.0, 0.0, 0.0, 0.0, 1.0, 0.0};
+        double rigid[6];
+        double pose[7];
+        double converted[7];
+        uint8_t src[4] = {1, 2, 3, 4};
+        uint8_t shifted[4];
+        uint8_t padded[9];
+        uint8_t tiled[16];
+        int out_w = 0, out_h = 0;
+        if (vizion_hom_mat2d_to_affine_par(ident6, 6, &sx, &sy, &phi, &theta, &tx, &ty) != 0 || sx != 1.0 || sy != 1.0)
+            return 28;
+        if (vizion_hom_mat2d_to_affine_par((double[]){1.0, 0.0, 0.0, 0.0, 0.0, 0.0}, 6, &sx, &sy, &phi, &theta, &tx, &ty) != -2)
+            return 29;
+        if (vizion_shift_image(src, 2, 2, 1, 1, 0, shifted) != 0 || shifted[0] != 3 || shifted[2] != 1)
+            return 30;
+        if (vizion_pad_image(src, 2, 2, 1, 1, 0, 0, 0, 9, 0, padded, 9, &out_w, &out_h) != 0 || out_w != 2 || out_h != 3 || padded[0] != 9 || padded[2] != 1)
+            return 31;
+        if (vizion_pad_image(src, 2, 2, 1, 2, 0, 0, 0, 0, 1, padded, 9, &out_w, &out_h) != -2)
+            return 32;
+        if (vizion_tile_images_offset(src, 2, 2, 1, 1, 1, 0, 0, 1, 1, 4, 4, tiled) != 0 || tiled[0] != 0 || tiled[1 * 4 + 1] != 1)
+            return 33;
+        if (vizion_vector_angle_to_rigid(10.0, 0.0, 0.0, 0.0, 10.0, 1.5707963267948966, rigid) != 0 || rigid[1] != -1.0 || rigid[3] != 1.0)
+            return 34;
+        if (vizion_create_pose(1.0, 2.0, 3.0, 0.2, -0.3, 0.4, 0, 0, 0, pose) != 0 || pose[0] != 1.0 || pose[6] != 0.0)
+            return 35;
+        if (vizion_convert_pose_type(pose, 7, 1, 0, 0, converted) != 0 || converted[6] != 1.0)
+            return 36;
+        if (vizion_convert_pose_type(converted, 7, 0, 0, 0, pose) != -2)
+            return 37;
+    }
     return 0;
 }
