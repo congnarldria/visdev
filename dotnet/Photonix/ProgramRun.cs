@@ -2158,6 +2158,49 @@ sealed class ProgramRun
                 Set(args[1], ties);
                 Show(ties);
                 return;
+            case "region_defects":
+                Need(args, 4);
+                Region[] bites = Operators.RegionDefects(RegionsOf(args[0]), Num(args[2]), Word(args[3]));
+                Set(args[1], bites);
+                Show(bites);
+                return;
+            case "defect_count":
+                Need(args, 4);
+                Set(args[3], Operators.DefectCount(RegionsOf(args[0]), Num(args[1]), Word(args[2])));
+                return;
+            case "defect_area":
+                Need(args, 4);
+                Set(args[3], Operators.DefectArea(RegionsOf(args[0]), Num(args[1]), Word(args[2])));
+                return;
+            case "defect_depth":
+                Need(args, 4);
+                Set(args[3], Operators.DefectDepth(RegionsOf(args[0]), Num(args[1]), Word(args[2])));
+                return;
+            case "defect_point":
+                Need(args, 6);
+                Operators.DefectPoint(RegionsOf(args[0]), Num(args[1]), Word(args[2]), out double[] defectRows, out double[] defectCols, out double[] defectDepths);
+                Set(args[3], defectRows);
+                Set(args[4], defectCols);
+                Set(args[5], defectDepths);
+                return;
+            case "select_defect":
+                Need(args, 4);
+                Region[] chipped = Operators.SelectDefect(RegionsOf(args[0]), Num(args[2]), Word(args[3]));
+                Set(args[1], chipped);
+                Show(chipped);
+                return;
+            case "deepest_defect":
+                Need(args, 3);
+                Region[] deepest = Operators.DeepestDefect(RegionsOf(args[0]), Word(args[2]));
+                Set(args[1], deepest);
+                Show(deepest);
+                return;
+            case "fill_defects":
+                Need(args, 4);
+                Region[] filledDefects = Operators.FillDefects(RegionsOf(args[0]), Num(args[2]), Word(args[3]));
+                Set(args[1], filledDefects);
+                Show(filledDefects);
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;

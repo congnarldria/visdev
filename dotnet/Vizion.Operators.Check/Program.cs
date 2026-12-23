@@ -670,6 +670,7 @@ static void SelfTest()
     CompareRegionDistance();
     CompareRegionSide();
     CompareRegionPartition();
+    CompareRegionDefect();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2219,6 +2220,7 @@ static void MorphNativeCheck()
     CompareRegionDistance();
     CompareRegionSide();
     CompareRegionPartition();
+    CompareRegionDefect();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -3391,6 +3393,125 @@ static void CompareRegionPartition()
             many[i] = new Region(16, 16, new[] { i / 16 }, new[] { i % 16 }, new[] { 1 });
         Operators.PartitionLabel(many, "chessboard");
         throw new InvalidOperationException("超過 255 個物件不應編成標籤");
+    }
+    catch (ArgumentException)
+    {
+    }
+}
+
+static void CompareRegionDefect()
+{
+    var notched = SplitRect(80, 60, 10, 10, 39, 39);
+    notched = Operators.Difference(notched, SplitRect(80, 60, 20, 30, 29, 39));
+    var plain = SplitRect(80, 60, 45, 45, 54, 54);
+    var corner = Operators.Difference(SplitRect(80, 60, 10, 50, 29, 69), SplitRect(80, 60, 10, 65, 14, 69));
+    Region[] parts = { notched, plain, corner };
+    var empty = new Region(80, 60, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var point = new Region(8, 8, new[] { 3 }, new[] { 3 }, new[] { 1 });
+    var line = new Region(10, 10, new[] { 4 }, new[] { 1 }, new[] { 8 });
+    var diag = new Region(8, 8, new[] { 1, 3 }, new[] { 1, 3 }, new[] { 1, 1 });
+    var hole = Operators.Difference(SplitRect(16, 16, 2, 2, 13, 13), SplitRect(16, 16, 6, 6, 9, 9));
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    Region[] managedBites = Operators.RegionDefects(parts, 1, "city-block");
+    double[] managedCount = Operators.DefectCount(parts, 1, "city-block");
+    double[] managedArea = Operators.DefectArea(parts, 1, "city-block");
+    double[] managedDepth = Operators.DefectDepth(parts, 1, "city-block");
+    Operators.DefectPoint(parts, 1, "city-block", out double[] managedRows, out double[] managedCols, out double[] managedPointDepth);
+    Region[] managedSelect = Operators.SelectDefect(parts, 2, "city-block");
+    Region[] managedDeep = Operators.DeepestDefect(parts, "city-block");
+    Region[] managedFill = Operators.FillDefects(parts, 1, "city-block");
+    NativeCore.UseNative = true;
+    Region[] nativeBites = Operators.RegionDefects(parts, 1, "city-block");
+    double[] nativeCount = Operators.DefectCount(parts, 1, "city-block");
+    double[] nativeArea = Operators.DefectArea(parts, 1, "city-block");
+    double[] nativeDepth = Operators.DefectDepth(parts, 1, "city-block");
+    Operators.DefectPoint(parts, 1, "city-block", out double[] nativeRows, out double[] nativeCols, out double[] nativePointDepth);
+    Region[] nativeSelect = Operators.SelectDefect(parts, 2, "city-block");
+    Region[] nativeDeep = Operators.DeepestDefect(parts, "city-block");
+    Region[] nativeFill = Operators.FillDefects(parts, 1, "city-block");
+    NativeCore.UseNative = previous;
+    SameObjects(managedBites, nativeBites, "缺口後備");
+    SameObjects(managedSelect, nativeSelect, "缺口篩選後備");
+    SameObjects(managedDeep, nativeDeep, "最深缺口後備");
+    SameObjects(managedFill, nativeFill, "補缺口後備");
+    if (!managedCount.SequenceEqual(nativeCount) || !managedArea.SequenceEqual(nativeArea) || !managedDepth.SequenceEqual(nativeDepth)
+        || !managedRows.SequenceEqual(nativeRows) || !managedCols.SequenceEqual(nativeCols) || !managedPointDepth.SequenceEqual(nativePointDepth))
+        throw new InvalidOperationException("缺口計數、面積、深度或最深點和後備不同");
+    if (nativeBites.Length != 2 || nativeCount[0] != 1 || nativeCount[1] != 0 || nativeCount[2] != 1)
+        throw new InvalidOperationException("缺口個數和 Python 不同");
+    if (nativeArea[0] != 100 || nativeArea[1] != 10 || nativeBites[0].Area != 100 || nativeBites[1].Area != 10)
+        throw new InvalidOperationException("缺口面積和 Python 不同");
+    var biteCenter = Operators.AreaCenterOf(nativeBites);
+    if (Math.Abs(biteCenter[0].Row - 24.5) > 1e-9 || Math.Abs(biteCenter[0].Column - 34.5) > 1e-9
+        || Math.Abs(biteCenter[1].Row - 13) > 1e-9 || Math.Abs(biteCenter[1].Column - 66) > 1e-9)
+        throw new InvalidOperationException("缺口中心和 Python 不同");
+    if (Math.Abs(nativeDepth[0] - 10) > 1e-6 || Math.Abs(nativeDepth[1] - 4) > 1e-6)
+        throw new InvalidOperationException("缺口深度和 Python 不同");
+    if (nativeRows[0] != 20 || nativeCols[0] != 30 || nativeRows[1] != 14 || nativeCols[1] != 65)
+        throw new InvalidOperationException("缺口最深點和 Python 不同");
+    if (nativeSelect.Length != 2 || nativeSelect[0].Area != 800 || nativeSelect[1].Area != 375)
+        throw new InvalidOperationException("有缺口的物件和 Python 不同");
+    if (Operators.RegionDefects(parts, 6, "city-block").Length != 1 || Operators.RegionDefects(parts, 6, "city-block")[0].Area != 100)
+        throw new InvalidOperationException("MinDepth 6 應只留下較深的缺口");
+    if (nativeDeep.Length != 1 || nativeDeep[0].Area != 100)
+        throw new InvalidOperationException("最深缺口和 Python 不同");
+    if (nativeFill.Length != 3 || nativeFill[0].Area != 900 || nativeFill[1].Area != 100 || nativeFill[2].Area != 385)
+        throw new InvalidOperationException("補缺口和 Python 不同");
+    Region[] holeBites = Operators.RegionDefects(hole, 1, "city-block");
+    Operators.DefectPoint(hole, 1, "city-block", out double[] holeRows, out double[] holeCols, out double[] holeDepths);
+    if (holeBites.Length != 1 || holeBites[0].Area != 16 || Math.Abs(holeDepths[0] - 6) > 1e-6 || holeRows[0] != 7 || holeCols[0] != 7)
+        throw new InvalidOperationException("孔洞缺口和 Python 不同");
+    if (Operators.RegionDefects(point, 0, "chessboard").Length != 0 || Operators.DeepestDefect(point, "chessboard").Length != 0
+        || Operators.RegionDefects(line, 0, "chessboard").Length != 0 || Operators.FillDefects(plain, 1, "city-block")[0].Area != 100)
+        throw new InvalidOperationException("單點、細線或完整方塊不應留下缺口");
+    Region[] diagBites = Operators.RegionDefects(diag, 0, "chessboard");
+    if (diagBites.Length != 1 || diagBites[0].Area != 1 || diagBites[0].Rows[0] != 2 || diagBites[0].Columns[0] != 2)
+        throw new InvalidOperationException("斜向兩點的凸包缺口和 OpenCV 5 不同");
+    double[] euclidDepth = Operators.DefectDepth(notched, 1, "euclidean");
+    Operators.DefectPoint(notched, 1, "euclidean", out double[] euclidRows, out double[] euclidCols, out _);
+    if (euclidDepth.Length != 1 || Math.Abs(euclidDepth[0] - 10) > 1e-6 || euclidRows[0] != 20 || euclidCols[0] != 30)
+        throw new InvalidOperationException("歐氏缺口深度和 OpenCV 5 不同");
+    if (Operators.RegionDefects(notched, 10, "city-block").Length != 1 || Operators.RegionDefects(notched, 10.0001, "city-block").Length != 0)
+        throw new InvalidOperationException("MinDepth 門檻和 Python 不同");
+    if (Operators.DefectCount(plain, 1, "city-block")[0] != 0 || Operators.DefectArea(plain, 1, "city-block").Length != 0)
+        throw new InvalidOperationException("沒有缺口時應回傳 0 或空 tuple");
+    var two = Operators.Difference(SplitRect(40, 40, 5, 5, 34, 34), SplitRect(40, 40, 10, 30, 14, 34));
+    two = Operators.Difference(two, SplitRect(40, 40, 20, 5, 27, 9));
+    Region[] twoBites = Operators.RegionDefects(two, 1, "city-block");
+    double[] twoArea = Operators.DefectArea(two, 1, "city-block");
+    Operators.DefectPoint(two, 1, "city-block", out double[] twoRows, out double[] twoCols, out double[] twoDepths);
+    if (twoBites.Length != 2 || twoArea[0] != 25 || twoArea[1] != 40 || twoDepths[0] != 5 || twoDepths[1] != 5
+        || twoRows[0] != 10 || twoCols[0] != 30 || twoRows[1] != 20 || twoCols[1] != 9)
+        throw new InvalidOperationException("兩個缺口的順序、面積或最深點和 OpenCV 5 不同");
+    try
+    {
+        Operators.RegionDefects(empty, 1, "city-block");
+        throw new InvalidOperationException("空區域應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.RegionDefects(parts, -1, "city-block");
+        throw new InvalidOperationException("負的 MinDepth 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.RegionDefects(parts, 1, "diagonal");
+        throw new InvalidOperationException("無效 Metric 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.RegionDefects(new Region[] { notched, empty }, 1, "city-block");
+        throw new InvalidOperationException("空物件應失敗");
     }
     catch (ArgumentException)
     {

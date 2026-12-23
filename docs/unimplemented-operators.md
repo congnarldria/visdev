@@ -2,10 +2,10 @@
 
 目錄共 1195 個，和 `dotnet/Photonix/operators.json` 同一份。Python 引擎裡每個都有函式。
 這裡的「還沒實作」是指 Photonix 執行到該行會停下來，訊息是「還沒接上這個算子」。
-已接上的 318 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
+已接上的 326 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
 `tuple_is_serializable` 是在問 tuple 能不能序列化，不是序列埠，所以留在 Tuple。
 
-還沒接上、且與硬體無關：850 個。排除的硬體算子：27 個。
+還沒接上、且與硬體無關：842 個。排除的硬體算子：27 個。
 
 ## 數量
 
@@ -17,7 +17,7 @@
 | 幾何 | 57 |
 | 分割 | 3 |
 | 形態學 | 0 |
-| 區域 | 107 |
+| 區域 | 99 |
 | 特徵 | 100 |
 | 輪廓 | 91 |
 | 量測 | 64 |
@@ -31,7 +31,7 @@
 | 顯示 | 10 |
 | 矩陣 | 65 |
 | Tuple | 148 |
-| 合計 | 850 |
+| 合計 | 842 |
 
 ## 已接上，不列入
 
@@ -353,6 +353,14 @@
 - Vizion.select_territory
 - Vizion.partition_domain
 - Vizion.tie_region
+- Vizion.region_defects
+- Vizion.defect_count
+- Vizion.defect_area
+- Vizion.defect_depth
+- Vizion.defect_point
+- Vizion.select_defect
+- Vizion.deepest_defect
+- Vizion.fill_defects
 
 ## 排除的硬體
 
@@ -504,16 +512,8 @@
 - Vizion.watersheds
 - Vizion.watersheds_threshold
 
-### 區域（107）
+### 區域（99）
 
-- Vizion.region_defects
-- Vizion.defect_count
-- Vizion.defect_area
-- Vizion.defect_depth
-- Vizion.defect_point
-- Vizion.select_defect
-- Vizion.deepest_defect
-- Vizion.fill_defects
 - Vizion.select_inner
 - Vizion.select_outer
 - Vizion.select_container

@@ -536,6 +536,14 @@ public static class NativeCore
         int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_defects(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, double minDepth, int metric,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written,
+        int[]? offsets, int[]? counts, int defectCap, out int defectCount,
+        double[]? depths, int[]? pointRows, int[]? pointColumns);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_from_runs(
         int[] rows, int[] begins, int[] ends, int count,
         int width, int height,
@@ -4271,5 +4279,73 @@ public static class NativeCore
         return TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_tie_region(
             rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
             regions[0].Width, regions[0].Height, metric, r, c, l, cap, out written), regions[0].Width, regions[0].Height, out region);
+    }
+
+    public static bool TryRegionDefects(Region region, double minDepth, int metric, out Region[] defects, out double[] depths, out int[] pointRows, out int[] pointColumns)
+    {
+        defects = Array.Empty<Region>();
+        depths = Array.Empty<double>();
+        pointRows = Array.Empty<int>();
+        pointColumns = Array.Empty<int>();
+        if (!IsLoaded || !UseNative || region == null)
+            return false;
+        try
+        {
+            int code = vizion_region_defects(
+                region.Rows, region.Columns, region.Lengths, region.Rows.Length,
+                region.Width, region.Height, minDepth, metric,
+                null, null, null, 0, out int written,
+                null, null, 0, out int defectCount,
+                null, null, null);
+            if (code != 0 || defectCount < 0 || written < 0)
+                return false;
+            if (defectCount == 0)
+                return written == 0;
+            var rows = new int[Math.Max(written, 1)];
+            var columns = new int[Math.Max(written, 1)];
+            var lengths = new int[Math.Max(written, 1)];
+            var offsets = new int[defectCount];
+            var counts = new int[defectCount];
+            var depthValues = new double[defectCount];
+            var rowsOut = new int[defectCount];
+            var colsOut = new int[defectCount];
+            code = vizion_region_defects(
+                region.Rows, region.Columns, region.Lengths, region.Rows.Length,
+                region.Width, region.Height, minDepth, metric,
+                rows, columns, lengths, written, out int filled,
+                offsets, counts, defectCount, out int filledDefects,
+                depthValues, rowsOut, colsOut);
+            if (code != 0 || filled != written || filledDefects != defectCount)
+                return false;
+            var pieces = new Region[defectCount];
+            for (int i = 0; i < defectCount; i++)
+            {
+                int offset = offsets[i];
+                int count = counts[i];
+                if (offset < 0 || count < 0 || offset > written - count)
+                    return false;
+                var pieceRows = new int[count];
+                var pieceCols = new int[count];
+                var pieceLens = new int[count];
+                Array.Copy(rows, offset, pieceRows, 0, count);
+                Array.Copy(columns, offset, pieceCols, 0, count);
+                Array.Copy(lengths, offset, pieceLens, 0, count);
+                pieces[i] = new Region(region.Width, region.Height, pieceRows, pieceCols, pieceLens);
+            }
+            defects = pieces;
+            depths = depthValues;
+            pointRows = rowsOut;
+            pointColumns = colsOut;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
     }
 }

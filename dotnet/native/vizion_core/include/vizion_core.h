@@ -512,6 +512,16 @@ VIZION_EXPORT int VIZION_CALL vizion_tie_region(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_partition_selftest(void);
 
+/* 留下凸包補不上、而且深度達到下限的缺口。每個缺口各自一段行程。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_defects(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double min_depth, int metric,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written,
+    int* offsets, int* counts, int defect_cap, int* defect_count,
+    double* depths, int* point_rows, int* point_columns);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_defect_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */
