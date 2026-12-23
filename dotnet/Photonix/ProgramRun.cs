@@ -188,6 +188,26 @@ sealed class ProgramRun
                 Set(args[1], parts);
                 Show(parts);
                 return;
+            case "opencv_connection":
+                Need(args, 3);
+                double opencvDistance = args.Length > 3 ? Num(args[3]) : 1;
+                Region[] opencvParts = Operators.OpencvConnection(RegionOf(args[0]), IntOf(args[2]), opencvDistance);
+                Set(args[1], opencvParts);
+                Show(opencvParts);
+                return;
+            case "watersheds":
+                Need(args, 3);
+                var shed = Operators.Watersheds(ImageOf(args[0]));
+                Set(args[1], shed.Basins);
+                Set(args[2], shed.Lines);
+                Show(shed.Basins);
+                return;
+            case "watersheds_threshold":
+                Need(args, 3);
+                Region[] mergedBasins = Operators.WatershedsThreshold(ImageOf(args[0]), Num(args[2]));
+                Set(args[1], mergedBasins);
+                Show(mergedBasins);
+                return;
             case "count_obj":
                 Need(args, 2);
                 int count = Get(args[0]) is Region[] many ? Operators.Count(many) : Operators.Count(RegionOf(args[0]));

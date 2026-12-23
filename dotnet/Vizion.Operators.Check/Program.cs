@@ -688,6 +688,7 @@ static void SelfTest()
     CompareGrayNoise();
     CompareOpticalFlow();
     CompareFft();
+    CompareSegmentSplit();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -1396,6 +1397,7 @@ static void GrayNativeCheck()
     CompareGrayNoise();
     CompareOpticalFlow();
     CompareFft();
+    CompareSegmentSplit();
     Console.WriteLine("灰階原生檢查通過");
     Console.WriteLine($"1920×1080 彩色轉灰階共 8 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -1999,6 +2001,7 @@ static void FilterNativeCheck()
     CompareGrayNoise();
     CompareOpticalFlow();
     CompareFft();
+    CompareSegmentSplit();
     Console.WriteLine("濾波原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 平均共 4 次：原生 {nativeMean:0.0} ms，C# {managedMean:0.0} ms，加速 {managedMean / nativeMean:0.0} 倍");
     Console.WriteLine($"1920x1080 的 5x5 高斯共 4 次：原生 {nativeGauss:0.0} ms，C# {managedGauss:0.0} ms，加速 {managedGauss / nativeGauss:0.0} 倍");
@@ -2261,6 +2264,7 @@ static void MorphNativeCheck()
     CompareGrayNoise();
     CompareOpticalFlow();
     CompareFft();
+    CompareSegmentSplit();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -6966,6 +6970,170 @@ static void ExpectLocateNative(ImageBuffer image, ImageBuffer template)
     NativeCore.UseNative = previous;
     if (native.Row != managed.Row || native.Column != managed.Column || native.Score != managed.Score)
         throw new InvalidOperationException("原生樣板搜尋和 C# 後備不同");
+}
+
+static void CompareSegmentSplit()
+{
+    if (!NativeCore.IsLoaded)
+        throw new InvalidOperationException("沒有載入 vizion_core：" + NativeCore.LoadDetail);
+
+    var diagonal = new Region(3, 3, new[] { 0, 1 }, new[] { 1, 0 }, new[] { 1, 1 });
+    if (Operators.OpencvConnection(diagonal, 8).Length != 1)
+        throw new InvalidOperationException("斜角 8 連通應是 1 個物件");
+    if (Operators.OpencvConnection(diagonal, 4).Length != 2)
+        throw new InvalidOperationException("斜角 4 連通應是 2 個物件");
+    var empty = new Region(4, 4, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    if (Operators.OpencvConnection(empty, 8).Length != 0)
+        throw new InvalidOperationException("空區域應沒有連通物件");
+    var apart = new Region(8, 8, new[] { 2, 2 }, new[] { 2, 5 }, new[] { 1, 1 });
+    if (Operators.OpencvConnection(apart, 8, 1).Length != 2)
+        throw new InvalidOperationException("距離 1 不應合併隔開的點");
+    if (Operators.OpencvConnection(apart, 8, 3).Length != 1)
+        throw new InvalidOperationException("距離 3 應合併相隔 3 的點");
+    ExpectSplitThrow(() => Operators.OpencvConnection(diagonal, 5), "Connectivity");
+    ExpectSplitThrow(() => Operators.OpencvConnection(diagonal, 8, -1), "Distance");
+    ExpectSplitSame("斜角", diagonal, 8, 1);
+    ExpectSplitSame("隔開", apart, 4, 3);
+
+    var one = Operators.Watersheds(ImageBuffer.Gray(1, 1, new byte[] { 9 }));
+    if (one.Basins.Length != 0 || one.Lines.Area != 1)
+        throw new InvalidOperationException("1x1 分水嶺應只剩邊界");
+    var flatPixels = Enumerable.Repeat((byte)40, 36).ToArray();
+    var flat = Operators.Watersheds(ImageBuffer.Gray(6, 6, flatPixels));
+    if (flat.Basins.Length != 1 || flat.Basins[0].Area != 16 || flat.Lines.Area != 20)
+        throw new InvalidOperationException($"平坦圖盆地應是內部 16 點，得到 {flat.Basins.Length} {flat.Basins[0].Area} {flat.Lines.Area}");
+    var wells = new byte[50 * 64];
+    Array.Fill(wells, (byte)90);
+    for (int row = 10; row <= 40; row++)
+    {
+        for (int col = 8; col <= 22; col++)
+            wells[row * 64 + col] = 30;
+        for (int col = 40; col <= 54; col++)
+            wells[row * 64 + col] = 30;
+    }
+    var wellImage = ImageBuffer.Gray(64, 50, wells);
+    var shed = Operators.Watersheds(wellImage);
+    if (shed.Basins.Length != 3)
+        throw new InvalidOperationException($"雙谷分水嶺應是 3 個盆地，得到 {shed.Basins.Length}");
+    if (Operators.WatershedsThreshold(wellImage, 40).Length != 3)
+        throw new InvalidOperationException("閾值 40 應留下 3 個盆地");
+    if (Operators.WatershedsThreshold(wellImage, 100).Length != 1)
+        throw new InvalidOperationException("閾值 100 應合成 1 個盆地");
+    if (Operators.WatershedsThreshold(wellImage, 0).Length < 1)
+        throw new InvalidOperationException("閾值 0 仍應有盆地");
+    ExpectSplitThrow(() => Operators.WatershedsThreshold(wellImage, -1), "Threshold");
+    ExpectWatershedSame("雙谷", wellImage, 40);
+    ExpectWatershedSame("平坦", ImageBuffer.Gray(6, 6, flatPixels), 10);
+    ExpectWatershedSame("1x1", ImageBuffer.Gray(1, 1, new byte[] { 9 }), 0);
+
+    var random = new Random(7);
+    for (int n = 0; n < 8; n++)
+    {
+        int width = 5 + n;
+        int height = 4 + n;
+        var mask = new byte[width * height];
+        var gray = new byte[width * height];
+        for (int i = 0; i < mask.Length; i++)
+        {
+            mask[i] = random.Next(2) == 0 ? (byte)255 : (byte)0;
+            gray[i] = (byte)random.Next(256);
+        }
+        ExpectSplitSame($"隨機 {width}x{height}", RegionFromSplitMask(mask, width, height), n % 2 == 0 ? 8 : 4, n < 4 ? 1 : 2.5);
+        ExpectWatershedSame($"隨機圖 {width}x{height}", ImageBuffer.Gray(width, height, gray), 20);
+    }
+}
+
+static void ExpectSplitThrow(Action action, string name)
+{
+    try
+    {
+        action();
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+        return;
+    }
+    throw new InvalidOperationException(name + " 應拒絕無效值");
+}
+
+static void ExpectSplitSame(string name, Region region, int connectivity, double distance)
+{
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = true;
+    Region[] native = Operators.OpencvConnection(region, connectivity, distance);
+    NativeCore.UseNative = false;
+    Region[] managed = Operators.OpencvConnection(region, connectivity, distance);
+    NativeCore.UseNative = previous;
+    if (native.Length != managed.Length)
+        throw new InvalidOperationException(name + " 連通物件數和 C# 後備不同");
+    for (int i = 0; i < native.Length; i++)
+    {
+        if (native[i].Area != managed[i].Area || !SplitMaskOf(native[i]).SequenceEqual(SplitMaskOf(managed[i])))
+            throw new InvalidOperationException(name + " 連通物件和 C# 後備不同");
+    }
+}
+
+static void ExpectWatershedSame(string name, ImageBuffer image, double threshold)
+{
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = true;
+    var native = Operators.Watersheds(image);
+    Region[] nativeMerged = Operators.WatershedsThreshold(image, threshold);
+    NativeCore.UseNative = false;
+    var managed = Operators.Watersheds(image);
+    Region[] managedMerged = Operators.WatershedsThreshold(image, threshold);
+    NativeCore.UseNative = previous;
+    if (native.Basins.Length != managed.Basins.Length || !SplitMaskOf(native.Lines).SequenceEqual(SplitMaskOf(managed.Lines)))
+        throw new InvalidOperationException(name + " 分水嶺和 C# 後備不同");
+    for (int i = 0; i < native.Basins.Length; i++)
+    {
+        if (!SplitMaskOf(native.Basins[i]).SequenceEqual(SplitMaskOf(managed.Basins[i])))
+            throw new InvalidOperationException(name + " 盆地和 C# 後備不同");
+    }
+    if (nativeMerged.Length != managedMerged.Length)
+        throw new InvalidOperationException(name + " 合併盆地數和 C# 後備不同");
+    for (int i = 0; i < nativeMerged.Length; i++)
+    {
+        if (!SplitMaskOf(nativeMerged[i]).SequenceEqual(SplitMaskOf(managedMerged[i])))
+            throw new InvalidOperationException(name + " 合併盆地和 C# 後備不同");
+    }
+}
+
+static Region RegionFromSplitMask(byte[] mask, int width, int height)
+{
+    var rows = new List<int>();
+    var columns = new List<int>();
+    var lengths = new List<int>();
+    for (int row = 0; row < height; row++)
+    {
+        int column = 0;
+        while (column < width)
+        {
+            while (column < width && mask[row * width + column] == 0)
+                column++;
+            int start = column;
+            while (column < width && mask[row * width + column] != 0)
+                column++;
+            if (column > start)
+            {
+                rows.Add(row);
+                columns.Add(start);
+                lengths.Add(column - start);
+            }
+        }
+    }
+    return new Region(width, height, rows.ToArray(), columns.ToArray(), lengths.ToArray());
+}
+
+static byte[] SplitMaskOf(Region region)
+{
+    var mask = new byte[region.Width * region.Height];
+    for (int i = 0; i < region.Rows.Length; i++)
+    {
+        for (int column = 0; column < region.Lengths[i]; column++)
+            mask[region.Rows[i] * region.Width + region.Columns[i] + column] = 255;
+    }
+    return mask;
 }
 
 sealed class CompareFile

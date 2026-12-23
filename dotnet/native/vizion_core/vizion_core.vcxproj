@@ -386,6 +386,14 @@
       <AdditionalOptions Condition="'$(Platform)'=='Win32'">/arch:IA32 /fp:precise %(AdditionalOptions)</AdditionalOptions>
       <AdditionalOptions Condition="'$(Platform)'=='x64'">/fp:precise %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
+    <ClCompile Include="src\segment_split.c">
+      <AdditionalOptions Condition="'$(Platform)'=='Win32'">/arch:IA32 /fp:precise %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Platform)'=='x64'">/fp:precise %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="src\segment_ccl.c">
+      <AdditionalOptions Condition="'$(Platform)'=='Win32'">/arch:IA32 /fp:precise %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Platform)'=='x64'">/fp:precise %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\vizion_core.h" />

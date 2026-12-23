@@ -2,10 +2,10 @@
 
 目錄共 1195 個，和 `dotnet/Photonix/operators.json` 同一份。Python 引擎裡每個都有函式。
 這裡的「還沒實作」是指 Photonix 執行到該行會停下來，訊息是「還沒接上這個算子」。
-已接上的 439 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
+已接上的 442 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
 `tuple_is_serializable` 是在問 tuple 能不能序列化，不是序列埠，所以留在 Tuple。
 
-還沒接上、且與硬體無關：729 個。排除的硬體算子：27 個。
+還沒接上、且與硬體無關：726 個。排除的硬體算子：27 個。
 
 ## 數量
 
@@ -15,7 +15,7 @@
 | 系統 | 4 |
 | 灰階與濾波 | 0 |
 | 幾何 | 57 |
-| 分割 | 3 |
+| 分割 | 0 |
 | 形態學 | 0 |
 | 區域 | 0 |
 | 特徵 | 100 |
@@ -31,7 +31,7 @@
 | 顯示 | 10 |
 | 矩陣 | 65 |
 | Tuple | 148 |
-| 合計 | 734 |
+| 合計 | 731 |
 
 ## 已接上，不列入
 
@@ -69,6 +69,9 @@
 - Vizion.phase_correlation
 - Vizion.align_translation
 - Vizion.locate_template
+- Vizion.opencv_connection
+- Vizion.watersheds
+- Vizion.watersheds_threshold
 - Vizion.pow_image
 - Vizion.sqrt_image
 - Vizion.log_image
@@ -604,11 +607,7 @@
 - Vizion.polar_trans_region
 - Vizion.polar_trans_region_inv
 
-### 分割（3）
-
-- Vizion.opencv_connection
-- Vizion.watersheds
-- Vizion.watersheds_threshold
+### 分割（0）
 
 ### 特徵（100）
 

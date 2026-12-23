@@ -1335,6 +1335,101 @@ public static class NativeCore
         return Call(() => vizion_optical_flow_mg(first, second, rowFlow, colFlow, width, height, scale));
     }
 
+    public static bool TryOpencvConnection(byte[] mask, int width, int height, int connectivity, double distance, out Region[] objects)
+    {
+        objects = Array.Empty<Region>();
+        if (!IsLoaded || !UseNative || mask == null || width < 1 || height < 1)
+            return false;
+        if (width > int.MaxValue / height || mask.Length < width * height)
+            return false;
+        try
+        {
+            if (vizion_opencv_connection(mask, width, height, connectivity, distance, null, null, null, null, null, 0, 0, out int objectCount, out int runCount) != 0)
+                return false;
+            if (objectCount == 0)
+                return true;
+            var rows = new int[runCount];
+            var columns = new int[runCount];
+            var lengths = new int[runCount];
+            var offsets = new int[objectCount];
+            var counts = new int[objectCount];
+            if (vizion_opencv_connection(mask, width, height, connectivity, distance, rows, columns, lengths, offsets, counts, objectCount, runCount, out objectCount, out runCount) != 0)
+                return false;
+            objects = new Region[objectCount];
+            for (int index = 0; index < objectCount; index++)
+            {
+                int runTotal = counts[index];
+                int at = offsets[index];
+                var objectRows = new int[runTotal];
+                var objectColumns = new int[runTotal];
+                var objectLengths = new int[runTotal];
+                Array.Copy(rows, at, objectRows, 0, runTotal);
+                Array.Copy(columns, at, objectColumns, 0, runTotal);
+                Array.Copy(lengths, at, objectLengths, 0, runTotal);
+                objects[index] = new Region(width, height, objectRows, objectColumns, objectLengths);
+            }
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryWatershedMarkers(byte[] gray, byte[]? domain, int width, int height, int[] markers, out int count)
+    {
+        count = 0;
+        if (!IsLoaded || !UseNative || gray == null || markers == null || width < 1 || height < 1)
+            return false;
+        if (width > int.MaxValue / height)
+            return false;
+        int need = width * height;
+        if (gray.Length < need || markers.Length < need || (domain != null && domain.Length < need))
+            return false;
+        try
+        {
+            return vizion_watershed_markers(gray, domain, width, height, markers, out count) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryWatershedsThreshold(byte[] gray, byte[]? domain, int width, int height, double threshold, int[] markers)
+    {
+        if (!IsLoaded || !UseNative || gray == null || markers == null || width < 1 || height < 1 || threshold < 0)
+            return false;
+        if (width > int.MaxValue / height)
+            return false;
+        int need = width * height;
+        if (gray.Length < need || markers.Length < need || (domain != null && domain.Length < need))
+            return false;
+        try
+        {
+            return vizion_watersheds_threshold(gray, domain, width, height, threshold, markers) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
     public static bool TryFftImage(byte[] gray, double[] real, double[] imag, int width, int height)
     {
         if (!IsLoaded || !UseNative || width < 1 || height < 1)
@@ -2289,6 +2384,18 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_optical_flow_mg(byte[] first, byte[] second, byte[] rowFlow, byte[] colFlow, int width, int height, double scale);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_opencv_connection(
+        byte[] mask, int width, int height, int connectivity, double distance,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int[]? outOffsets, int[]? outCounts,
+        int objectCapacity, int runCapacity, out int objects, out int runs);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_watershed_markers(byte[] gray, byte[]? domain, int width, int height, int[] markers, out int count);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_watersheds_threshold(byte[] gray, byte[]? domain, int width, int height, double threshold, int[] markers);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_fft_image(byte[] gray, double[] real, double[] imag, int width, int height);

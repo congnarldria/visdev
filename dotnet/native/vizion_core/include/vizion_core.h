@@ -1483,6 +1483,22 @@ VIZION_EXPORT int VIZION_CALL vizion_translate_nearest(
 
 VIZION_EXPORT int VIZION_CALL vizion_fft_selftest(void);
 
+/* OpenCV 連通。connectivity 只能是 4 或 8。Distance 小於 2 不合併。回傳 0 成功，失敗 -1。 */
+VIZION_EXPORT int VIZION_CALL vizion_opencv_connection(
+    const uint8_t* mask, int width, int height, int connectivity, double distance,
+    int* out_rows, int* out_columns, int* out_lengths, int* out_offsets, int* out_counts,
+    int object_capacity, int run_capacity, int* objects, int* runs);
+
+/* 局部最低點當種子，寫出 OpenCV 分水嶺標號。count 含背景，所以種子數是 count-1。 */
+VIZION_EXPORT int VIZION_CALL vizion_watershed_markers(
+    const uint8_t* gray, const uint8_t* domain, int width, int height, int32_t* markers, int* count);
+
+/* 先做分水嶺，再把高度差小過 threshold 的盆地合併。threshold 不能是負的。 */
+VIZION_EXPORT int VIZION_CALL vizion_watersheds_threshold(
+    const uint8_t* gray, const uint8_t* domain, int width, int height, double threshold, int32_t* markers);
+
+VIZION_EXPORT int VIZION_CALL vizion_segment_split_selftest(void);
+
 #ifdef __cplusplus
 }
 #endif
