@@ -7704,8 +7704,9 @@ static void CompareGauge()
     double batch75 = CompareBatch75();
     double batch76 = CompareBatch76();
     double batch77 = CompareBatch77();
+    double batch78 = CompareBatch78();
 
-    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66), batch67), batch68), batch69), batch70), batch71), batch72), batch73), batch74), batch75), batch76), batch77);
+    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66), batch67), batch68), batch69), batch70), batch71), batch72), batch73), batch74), batch75), batch76), batch77), batch78);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
 }
@@ -10845,6 +10846,155 @@ static double CompareBatch77()
     if (worst > 0)
         throw new InvalidOperationException($"第 77 批原生與 C# 差 {worst}");
     Console.WriteLine($"第 77 批原生與 C# 最大差 {worst:0.0e+0}");
+    return worst;
+}
+
+static double CompareBatch78()
+{
+    var flat = ImageBuffer.Gray(16, 16, Enumerable.Repeat((byte)40, 16 * 16).ToArray());
+    ContourLineFacts flatRidge = Operators.RidgeStats(flat, 1, 8, "dark");
+    if (flatRidge.Count != 0 || flatRidge.Length != 0 || flatRidge.Phi != 0 || flatRidge.Row != 0 || flatRidge.Column != 0)
+        throw new InvalidOperationException("平坦影像的脊線統計應全是 0");
+    ExpectGaugeThrow(() => Operators.RidgeStats(flat, 1, -1, "dark"), "MinStrength 不能是負的");
+    ExpectGaugeThrow(() => Operators.RidgeStats(flat, 0, 8, "dark"), "Sigma 必須大於 0");
+
+    var ridge = new byte[32 * 40];
+    for (int i = 0; i < ridge.Length; i++)
+        ridge[i] = 30;
+    for (int col = 4; col < 34; col++)
+        ridge[8 * 40 + col] = 220;
+    var ridgeImage = ImageBuffer.Gray(40, 32, ridge);
+    ContourLineFacts ridgeFacts = Operators.RidgeStats(ridgeImage, 1.2, 5, "light");
+    if (ridgeFacts.Count < 1 || !(ridgeFacts.Length > 10))
+        throw new InvalidOperationException("亮線應有脊線統計");
+
+    ImageBuffer edgeResponse = Operators.EdgeResponse(flat, 1);
+    if (edgeResponse.Pixels.Any(value => value != 0))
+        throw new InvalidOperationException("平坦影像不應有邊緣強度");
+    ExpectGaugeThrow(() => Operators.EdgeResponse(flat, 0), "Alpha 必須大於 0");
+    ExpectGaugeThrow(() => Operators.EdgeRegion(flat, 1, -1), "MinAmplitude 不能是負的");
+    ExpectGaugeThrow(() => Operators.EdgeStats(flat, 1, -1), "MinAmplitude 不能是負的");
+    ExpectGaugeThrow(() => Operators.EdgesZernike(flat, 6, 30), "Size 要是 5 以上的奇數");
+    ExpectGaugeThrow(() => Operators.EdgesZernike(flat, 7, 0), "MinAmp 要大於 0");
+    ZernikeEdges flatZernike = Operators.EdgesZernike(flat, 7, 30);
+    if (flatZernike.Contours.Length != 0 || flatZernike.Rows.Length != 0)
+        throw new InvalidOperationException("平坦影像不應有 Zernike 邊緣");
+
+    var step = new byte[60 * 80];
+    for (int row = 0; row < 60; row++)
+    {
+        for (int col = 0; col < 80; col++)
+            step[row * 80 + col] = col < 40 ? (byte)40 : (byte)200;
+    }
+    var stepImage = ImageBuffer.Gray(80, 60, step);
+    Region[] edges = Operators.EdgeRegion(stepImage, 1, 20);
+    if (edges.Length < 1)
+        throw new InvalidOperationException("階躍應留下邊緣區域");
+    ContourLineFacts edgeFacts = Operators.EdgeStats(stepImage, 1, 20);
+    if (edgeFacts.Count < 1 || Math.Abs(edgeFacts.Phi - Math.PI / 2) > 0.05)
+        throw new InvalidOperationException("垂直邊緣的方向應接近 1.5708");
+    ImageBuffer response = Operators.EdgeResponse(stepImage, 1);
+    if (response.Pixels[30 * 80 + 40] == 0)
+        throw new InvalidOperationException("階躍邊緣應有強度");
+    ZernikeEdges zernike = Operators.EdgesZernike(stepImage, 7, 30);
+    if (zernike.Contours.Length < 1 || zernike.Columns.Length < 8)
+        throw new InvalidOperationException("階躍應留下 Zernike 邊緣");
+
+    var rect = new[]
+    {
+        new[] { new EdgePoint(10, 10), new EdgePoint(10, 30), new EdgePoint(20, 30), new EdgePoint(20, 10), new EdgePoint(10, 10) }
+    };
+    ContourRectangle2[] boxes = Operators.SmallestRectangle2Xld(rect);
+    ExpectGaugeNear("旋轉矩形半長", boxes[0].Length1, 10, 0.05);
+    ExpectGaugeNear("旋轉矩形半寬", boxes[0].Length2, 5, 0.05);
+    ExpectGaugeThrow(() => Operators.SmallestRectangle2Xld(Array.Empty<EdgePoint[]>()), "沒有輪廓");
+    ExpectGaugeThrow(() => Operators.SmallestRectangle2Xld(new[] { new[] { new EdgePoint(0, 0), new EdgePoint(1, 1) } }), "旋轉矩形至少要 3 個點");
+
+    var spike = new[]
+    {
+        new[] { new EdgePoint(10, 0), new EdgePoint(10, 10), new EdgePoint(10, 20), new EdgePoint(10, 30), new EdgePoint(22, 15) }
+    };
+    EdgePoint[][] gauss = Operators.RegressContoursXld(spike, "gauss", 0);
+    ExpectGaugeNear("高斯擬合列", gauss[0][0].Row, 10, 1e-6);
+    ExpectGaugeNear("高斯擬合列尾", gauss[0][1].Row, 10, 1e-6);
+    EdgePoint[][] plain = Operators.RegressContoursXld(spike, "'no'", 0);
+    if (Math.Abs(plain[0][0].Row - 10) < 0.5)
+        throw new InvalidOperationException("未加權擬合應被飛點抬起");
+    ExpectGaugeThrow(() => Operators.RegressContoursXld(spike, "other", 0), "Mode 只能是 no、drop 或 gauss");
+    ExpectGaugeThrow(() => Operators.RegressContoursXld(spike, "no", -1), "Iterations 不能是負的");
+    ExpectGaugeThrow(() => Operators.RegressContoursXld(new[] { new[] { new EdgePoint(1, 1) } }, "no", 0), "點太少，不能擬合直線");
+
+    double[] phi = Operators.OrientationXld(new[] { new[] { new EdgePoint(5, 0), new EdgePoint(5, 10), new EdgePoint(5, 20) } });
+    ExpectGaugeNear("水平輪廓方向", phi[0], 0, 1e-9);
+    ExpectGaugeThrow(() => Operators.OrientationXld(new[] { new[] { new EdgePoint(1, 1), new EdgePoint(1, 1) } }), "點都重疊，沒有方向");
+
+    ContourEllipseAxis[] axes = Operators.EllipticAxisXld(rect);
+    if (!(axes[0].Ra > axes[0].Rb) || axes[0].Ra <= 0)
+        throw new InvalidOperationException("橢圓長軸應大於短軸");
+    ExpectGaugeThrow(() => Operators.EllipticAxisXld(new[] { new[] { new EdgePoint(1, 1) } }), "點太少，不能估計橢圓");
+
+    EdgePoint[][] rounded = Operators.GenContourPolygonRoundedXld(new[] { 0.0, 0.0, 20.0 }, new[] { 0.0, 20.0, 20.0 }, 5, 1);
+    if (rounded.Length != 1 || rounded[0].Length < 4)
+        throw new InvalidOperationException("圓角折線應多於原來的三點");
+    EdgePoint[][] sharp = Operators.GenContourPolygonRoundedXld(new[] { 0.0, 0.0, 20.0 }, new[] { 0.0, 20.0, 20.0 }, 0, 1);
+    if (sharp[0].Length != 3)
+        throw new InvalidOperationException("半徑 0 應保留原折線");
+    ExpectGaugeThrow(() => Operators.GenContourPolygonRoundedXld(new[] { 0.0 }, new[] { 0.0, 1.0 }, 5, 1), "Row 和 Col 的長度要相同，而且至少兩個點");
+    ExpectGaugeThrow(() => Operators.GenContourPolygonRoundedXld(new[] { 0.0, 1.0 }, new[] { 0.0, 1.0 }, -1, 1), "半徑不能是負的，Sampling 要大於 0");
+
+    bool previous = NativeCore.UseNative;
+    double worst = 0;
+    try
+    {
+        NativeCore.UseNative = true;
+        ContourLineFacts nativeRidge = Operators.RidgeStats(ridgeImage, 1.2, 5, "light");
+        ImageBuffer nativeEdgeResponse = Operators.EdgeResponse(stepImage, 1);
+        Region[] nativeEdgeRegion = Operators.EdgeRegion(stepImage, 1, 20);
+        ContourLineFacts nativeEdgeStats = Operators.EdgeStats(stepImage, 1, 20);
+        ZernikeEdges nativeZernike = Operators.EdgesZernike(stepImage, 7, 30);
+        ContourRectangle2[] nativeBox = Operators.SmallestRectangle2Xld(rect);
+        EdgePoint[][] nativeGauss = Operators.RegressContoursXld(spike, "gauss", 0);
+        EdgePoint[][] nativeDrop = Operators.RegressContoursXld(spike, "drop", 2);
+        double[] nativePhi = Operators.OrientationXld(rect);
+        ContourEllipseAxis[] nativeAxes = Operators.EllipticAxisXld(rect);
+        EdgePoint[][] nativeRound = Operators.GenContourPolygonRoundedXld(new[] { 0.0, 0.0, 20.0 }, new[] { 0.0, 20.0, 20.0 }, 5, 1);
+        NativeCore.UseNative = false;
+        ContourLineFacts managedRidge = Operators.RidgeStats(ridgeImage, 1.2, 5, "light");
+        worst = Math.Max(worst, ProfileDiff(nativeRidge.Count, managedRidge.Count));
+        worst = Math.Max(worst, ProfileDiff(nativeRidge.Length, managedRidge.Length));
+        worst = Math.Max(worst, ProfileDiff(nativeRidge.Phi, managedRidge.Phi));
+        worst = Math.Max(worst, ProfileDiff(nativeRidge.Row, managedRidge.Row));
+        worst = Math.Max(worst, ProfileDiff(nativeRidge.Column, managedRidge.Column));
+        worst = Math.Max(worst, PixelDiff(nativeEdgeResponse, Operators.EdgeResponse(stepImage, 1)));
+        worst = Math.Max(worst, ContourRegionDiff(nativeEdgeRegion, Operators.EdgeRegion(stepImage, 1, 20)));
+        ContourLineFacts managedEdge = Operators.EdgeStats(stepImage, 1, 20);
+        worst = Math.Max(worst, ProfileDiff(nativeEdgeStats.Length, managedEdge.Length));
+        worst = Math.Max(worst, ProfileDiff(nativeEdgeStats.Phi, managedEdge.Phi));
+        worst = Math.Max(worst, ProfileDiff(nativeEdgeStats.Row, managedEdge.Row));
+        worst = Math.Max(worst, ProfileDiff(nativeEdgeStats.Column, managedEdge.Column));
+        ZernikeEdges managedZernike = Operators.EdgesZernike(stepImage, 7, 30);
+        worst = Math.Max(worst, ContourDiff(nativeZernike.Contours, managedZernike.Contours));
+        ContourRectangle2[] managedBox = Operators.SmallestRectangle2Xld(rect);
+        worst = Math.Max(worst, ProfileDiff(nativeBox[0].Row, managedBox[0].Row));
+        worst = Math.Max(worst, ProfileDiff(nativeBox[0].Phi, managedBox[0].Phi));
+        worst = Math.Max(worst, ProfileDiff(nativeBox[0].Length1, managedBox[0].Length1));
+        worst = Math.Max(worst, ContourDiff(nativeGauss, Operators.RegressContoursXld(spike, "gauss", 0)));
+        worst = Math.Max(worst, ContourDiff(nativeDrop, Operators.RegressContoursXld(spike, "drop", 2)));
+        double[] managedPhi = Operators.OrientationXld(rect);
+        worst = Math.Max(worst, ProfileDiff(nativePhi[0], managedPhi[0]));
+        ContourEllipseAxis[] managedAxes = Operators.EllipticAxisXld(rect);
+        worst = Math.Max(worst, ProfileDiff(nativeAxes[0].Ra, managedAxes[0].Ra));
+        worst = Math.Max(worst, ProfileDiff(nativeAxes[0].Rb, managedAxes[0].Rb));
+        worst = Math.Max(worst, ProfileDiff(nativeAxes[0].Phi, managedAxes[0].Phi));
+        worst = Math.Max(worst, ContourDiff(nativeRound, Operators.GenContourPolygonRoundedXld(new[] { 0.0, 0.0, 20.0 }, new[] { 0.0, 20.0, 20.0 }, 5, 1)));
+    }
+    finally
+    {
+        NativeCore.UseNative = previous;
+    }
+    if (worst > 0)
+        throw new InvalidOperationException($"第 78 批原生與 C# 差 {worst}");
+    Console.WriteLine($"第 78 批原生與 C# 最大差 {worst:0.0e+0}");
     return worst;
 }
 

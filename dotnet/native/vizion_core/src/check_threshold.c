@@ -269,5 +269,11 @@ int main(void)
         return 1;
     }
     printf("輪廓脊線自我檢查通過\n");
+    code = vizion_contour_edge_selftest();
+    if (code != 0) {
+        fprintf(stderr, "輪廓邊緣自我檢查失敗 %d\n", code);
+        return 1;
+    }
+    printf("輪廓邊緣自我檢查通過\n");
     return 0;
 }

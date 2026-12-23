@@ -2573,6 +2573,63 @@ VIZION_EXPORT int VIZION_CALL vizion_ridge_region(
 
 VIZION_EXPORT int VIZION_CALL vizion_contour_ridge_selftest(void);
 
+/* 細線條數、最長長度、方向與中心。沒有線時五個數都是 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_ridge_stats(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double sigma, double minimum, int kind,
+    double* count, double* length, double* phi, double* row, double* column);
+
+/* Zernike 次像素邊緣。Size 要是 5 以上的奇數。 */
+VIZION_EXPORT int VIZION_CALL vizion_edges_zernike(
+    const uint8_t* gray, int width, int height, int size, double min_amp,
+    double* out_cols, double* out_rows, int* out_chain_len,
+    int point_capacity, int chain_capacity, int* point_count, int* chain_count_out);
+
+/* 邊緣中心梯度收成灰階。非中心是 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_edge_response(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double alpha, uint8_t* out);
+
+/* 邊緣中心連通物件。labels 可為 NULL。 */
+VIZION_EXPORT int VIZION_CALL vizion_edge_region(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double alpha, double minimum, int32_t* labels, int* object_count);
+
+/* 邊緣條數、最長長度、方向與次像素中心。沒有邊時五個數都是 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_edge_stats(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double alpha, double minimum,
+    double* count, double* length, double* phi, double* row, double* column);
+
+/* 每條輪廓的最小旋轉外接矩形。少於 3 點回 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_smallest_rectangle2_xld(
+    const double* cols, const double* rows, const int* chain_len, int chain_count,
+    double* out_rows, double* out_cols, double* phis, double* length1, double* length2);
+
+/* 把輪廓擬合成直線段。mode 0 no、1 drop、2 gauss。點太少回 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_regress_contours_xld(
+    const double* cols, const double* rows, const int* chain_len, int chain_count,
+    int mode, int iterations,
+    double* out_cols, double* out_rows, int* out_chain_len,
+    int point_capacity, int chain_capacity, int* point_count, int* chain_count_out);
+
+/* 每條輪廓的主軸方向。點都重疊回 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_orientation_xld(
+    const double* cols, const double* rows, const int* chain_len, int chain_count,
+    double* phis);
+
+/* 用輪廓點估計橢圓軸。點太少回 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_elliptic_axis_xld(
+    const double* cols, const double* rows, const int* chain_len, int chain_count,
+    double* ra, double* rb, double* phis);
+
+/* 把折線轉角修成圓弧。半徑負值或 Sampling 不大於 0 回 -1。 */
+VIZION_EXPORT int VIZION_CALL vizion_gen_contour_polygon_rounded_xld(
+    const double* rows, const double* cols, int count, double radius, double sampling,
+    double* out_cols, double* out_rows, int capacity, int* out_count);
+
+VIZION_EXPORT int VIZION_CALL vizion_contour_edge_selftest(void);
+
 #ifdef __cplusplus
 }
 #endif

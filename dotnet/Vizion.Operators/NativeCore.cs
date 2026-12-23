@@ -10060,4 +10060,249 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_ridge_region(byte[] gray, byte[]? domain, int width, int height, double sigma, double minimum, int kind, int[] labels, out int objectCount);
+
+    public static bool TryRidgeStats(byte[] gray, byte[]? domain, int width, int height, double sigma, double minimum, int kind, out ContourLineFacts facts)
+    {
+        facts = default;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            if (vizion_ridge_stats(gray, domain, width, height, sigma, minimum, kind, out double count, out double length, out double phi, out double row, out double column) != 0)
+                return false;
+            facts = new ContourLineFacts(count, length, phi, row, column);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static int TryEdgesZernike(byte[] gray, int width, int height, int size, double minAmp, out ZernikeEdges edges)
+    {
+        edges = default;
+        if (!IsLoaded || !UseNative)
+            return -99;
+        try
+        {
+            int code = vizion_edges_zernike(gray, width, height, size, minAmp, null, null, null, 0, 0, out int points, out int chains);
+            if (code != 0)
+                return -99;
+            var cols = new double[Math.Max(points, 1)];
+            var rows = new double[Math.Max(points, 1)];
+            var lengths = new int[Math.Max(chains, 1)];
+            if (vizion_edges_zernike(gray, width, height, size, minAmp, cols, rows, lengths, points, chains, out int writtenPoints, out int writtenChains) != 0
+                || writtenPoints != points || writtenChains != chains)
+                return -99;
+            EdgePoint[][] contours;
+            if (chains == 0)
+                contours = Array.Empty<EdgePoint[]>();
+            else
+            {
+                var used = new int[chains];
+                Array.Copy(lengths, used, chains);
+                contours = UnpackContours(cols, rows, used);
+            }
+            var outRows = new double[points];
+            var outCols = new double[points];
+            int at = 0;
+            foreach (EdgePoint[] contour in contours)
+            {
+                foreach (EdgePoint point in contour)
+                {
+                    outRows[at] = point.Row;
+                    outCols[at] = point.Column;
+                    at++;
+                }
+            }
+            edges = new ZernikeEdges(contours, outRows, outCols);
+            return 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    public static bool TryEdgeResponse(byte[] gray, byte[]? domain, int width, int height, double alpha, byte[] output)
+    {
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_edge_response(gray, domain, width, height, alpha, output) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryEdgeRegion(byte[] gray, byte[]? domain, int width, int height, double alpha, double minimum, out Region[]? regions)
+    {
+        regions = null;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            var labels = new int[width * height];
+            if (vizion_edge_region(gray, domain, width, height, alpha, minimum, labels, out int count) != 0)
+                return false;
+            regions = new Region[count];
+            for (int label = 1; label <= count; label++)
+            {
+                var mask = new byte[labels.Length];
+                for (int i = 0; i < labels.Length; i++)
+                    mask[i] = labels[i] == label ? (byte)255 : (byte)0;
+                regions[label - 1] = Operators.RegionFromMaskPublic(width, height, mask);
+            }
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryEdgeStats(byte[] gray, byte[]? domain, int width, int height, double alpha, double minimum, out ContourLineFacts facts)
+    {
+        facts = default;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            if (vizion_edge_stats(gray, domain, width, height, alpha, minimum, out double count, out double length, out double phi, out double row, out double column) != 0)
+                return false;
+            facts = new ContourLineFacts(count, length, phi, row, column);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TrySmallestRectangle2Xld(double[] cols, double[] rows, int[] lengths, out ContourRectangle2[]? boxes)
+    {
+        boxes = null;
+        if (!IsLoaded || !UseNative || cols == null || rows == null || lengths == null)
+            return false;
+        try
+        {
+            var outRows = new double[lengths.Length];
+            var outCols = new double[lengths.Length];
+            var phis = new double[lengths.Length];
+            var length1 = new double[lengths.Length];
+            var length2 = new double[lengths.Length];
+            if (vizion_smallest_rectangle2_xld(cols, rows, lengths, lengths.Length, outRows, outCols, phis, length1, length2) != 0)
+                return false;
+            boxes = new ContourRectangle2[lengths.Length];
+            for (int i = 0; i < lengths.Length; i++)
+                boxes[i] = new ContourRectangle2(outRows[i], outCols[i], phis[i], length1[i], length2[i]);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static int TryRegressContoursXld(double[] cols, double[] rows, int[] lengths, int mode, int iterations, out EdgePoint[][]? contours)
+    {
+        contours = null;
+        if (!IsLoaded || !UseNative)
+            return -99;
+        try
+        {
+            int code = vizion_regress_contours_xld(cols, rows, lengths, lengths.Length, mode, iterations, null, null, null, 0, 0, out int points, out int chains);
+            if (code == -2)
+                return -2;
+            if (code != 0)
+                return -99;
+            contours = ReadMoreContours(points, chains, (outCols, outRows, outLens) =>
+                vizion_regress_contours_xld(cols, rows, lengths, lengths.Length, mode, iterations, outCols, outRows, outLens, points, chains, out int writtenPoints, out int writtenChains) == 0
+                && writtenPoints == points && writtenChains == chains);
+            return contours == null ? -99 : 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    public static int TryOrientationXld(double[] cols, double[] rows, int[] lengths, out double[]? phis)
+    {
+        phis = null;
+        if (!IsLoaded || !UseNative)
+            return -99;
+        try
+        {
+            phis = new double[lengths.Length];
+            int code = vizion_orientation_xld(cols, rows, lengths, lengths.Length, phis);
+            return code;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    public static int TryEllipticAxisXld(double[] cols, double[] rows, int[] lengths, out ContourEllipseAxis[]? axes)
+    {
+        axes = null;
+        if (!IsLoaded || !UseNative)
+            return -99;
+        try
+        {
+            var ra = new double[lengths.Length];
+            var rb = new double[lengths.Length];
+            var phis = new double[lengths.Length];
+            int code = vizion_elliptic_axis_xld(cols, rows, lengths, lengths.Length, ra, rb, phis);
+            if (code != 0)
+                return code;
+            axes = new ContourEllipseAxis[lengths.Length];
+            for (int i = 0; i < lengths.Length; i++)
+                axes[i] = new ContourEllipseAxis(ra[i], rb[i], phis[i]);
+            return 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    public static int TryGenContourPolygonRoundedXld(double[] rows, double[] cols, double radius, double sampling, out EdgePoint[]? contour)
+    {
+        contour = null;
+        if (!IsLoaded || !UseNative)
+            return -99;
+        try
+        {
+            if (vizion_gen_contour_polygon_rounded_xld(rows, cols, rows.Length, radius, sampling, null, null, 0, out int count) != 0)
+                return -99;
+            var outCols = new double[Math.Max(count, 1)];
+            var outRows = new double[Math.Max(count, 1)];
+            if (vizion_gen_contour_polygon_rounded_xld(rows, cols, rows.Length, radius, sampling, outCols, outRows, count, out int written) != 0 || written != count)
+                return -99;
+            contour = new EdgePoint[count];
+            for (int i = 0; i < count; i++)
+                contour[i] = new EdgePoint(outRows[i], outCols[i]);
+            return 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_ridge_stats(byte[] gray, byte[]? domain, int width, int height, double sigma, double minimum, int kind, out double count, out double length, out double phi, out double row, out double column);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_edges_zernike(byte[] gray, int width, int height, int size, double minAmp, double[]? outCols, double[]? outRows, int[]? outChainLen, int pointCapacity, int chainCapacity, out int pointCount, out int chainCountOut);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_edge_response(byte[] gray, byte[]? domain, int width, int height, double alpha, byte[] output);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_edge_region(byte[] gray, byte[]? domain, int width, int height, double alpha, double minimum, int[] labels, out int objectCount);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_edge_stats(byte[] gray, byte[]? domain, int width, int height, double alpha, double minimum, out double count, out double length, out double phi, out double row, out double column);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_smallest_rectangle2_xld(double[] cols, double[] rows, int[] chainLen, int chainCount, double[] outRows, double[] outCols, double[] phis, double[] length1, double[] length2);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_regress_contours_xld(double[] cols, double[] rows, int[] chainLen, int chainCount, int mode, int iterations, double[]? outCols, double[]? outRows, int[]? outChainLen, int pointCapacity, int chainCapacity, out int pointCount, out int chainCountOut);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_orientation_xld(double[] cols, double[] rows, int[] chainLen, int chainCount, double[] phis);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_elliptic_axis_xld(double[] cols, double[] rows, int[] chainLen, int chainCount, double[] ra, double[] rb, double[] phis);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gen_contour_polygon_rounded_xld(double[] rows, double[] cols, int count, double radius, double sampling, double[]? outCols, double[]? outRows, int capacity, out int outCount);
 }

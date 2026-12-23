@@ -1,4 +1,5 @@
 #include "vizion_core.h"
+#include "contour_xld_internal.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -24,7 +25,6 @@ typedef struct {
     int count_only;
 } ridge_sink;
 
-/* 銀行家捨入。 */
 static int ridge_bankers(double value)
 {
     double base;
@@ -40,6 +40,12 @@ static int ridge_bankers(double value)
     if (frac < 0.5)
         return whole;
     return (whole & 1) ? whole + 1 : whole;
+}
+
+/* 銀行家捨入，給邊緣與脊線共用。 */
+int vizion_xld_bankers(double value)
+{
+    return ridge_bankers(value);
 }
 
 static int ridge_reflect101(int position, int length)
@@ -1075,6 +1081,12 @@ static int ridge_kernels(double sigma, float** smooth, float** first, float** se
     return 0;
 }
 
+/* 高斯平滑與一、二階導數核。 */
+int vizion_xld_ridge_kernels(double sigma, float** smooth, float** first, float** second, int* radius)
+{
+    return ridge_kernels(sigma, smooth, first, second, radius);
+}
+
 /* 可分離濾波，邊界鏡射且不重複邊緣，累加後收成 float32。 */
 static int ridge_sep(const float* src, float* dst, int width, int height, const float* kx, const float* ky, int radius)
 {
@@ -1109,6 +1121,12 @@ static int ridge_sep(const float* src, float* dst, int width, int height, const 
     return 0;
 }
 
+/* 可分離濾波，邊界 REFLECT_101。 */
+int vizion_xld_ridge_sep(const float* src, float* dst, int width, int height, const float* kx, const float* ky, int radius)
+{
+    return ridge_sep(src, dst, width, height, kx, ky, radius);
+}
+
 static float ridge_sample(const float* image, int width, int height, float col, float row)
 {
     int x0 = (int)floorf(col);
@@ -1127,6 +1145,12 @@ static float ridge_sample(const float* image, int width, int height, float col, 
     v10 = image[y1 * width + x0];
     v11 = image[y1 * width + x1];
     return (v00 * (1.f - ax) + v01 * ax) * (1.f - ay) + (v10 * (1.f - ax) + v11 * ax) * ay;
+}
+
+/* 雙線性取樣，邊界複製。 */
+float vizion_xld_ridge_sample(const float* image, int width, int height, float col, float row)
+{
+    return ridge_sample(image, width, height, col, row);
 }
 
 /* Steger 脊線欄位。kind 0 light、1 dark、2 both。呼叫端負責釋放。 */
@@ -1493,6 +1517,96 @@ static int ridge_link(const uint8_t* mask, const float* shift, const float* nx, 
     return 0;
 }
 
+/* 把中心遮罩收成次像素折線。 */
+int vizion_xld_link_ridge(
+    const uint8_t* mask, const float* shift, const float* nx, const float* ny, int width, int height,
+    double* out_cols, double* out_rows, int* out_chain_len,
+    int point_capacity, int chain_capacity, int* point_count, int* chain_count)
+{
+    ridge_sink sink;
+    int code;
+    if (!mask || !shift || !nx || !ny || width < 1 || height < 1 || !point_count || !chain_count)
+        return -1;
+    ridge_sink_begin(&sink, out_cols, out_rows, out_chain_len, point_capacity, chain_capacity);
+    code = ridge_link(mask, shift, nx, ny, width, height, &sink);
+    if (code != 0)
+        return code;
+    return ridge_sink_finish(&sink, point_count, chain_count);
+}
+
+/* 折線的條數、最長長度、方向與中心。 */
+void vizion_xld_line_facts(
+    const double* cols, const double* rows, const int* chain_len, int chain_count,
+    double* count, double* length, double* phi, double* row, double* column)
+{
+    int chain;
+    int at = 0;
+    int best = -1;
+    double best_length = 0.0;
+    double best_row = 0.0;
+    double best_col = 0.0;
+    double best_phi = 0.0;
+    if (count)
+        *count = 0.0;
+    if (length)
+        *length = 0.0;
+    if (phi)
+        *phi = 0.0;
+    if (row)
+        *row = 0.0;
+    if (column)
+        *column = 0.0;
+    if (!chain_len || chain_count < 1 || !cols || !rows)
+        return;
+    for (chain = 0; chain < chain_count; chain++) {
+        int n = chain_len[chain];
+        int i;
+        double piece = 0.0;
+        double sum_r = 0.0;
+        double sum_c = 0.0;
+        double mean_r;
+        double mean_c;
+        double angle;
+        if (n < 1) {
+            at += n;
+            continue;
+        }
+        for (i = 0; i + 1 < n; i++)
+            piece += hypot(cols[at + i + 1] - cols[at + i], rows[at + i + 1] - rows[at + i]);
+        for (i = 0; i < n; i++) {
+            sum_c += cols[at + i];
+            sum_r += rows[at + i];
+        }
+        mean_r = sum_r / (double)n;
+        mean_c = sum_c / (double)n;
+        angle = atan2(rows[at + n - 1] - rows[at], cols[at + n - 1] - cols[at]);
+        if (angle <= -3.14159265358979323846 / 2.0)
+            angle += 3.14159265358979323846;
+        else if (angle > 3.14159265358979323846 / 2.0)
+            angle -= 3.14159265358979323846;
+        if (best < 0 || piece > best_length || (piece == best_length && (-mean_r > -best_row || (mean_r == best_row && -mean_c > -best_col)))) {
+            best = chain;
+            best_length = piece;
+            best_row = mean_r;
+            best_col = mean_c;
+            best_phi = angle;
+        }
+        at += n;
+    }
+    if (best < 0)
+        return;
+    if (count)
+        *count = (double)chain_count;
+    if (length)
+        *length = best_length;
+    if (phi)
+        *phi = best_phi;
+    if (row)
+        *row = best_row;
+    if (column)
+        *column = best_col;
+}
+
 /* 抽出亮線或暗線。沒有種子時輸出空輪廓。 */
 int vizion_lines_gauss(
     const uint8_t* gray, const uint8_t* domain, int width, int height,
@@ -1637,6 +1751,72 @@ int vizion_ridge_region(
     return 0;
 }
 
+/* 細線條數、最長長度、方向與中心。沒有線時五個數都是 0。 */
+int vizion_ridge_stats(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double sigma, double minimum, int kind,
+    double* count, double* length, double* phi, double* row, double* column)
+{
+    float* strength = 0;
+    float* nx = 0;
+    float* ny = 0;
+    float* shift = 0;
+    uint8_t* center = 0;
+    uint8_t* mask;
+    int points = 0;
+    int chains = 0;
+    int code;
+    double* cols;
+    double* rows;
+    int* lens;
+    int i;
+    int total;
+    if (!gray || !count || !length || !phi || !row || !column || width < 1 || height < 1 || minimum < 0.0)
+        return -1;
+    if (ridge_fields(gray, domain, width, height, sigma, kind, &strength, &nx, &ny, &shift, &center) != 0)
+        return -1;
+    total = width * height;
+    mask = (uint8_t*)malloc((size_t)total);
+    if (!mask) {
+        ridge_free_fields(strength, nx, ny, shift, center);
+        return -1;
+    }
+    for (i = 0; i < total; i++)
+        mask[i] = (center[i] && strength[i] >= (float)minimum) ? 255 : 0;
+    code = vizion_xld_link_ridge(mask, shift, nx, ny, width, height, 0, 0, 0, 0, 0, &points, &chains);
+    if (code != 0) {
+        free(mask);
+        ridge_free_fields(strength, nx, ny, shift, center);
+        return code;
+    }
+    cols = (double*)malloc((size_t)(points > 0 ? points : 1) * sizeof(double));
+    rows = (double*)malloc((size_t)(points > 0 ? points : 1) * sizeof(double));
+    lens = (int*)malloc((size_t)(chains > 0 ? chains : 1) * sizeof(int));
+    if (!cols || !rows || !lens) {
+        free(cols);
+        free(rows);
+        free(lens);
+        free(mask);
+        ridge_free_fields(strength, nx, ny, shift, center);
+        return -1;
+    }
+    if (chains > 0)
+        code = vizion_xld_link_ridge(mask, shift, nx, ny, width, height, cols, rows, lens, points, chains, &points, &chains);
+    free(mask);
+    ridge_free_fields(strength, nx, ny, shift, center);
+    if (code != 0) {
+        free(cols);
+        free(rows);
+        free(lens);
+        return code;
+    }
+    vizion_xld_line_facts(cols, rows, lens, chains, count, length, phi, row, column);
+    free(cols);
+    free(rows);
+    free(lens);
+    return 0;
+}
+
 /* 第 77 批自我檢查：外接框、單點圓、箭頭、重合距離、投影與平坦脊線。 */
 int vizion_contour_ridge_selftest(void)
 {
@@ -1700,6 +1880,19 @@ int vizion_contour_ridge_selftest(void)
         memset(empty, 0, sizeof(empty));
         if (vizion_gen_contours_skeleton_xld(empty, 4, 4, out_c, out_r, out_len, 8, 4, &points, &chains) != -2)
             return 15;
+    }
+    {
+        double count = 1;
+        double length = 1;
+        double phi = 1;
+        double row = 1;
+        double column = 1;
+        if (vizion_ridge_stats(flat, 0, 4, 4, 1.0, 0, 1, &count, &length, &phi, &row, &column) != 0)
+            return 16;
+        if (count != 0.0 || length != 0.0 || phi != 0.0 || row != 0.0 || column != 0.0)
+            return 17;
+        if (vizion_ridge_stats(flat, 0, 4, 4, 1.0, -1, 1, &count, &length, &phi, &row, &column) != -1)
+            return 18;
     }
     return 0;
 }

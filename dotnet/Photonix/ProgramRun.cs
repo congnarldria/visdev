@@ -4979,6 +4979,96 @@ sealed class ProgramRun
                 Show(ridges);
                 return;
             }
+            case "ridge_stats":
+            {
+                Need(args, 9);
+                ContourLineFacts ridgeFacts = Operators.RidgeStats(ImageOf(args[0]), args.Length > 1 ? Num(args[1]) : 1, args.Length > 2 ? Num(args[2]) : 8, args.Length > 3 ? Word(args[3]) : "dark");
+                Set(args[4], ridgeFacts.Count);
+                Set(args[5], ridgeFacts.Length);
+                Set(args[6], ridgeFacts.Phi);
+                Set(args[7], ridgeFacts.Row);
+                Set(args[8], ridgeFacts.Column);
+                return;
+            }
+            case "edges_zernike":
+            {
+                Need(args, 7);
+                ZernikeEdges zernike = Operators.EdgesZernike(ImageOf(args[0]), args.Length > 2 ? (int)Math.Round(Num(args[2])) : 7, args.Length > 3 ? Num(args[3]) : 30);
+                Set(args[1], zernike.Contours);
+                Set(args[4], zernike.Rows);
+                Set(args[5], zernike.Columns);
+                ShowEdges(zernike.Contours);
+                return;
+            }
+            case "edge_response":
+            {
+                Need(args, 3);
+                ImageBuffer edgeResponse = Operators.EdgeResponse(ImageOf(args[0]), args.Length > 2 ? Num(args[2]) : 1);
+                Set(args[1], edgeResponse);
+                Image = edgeResponse;
+                return;
+            }
+            case "edge_region":
+            {
+                Need(args, 4);
+                Region[] edgeRegions = Operators.EdgeRegion(ImageOf(args[0]), args.Length > 2 ? Num(args[2]) : 1, args.Length > 3 ? Num(args[3]) : 20);
+                Set(args[1], edgeRegions);
+                Show(edgeRegions);
+                return;
+            }
+            case "edge_stats":
+            {
+                Need(args, 8);
+                ContourLineFacts edgeFacts = Operators.EdgeStats(ImageOf(args[0]), args.Length > 1 ? Num(args[1]) : 1, args.Length > 2 ? Num(args[2]) : 20);
+                Set(args[3], edgeFacts.Count);
+                Set(args[4], edgeFacts.Length);
+                Set(args[5], edgeFacts.Phi);
+                Set(args[6], edgeFacts.Row);
+                Set(args[7], edgeFacts.Column);
+                return;
+            }
+            case "smallest_rectangle2_xld":
+            {
+                Need(args, 6);
+                ContourRectangle2[] rectangles = Operators.SmallestRectangle2Xld(ContoursOf(args[0]));
+                Set(args[1], rectangles.Select(item => item.Row).ToArray());
+                Set(args[2], rectangles.Select(item => item.Column).ToArray());
+                Set(args[3], rectangles.Select(item => item.Phi).ToArray());
+                Set(args[4], rectangles.Select(item => item.Length1).ToArray());
+                Set(args[5], rectangles.Select(item => item.Length2).ToArray());
+                return;
+            }
+            case "regress_contours_xld":
+            {
+                Need(args, 4);
+                EdgePoint[][] fitted = Operators.RegressContoursXld(ContoursOf(args[0]), args.Length > 2 ? Word(args[2]) : "no", args.Length > 3 ? (int)Math.Round(Num(args[3])) : 0);
+                Set(args[1], fitted);
+                ShowEdges(fitted);
+                return;
+            }
+            case "orientation_xld":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.OrientationXld(ContoursOf(args[0])));
+                return;
+            }
+            case "elliptic_axis_xld":
+            {
+                Need(args, 4);
+                ContourEllipseAxis[] axes = Operators.EllipticAxisXld(ContoursOf(args[0]));
+                Set(args[1], axes.Select(item => item.Ra).ToArray());
+                Set(args[2], axes.Select(item => item.Rb).ToArray());
+                Set(args[3], axes.Select(item => item.Phi).ToArray());
+                return;
+            }
+            case "gen_contour_polygon_rounded_xld":
+            {
+                Need(args, 5);
+                EdgePoint[][] rounded = Operators.GenContourPolygonRoundedXld(NumList(args[1]), NumList(args[2]), Num(args[3]), args.Length > 4 ? Num(args[4]) : 1);
+                Set(args[0], rounded);
+                ShowEdges(rounded);
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }
