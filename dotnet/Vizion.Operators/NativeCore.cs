@@ -9282,4 +9282,129 @@ public static class NativeCore
     static extern int vizion_moments_region_2nd_invar(
         int[] rows, int[] columns, int[] lengths, int count, int width, int height,
         ref double i1, ref double i2);
+
+    public static bool TrySobelAmp(byte[] gray, int width, int height, int size, bool sumSqrt, byte[] output)
+    {
+        if (!IsLoaded || !UseNative || gray == null || output == null)
+            return false;
+        try
+        {
+            return vizion_sobel_amp(gray, width, height, size, sumSqrt ? 1 : 0, output) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static EdgePoint[][]? TryContourRegionXld(byte[] mask, int width, int height, int mode)
+    {
+        if (!IsLoaded || !UseNative || mask == null)
+            return null;
+        try
+        {
+            int code = vizion_contour_region_xld(mask, width, height, mode, null, null, null, 0, 0, out int points, out int chains);
+            if (code != 0)
+                return null;
+            if (chains == 0)
+                return Array.Empty<EdgePoint[]>();
+            var cols = new double[points];
+            var rows = new double[points];
+            var lengths = new int[chains];
+            code = vizion_contour_region_xld(mask, width, height, mode, cols, rows, lengths, points, chains, out int writtenPoints, out int writtenChains);
+            if (code != 0 || writtenPoints != points || writtenChains != chains)
+                return null;
+            return UnpackContours(cols, rows, lengths);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return null; }
+        catch (EntryPointNotFoundException) { return null; }
+    }
+
+    public static int FitEllipseXldNative(double[] cols, double[] rows, out double row, out double col, out double phi, out double radius1, out double radius2)
+    {
+        row = col = phi = radius1 = radius2 = 0;
+        if (!IsLoaded || !UseNative || cols == null || rows == null)
+            return -99;
+        try
+        {
+            return vizion_fit_ellipse_xld(cols, rows, cols.Length, ref row, ref col, ref phi, ref radius1, ref radius2);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    public static int FitRectangle2XldNative(double[] cols, double[] rows, out double row, out double col, out double phi, out double length1, out double length2)
+    {
+        row = col = phi = length1 = length2 = 0;
+        if (!IsLoaded || !UseNative || cols == null || rows == null)
+            return -99;
+        try
+        {
+            return vizion_fit_rectangle2_xld(cols, rows, cols.Length, ref row, ref col, ref phi, ref length1, ref length2);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    public static EdgePoint[][]? TryUnionContoursXld(double[] cols, double[] rows, int[] lengths, double maxDist, double maxAngle, bool collinear)
+    {
+        if (!IsLoaded || !UseNative || cols == null || rows == null || lengths == null)
+            return null;
+        try
+        {
+            int code = vizion_union_contours_xld(cols, rows, lengths, lengths.Length, maxDist, maxAngle, collinear ? 1 : 0, null, null, null, 0, 0, out int points, out int chains);
+            if (code != 0)
+                return null;
+            if (chains == 0)
+                return Array.Empty<EdgePoint[]>();
+            var outCols = new double[points];
+            var outRows = new double[points];
+            var outLengths = new int[chains];
+            code = vizion_union_contours_xld(cols, rows, lengths, lengths.Length, maxDist, maxAngle, collinear ? 1 : 0, outCols, outRows, outLengths, points, chains, out int writtenPoints, out int writtenChains);
+            if (code != 0 || writtenPoints != points || writtenChains != chains)
+                return null;
+            return UnpackContours(outCols, outRows, outLengths);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return null; }
+        catch (EntryPointNotFoundException) { return null; }
+    }
+
+    static EdgePoint[][] UnpackContours(double[] cols, double[] rows, int[] lengths)
+    {
+        var contours = new EdgePoint[lengths.Length][];
+        int at = 0;
+        for (int chain = 0; chain < lengths.Length; chain++)
+        {
+            var points = new EdgePoint[lengths[chain]];
+            for (int i = 0; i < points.Length; i++)
+                points[i] = new EdgePoint(rows[at + i], cols[at + i]);
+            contours[chain] = points;
+            at += lengths[chain];
+        }
+        return contours;
+    }
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_sobel_amp(byte[] gray, int width, int height, int size, int sumSqrt, byte[] output);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_contour_region_xld(
+        byte[] mask, int width, int height, int mode,
+        double[]? cols, double[]? rows, int[]? chainLen,
+        int pointCapacity, int chainCapacity, out int pointCount, out int chainCount);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_fit_ellipse_xld(
+        double[] cols, double[] rows, int count,
+        ref double row, ref double col, ref double phi, ref double radius1, ref double radius2);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_fit_rectangle2_xld(
+        double[] cols, double[] rows, int count,
+        ref double row, ref double col, ref double phi, ref double length1, ref double length2);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_union_contours_xld(
+        double[] cols, double[] rows, int[] chainLen, int chainCount,
+        double maxDist, double maxAngle, int collinear,
+        double[]? outCols, double[]? outRows, int[]? outChainLen,
+        int pointCapacity, int chainCapacity, out int pointCount, out int outChainCount);
 }

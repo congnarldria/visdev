@@ -251,5 +251,11 @@ int main(void)
         return 1;
     }
     printf("特徵灰階自我檢查通過\n");
+    code = vizion_contour_xld_selftest();
+    if (code != 0) {
+        fprintf(stderr, "輪廓自我檢查失敗 %d\n", code);
+        return 1;
+    }
+    printf("輪廓自我檢查通過\n");
     return 0;
 }

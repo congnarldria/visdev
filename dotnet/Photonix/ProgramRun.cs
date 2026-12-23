@@ -4627,6 +4627,111 @@ sealed class ProgramRun
                 Set(args[2], invar.I2);
                 return;
             }
+            case "sobel_amp":
+            {
+                Need(args, 4);
+                ImageBuffer amplitude = Operators.SobelAmp(ImageOf(args[0]), Word(args[2]), Num(args[3]));
+                Set(args[1], amplitude);
+                Image = amplitude;
+                return;
+            }
+            case "gen_contour_region_xld":
+            {
+                if (args.Length != 2 && args.Length != 3)
+                    throw new InvalidOperationException("參數個數不對");
+                string contourMode = args.Length == 3 ? Word(args[2]) : "border";
+                EdgePoint[][] regionContours = Operators.GenContourRegionXld(RegionsOf(args[0]), contourMode);
+                Set(args[1], regionContours);
+                ShowEdges(regionContours);
+                return;
+            }
+            case "gen_contour_polygon_xld":
+            {
+                Need(args, 3);
+                EdgePoint[][] polygonContour = Operators.GenContourPolygonXld(NumList(args[1]), NumList(args[2]));
+                Set(args[0], polygonContour);
+                ShowEdges(polygonContour);
+                return;
+            }
+            case "get_contour_xld":
+            {
+                Need(args, 3);
+                var contourPoints = Operators.GetContourXld(ContoursOf(args[0]));
+                Set(args[1], contourPoints.Row);
+                Set(args[2], contourPoints.Col);
+                return;
+            }
+            case "fit_line_contour_xld":
+            {
+                Need(args, 6);
+                ContourLineFit lineFit = Operators.FitLineContourXld(ContoursOf(args[0]));
+                Set(args[1], lineFit.Lines);
+                Set(args[2], lineFit.RowBegin);
+                Set(args[3], lineFit.ColBegin);
+                Set(args[4], lineFit.RowEnd);
+                Set(args[5], lineFit.ColEnd);
+                ShowEdges(lineFit.Lines);
+                return;
+            }
+            case "fit_circle_contour_xld":
+            {
+                Need(args, 5);
+                ContourCircleFit circleFit = Operators.FitCircleContourXld(ContoursOf(args[0]));
+                Set(args[1], circleFit.Circles);
+                Set(args[2], circleFit.Row);
+                Set(args[3], circleFit.Column);
+                Set(args[4], circleFit.Radius);
+                ShowEdges(circleFit.Circles);
+                return;
+            }
+            case "fit_ellipse_contour_xld":
+            {
+                Need(args, 7);
+                ContourEllipseFit ellipseFit = Operators.FitEllipseContourXld(ContoursOf(args[0]));
+                Set(args[1], ellipseFit.Ellipses);
+                Set(args[2], ellipseFit.Row);
+                Set(args[3], ellipseFit.Column);
+                Set(args[4], ellipseFit.Phi);
+                Set(args[5], ellipseFit.Radius1);
+                Set(args[6], ellipseFit.Radius2);
+                ShowEdges(ellipseFit.Ellipses);
+                return;
+            }
+            case "fit_rectangle2_contour_xld":
+            {
+                Need(args, 7);
+                ContourRectangleFit rectangleFit = Operators.FitRectangle2ContourXld(ContoursOf(args[0]));
+                Set(args[1], rectangleFit.Rectangles);
+                Set(args[2], rectangleFit.Row);
+                Set(args[3], rectangleFit.Column);
+                Set(args[4], rectangleFit.Phi);
+                Set(args[5], rectangleFit.Length1);
+                Set(args[6], rectangleFit.Length2);
+                ShowEdges(rectangleFit.Rectangles);
+                return;
+            }
+            case "union_adjacent_contours_xld":
+            {
+                if (args.Length < 2 || args.Length > 4)
+                    throw new InvalidOperationException("參數個數不對");
+                double adjacentDist = args.Length > 2 ? Num(args[2]) : 10;
+                double adjacentAngle = args.Length > 3 ? Num(args[3]) : 0.5;
+                EdgePoint[][] adjacent = Operators.UnionAdjacentContoursXld(ContoursOf(args[0]), adjacentDist, adjacentAngle);
+                Set(args[1], adjacent);
+                ShowEdges(adjacent);
+                return;
+            }
+            case "union_collinear_contours_xld":
+            {
+                if (args.Length < 2 || args.Length > 4)
+                    throw new InvalidOperationException("參數個數不對");
+                double collinearDist = args.Length > 2 ? Num(args[2]) : 30;
+                double collinearAngle = args.Length > 3 ? Num(args[3]) : 0.26;
+                EdgePoint[][] collinear = Operators.UnionCollinearContoursXld(ContoursOf(args[0]), collinearDist, collinearAngle);
+                Set(args[1], collinear);
+                ShowEdges(collinear);
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }

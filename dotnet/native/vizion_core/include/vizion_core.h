@@ -2351,6 +2351,40 @@ VIZION_EXPORT int VIZION_CALL vizion_moments_region_2nd_invar(
 
 VIZION_EXPORT int VIZION_CALL vizion_feature_gray_selftest(void);
 
+/* Sobel 振幅。size 必須是 1 到 31 的奇數。sum_sqrt 非 0 用斜邊長，否則用絕對值和。輸出截到 0..255。 */
+VIZION_EXPORT int VIZION_CALL vizion_sobel_amp(
+    const uint8_t* gray, int width, int height, int size, int sum_sqrt, uint8_t* out);
+
+VIZION_EXPORT int VIZION_CALL vizion_sobel_amp_scalar(
+    const uint8_t* gray, int width, int height, int size, int sum_sqrt, uint8_t* out);
+
+/* 區域轉輪廓。mode 0 border、1 border_holes、2 center。cols/rows 傳 NULL 時只回傳點數與條數。 */
+VIZION_EXPORT int VIZION_CALL vizion_contour_region_xld(
+    const uint8_t* mask, int width, int height, int mode,
+    double* cols, double* rows, int* chain_len,
+    int point_capacity, int chain_capacity,
+    int* point_count, int* chain_count);
+
+/* 輪廓擬合橢圓。Phi 是長軸弳度。點少於 5 或擬合不出來回負值。 */
+VIZION_EXPORT int VIZION_CALL vizion_fit_ellipse_xld(
+    const double* cols, const double* rows, int count,
+    double* row, double* col, double* phi, double* radius1, double* radius2);
+
+/* 輪廓擬合旋轉矩形。Length1、Length2 是半長。點少於 3 回負值。 */
+VIZION_EXPORT int VIZION_CALL vizion_fit_rectangle2_xld(
+    const double* cols, const double* rows, int count,
+    double* row, double* col, double* phi, double* length1, double* length2);
+
+/* 合併靠近的輪廓。collinear 非 0 時空隙方向也要一致。閉合輪廓不參與合併。 */
+VIZION_EXPORT int VIZION_CALL vizion_union_contours_xld(
+    const double* cols, const double* rows, const int* chain_len, int chain_count,
+    double max_dist, double max_angle, int collinear,
+    double* out_cols, double* out_rows, int* out_chain_len,
+    int point_capacity, int chain_capacity,
+    int* point_count, int* out_chain_count);
+
+VIZION_EXPORT int VIZION_CALL vizion_contour_xld_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);
 
 #ifdef __cplusplus
