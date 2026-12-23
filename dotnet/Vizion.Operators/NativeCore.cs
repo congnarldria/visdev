@@ -6867,4 +6867,179 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_metrology_contour_ellipse(double row, double column, double phi, double radius1, double radius2, double resolution, double[]? outRows, double[]? outCols, int capacity, out int written);
+
+    public static bool TryMeasureProfile(byte[] gray, byte[]? domain, int width, int height, int kind, double row, double column, double phi, double length1, double length2, double extent, int interpolation, out double[] profile)
+    {
+        profile = Array.Empty<double>();
+        if (!IsLoaded || !UseNative || gray == null || width < 2 || height < 2)
+            return false;
+        try
+        {
+            int probe = vizion_measure_profile(gray, domain, width, height, kind, row, column, phi, length1, length2, extent, interpolation, null, 0, out int count);
+            if (probe != -2 || count < 1)
+                return false;
+            profile = new double[count];
+            if (vizion_measure_profile(gray, domain, width, height, kind, row, column, phi, length1, length2, extent, interpolation, profile, count, out int written) != 0 || written != count)
+                return false;
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryMeasureThresh(byte[] gray, byte[]? domain, int width, int height, int kind, double row, double column, double phi, double length1, double length2, double extent, int interpolation, double sigma, double threshold, int select, out MeasureThreshResult result)
+    {
+        result = new MeasureThreshResult(Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>());
+        if (!IsLoaded || !UseNative || gray == null || width < 2 || height < 2)
+            return false;
+        try
+        {
+            int probe = vizion_measure_thresh(gray, domain, width, height, kind, row, column, phi, length1, length2, extent, interpolation, sigma, threshold, select, null, null, null, 0, out int count);
+            if (probe == -1 || count < 0)
+                return false;
+            if (count == 0)
+                return probe == 0 || probe == -2;
+            if (probe != -2)
+                return false;
+            var rows = new double[count];
+            var cols = new double[count];
+            var dists = new double[count];
+            if (vizion_measure_thresh(gray, domain, width, height, kind, row, column, phi, length1, length2, extent, interpolation, sigma, threshold, select, rows, cols, dists, count, out int written) != 0 || written != count)
+                return false;
+            result = new MeasureThreshResult(rows, cols, dists);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryMeasurePosArc(byte[] gray, byte[]? domain, int width, int height, MeasureArc handle, int interpolation, double sigma, double threshold, int transition, int select, out MeasurePosResult result)
+    {
+        result = new MeasurePosResult(Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>());
+        if (!IsLoaded || !UseNative || gray == null || handle == null || width < 2 || height < 2)
+            return false;
+        try
+        {
+            int probe = vizion_measure_pos_arc(gray, domain, width, height, handle.Row, handle.Column, handle.Radius, handle.AngleStart, handle.AngleExtent, handle.Annulus, interpolation, sigma, threshold, transition, select, null, null, null, null, 0, out int count);
+            if (probe == -1 || count < 0)
+                return false;
+            if (count == 0)
+                return probe == 0 || probe == -2;
+            if (probe != -2)
+                return false;
+            var rows = new double[count];
+            var columns = new double[count];
+            var amplitudes = new double[count];
+            var distances = new double[count];
+            if (vizion_measure_pos_arc(gray, domain, width, height, handle.Row, handle.Column, handle.Radius, handle.AngleStart, handle.AngleExtent, handle.Annulus, interpolation, sigma, threshold, transition, select, rows, columns, amplitudes, distances, count, out int written) != 0 || written != count)
+                return false;
+            result = new MeasurePosResult(rows, columns, amplitudes, distances);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryMeasurePairsArc(byte[] gray, byte[]? domain, int width, int height, MeasureArc handle, int interpolation, double sigma, double threshold, int transition, int select, out MeasurePairsResult result)
+    {
+        result = new MeasurePairsResult(Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>());
+        if (!IsLoaded || !UseNative || gray == null || handle == null || width < 2 || height < 2)
+            return false;
+        try
+        {
+            int probe = vizion_measure_pairs_arc(gray, domain, width, height, handle.Row, handle.Column, handle.Radius, handle.AngleStart, handle.AngleExtent, handle.Annulus, interpolation, sigma, threshold, transition, select, null, null, null, null, null, null, null, null, 0, out int count);
+            if (probe == -1 || count < 0)
+                return false;
+            if (count == 0)
+                return probe == 0 || probe == -2;
+            if (probe != -2)
+                return false;
+            var row1 = new double[count];
+            var col1 = new double[count];
+            var amp1 = new double[count];
+            var row2 = new double[count];
+            var col2 = new double[count];
+            var amp2 = new double[count];
+            var intra = new double[count];
+            var inter = new double[count];
+            if (vizion_measure_pairs_arc(gray, domain, width, height, handle.Row, handle.Column, handle.Radius, handle.AngleStart, handle.AngleExtent, handle.Annulus, interpolation, sigma, threshold, transition, select, row1, col1, amp1, row2, col2, amp2, intra, inter, count, out int written) != 0 || written != count)
+                return false;
+            result = new MeasurePairsResult(row1, col1, amp1, row2, col2, amp2, intra, inter);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryFunctValues(double[] x, double[] y, double[] query, int border, out double[] values)
+    {
+        values = Array.Empty<double>();
+        if (!IsLoaded || !UseNative || x == null || y == null || query == null)
+            return false;
+        try
+        {
+            values = new double[query.Length];
+            int code = vizion_funct_values(x, y, x.Length, query, query.Length, border, values);
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryFunctSample(double[] x, double[] y, double xMin, double xMax, double xStep, int border, out double[] values)
+    {
+        values = Array.Empty<double>();
+        if (!IsLoaded || !UseNative || x == null || y == null)
+            return false;
+        try
+        {
+            int probe = vizion_funct_sample(x, y, x.Length, xMin, xMax, xStep, border, null, 0, out int count);
+            if (probe != -2 || count < 1)
+                return false;
+            values = new double[count];
+            return vizion_funct_sample(x, y, x.Length, xMin, xMax, xStep, border, values, count, out int written) == 0 && written == count;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryFunctZeros(double[] x, double[] y, out double[] zeros)
+    {
+        zeros = Array.Empty<double>();
+        if (!IsLoaded || !UseNative || x == null || y == null)
+            return false;
+        try
+        {
+            int probe = vizion_funct_zeros(x, y, x.Length, null, 0, out int count);
+            if (count == 0)
+                return probe == 0 || probe == -2;
+            if (probe != -2 || count < 0)
+                return false;
+            zeros = new double[count];
+            return vizion_funct_zeros(x, y, x.Length, zeros, count, out int written) == 0 && written == count;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_measure_profile(byte[] gray, byte[]? domain, int width, int height, int kind, double row, double column, double phi, double length1, double length2, double extent, int interpolation, double[]? profile, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_measure_thresh(byte[] gray, byte[]? domain, int width, int height, int kind, double row, double column, double phi, double length1, double length2, double extent, int interpolation, double sigma, double threshold, int select, double[]? outRows, double[]? outCols, double[]? outDists, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_measure_pos_arc(byte[] gray, byte[]? domain, int width, int height, double row, double column, double radius, double angleStart, double angleExtent, double annulus, int interpolation, double sigma, double threshold, int transition, int select, double[]? outRows, double[]? outColumns, double[]? outAmps, double[]? outDists, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_measure_pairs_arc(byte[] gray, byte[]? domain, int width, int height, double row, double column, double radius, double angleStart, double angleExtent, double annulus, int interpolation, double sigma, double threshold, int transition, int select, double[]? outRow1, double[]? outCol1, double[]? outAmp1, double[]? outRow2, double[]? outCol2, double[]? outAmp2, double[]? outIntra, double[]? outInter, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_funct_values(double[] x, double[] y, int n, double[] query, int qn, int border, double[] output);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_funct_sample(double[] x, double[] y, int n, double xMin, double xMax, double xStep, int border, double[]? output, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_funct_zeros(double[] x, double[] y, int n, double[]? output, int capacity, out int written);
 }

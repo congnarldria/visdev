@@ -3237,6 +3237,74 @@ sealed class ProgramRun
                 ShowEdges(contours);
                 return;
             }
+            case "clear_metrology_model":
+            {
+                Need(args, 1);
+                Operators.ClearMetrologyModel(MetrologyOf(args[0]));
+                return;
+            }
+            case "gen_measure_arc":
+            {
+                string[] filled = FillGauge(args, 9, 10, 1, "'bilinear'");
+                Set(filled[9], Operators.GenMeasureArc(Num(filled[0]), Num(filled[1]), Num(filled[2]), Num(filled[3]), Num(filled[4]), Num(filled[5]), (int)Math.Round(Num(filled[6]), MidpointRounding.ToEven), (int)Math.Round(Num(filled[7]), MidpointRounding.ToEven), Word(filled[8])));
+                return;
+            }
+            case "measure_projection":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.MeasureProjection(ImageOf(args[0]), MeasureOf(args[1])));
+                return;
+            }
+            case "measure_thresh":
+            {
+                string[] filled = FillGauge(args, 7, 8, 3, "'all'");
+                var thresh = Operators.MeasureThresh(ImageOf(filled[0]), MeasureOf(filled[1]), Num(filled[2]), Num(filled[3]), Word(filled[4]));
+                Set(filled[5], thresh.Rows);
+                Set(filled[6], thresh.Columns);
+                Set(filled[7], thresh.Distances);
+                return;
+            }
+            case "translate_measure":
+            {
+                Need(args, 3);
+                Operators.TranslateMeasure(MeasureOf(args[0]), Num(args[1]), Num(args[2]));
+                return;
+            }
+            case "create_funct_1d_pairs":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.CreateFunct1DPairs(NumList(args[0]), NumList(args[1])));
+                return;
+            }
+            case "get_y_value_funct_1d":
+            {
+                string[] filled = FillGauge(args, 3, 4, 1, "'constant'");
+                double[] query = NumList(filled[1]);
+                double[] values = Operators.GetYValueFunct1D(FunctOf(filled[0]), query, Word(filled[2]));
+                if (values.Length == 1 && FunctQueryIsScalar(filled[1]))
+                    Set(filled[3], values[0]);
+                else
+                    Set(filled[3], values);
+                return;
+            }
+            case "sample_funct_1d":
+            {
+                string[] filled = FillGauge(args, 5, 6, 1, "'constant'");
+                Set(filled[5], Operators.SampleFunct1D(FunctOf(filled[0]), Num(filled[1]), Num(filled[2]), Num(filled[3]), Word(filled[4])));
+                return;
+            }
+            case "zero_crossings_funct_1d":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.ZeroCrossingsFunct1D(FunctOf(args[0])));
+                return;
+            }
+            case "create_funct_1d_array":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.CreateFunct1DArray(NumList(args[0])));
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }
@@ -3334,11 +3402,26 @@ sealed class ProgramRun
         throw new InvalidOperationException(token + " 必須是影像");
     }
 
-    MeasureRectangle2 MeasureOf(string token)
+    MeasureObject MeasureOf(string token)
     {
-        if (Eval(token) is MeasureRectangle2 handle)
+        if (Eval(token) is MeasureObject handle)
             return handle;
-        throw new InvalidOperationException(token + " 必須是 gen_measure_rectangle2 建立的量測矩形");
+        throw new InvalidOperationException(token + " 必須是 gen_measure_rectangle2 或 gen_measure_arc 建立的量測");
+    }
+
+    Funct1D FunctOf(string token)
+    {
+        if (Eval(token) is Funct1D handle)
+            return handle;
+        throw new InvalidOperationException(token + " 必須是 create_funct_1d_pairs 建立的函數");
+    }
+
+    bool FunctQueryIsScalar(string token)
+    {
+        string text = token.Trim();
+        if (text.Length >= 2 && text[0] == '[')
+            return false;
+        return Eval(token) is double;
     }
 
     MetrologyModel MetrologyOf(string token)

@@ -1703,6 +1703,53 @@ VIZION_EXPORT int VIZION_CALL vizion_metrology_contour_ellipse(
     double row, double column, double phi, double radius1, double radius2, double resolution,
     double* out_rows, double* out_cols, int capacity, int* written);
 
+/* 讀出量測矩形或圓弧的灰階剖面。kind 0 是矩形，1 是圓弧。 */
+VIZION_EXPORT int VIZION_CALL vizion_measure_profile(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    int kind, double row, double column, double phi, double length1, double length2, double extent,
+    int interpolation, double* profile, int capacity, int* written);
+
+/* 剖面灰階跨過門檻的位置。select 0 全部、1 第一個、2 最後一個。 */
+VIZION_EXPORT int VIZION_CALL vizion_measure_thresh(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    int kind, double row, double column, double phi, double length1, double length2, double extent,
+    int interpolation, double sigma, double threshold, int select,
+    double* out_rows, double* out_cols, double* out_dists, int capacity, int* written);
+
+/* 沿量測弧找邊緣。 */
+VIZION_EXPORT int VIZION_CALL vizion_measure_pos_arc(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row, double column, double radius, double angle_start, double angle_extent, double annulus,
+    int interpolation, double sigma, double threshold, int transition, int select,
+    double* out_rows, double* out_columns, double* out_amps, double* out_dists,
+    int capacity, int* written);
+
+/* 沿量測弧找成對邊緣。 */
+VIZION_EXPORT int VIZION_CALL vizion_measure_pairs_arc(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row, double column, double radius, double angle_start, double angle_extent, double annulus,
+    int interpolation, double sigma, double threshold, int transition, int select,
+    double* out_row1, double* out_col1, double* out_amp1,
+    double* out_row2, double* out_col2, double* out_amp2,
+    double* out_intra, double* out_inter,
+    int capacity, int* written);
+
+/* 讀一維函數。border 0 constant、1 zero、2 mirror、3 cyclic、4 error。 */
+VIZION_EXPORT int VIZION_CALL vizion_funct_values(
+    const double* x, const double* y, int n,
+    const double* query, int qn, int border, double* out);
+
+/* 等間隔取樣一維函數。 */
+VIZION_EXPORT int VIZION_CALL vizion_funct_sample(
+    const double* x, const double* y, int n,
+    double x_min, double x_max, double x_step, int border,
+    double* out, int capacity, int* written);
+
+/* 找一維函數的零點。 */
+VIZION_EXPORT int VIZION_CALL vizion_funct_zeros(
+    const double* x, const double* y, int n,
+    double* out, int capacity, int* written);
+
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);
 
 #ifdef __cplusplus

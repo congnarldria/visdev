@@ -2329,6 +2329,38 @@ int vizion_gauge_selftest(void)
                 if (fabs(col1[0] - 69.5) > 1e-6 || fabs(intra[0] - 40.0) > 1e-6)
                     return 41;
             }
+            {
+                uint8_t ramp[60 * 80];
+                double profile[64];
+                double hit_row[8], hit_col[8], hit_dist[8];
+                double xs[2] = {0.0, 2.0};
+                double ys[2] = {10.0, 30.0};
+                double query[1] = {1.0};
+                double value[1];
+                double zeros[4];
+                int profile_n = 0;
+                int hit_n = 0;
+                int zero_n = 0;
+                int pixel;
+                for (pixel = 0; pixel < 60 * 80; pixel++)
+                    ramp[pixel] = (uint8_t)(pixel % 80);
+                if (vizion_measure_profile(ramp, 0, 80, 60, 0, 30, 40, 0, 10, 0, 0, 1, profile, 64, &profile_n) != 0 || profile_n != 41)
+                    return 42;
+                if (fabs(profile[0] - 30.0) > 1e-6 || fabs(profile[20] - 40.0) > 1e-6 || fabs(profile[40] - 50.0) > 1e-6)
+                    return 43;
+                if (vizion_measure_thresh(ramp, 0, 80, 60, 0, 30, 40, 0, 10, 0, 0, 1, 0, 40, 0, hit_row, hit_col, hit_dist, 8, &hit_n) != 0 || hit_n < 1)
+                    return 44;
+                if (fabs(hit_row[0] - 30.0) > 1e-4 || fabs(hit_col[0] - 40.0) > 1e-4 || fabs(hit_dist[0] - 10.0) > 1e-4)
+                    return 45;
+                if (vizion_measure_profile(ramp, 0, 80, 60, 1, 30, 40, 0, 10, 0, GAUGE_PI, 1, profile, 64, &profile_n) != 0 || profile_n != 63)
+                    return 46;
+                if (vizion_funct_values(xs, ys, 2, query, 1, 0, value) != 0 || fabs(value[0] - 20.0) > 1e-12)
+                    return 47;
+                ys[0] = -1.0;
+                ys[1] = 1.0;
+                if (vizion_funct_zeros(xs, ys, 2, zeros, 4, &zero_n) != 0 || zero_n != 1 || fabs(zeros[0] - 1.0) > 1e-12)
+                    return 48;
+            }
         }
     }
     return 0;

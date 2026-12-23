@@ -37,44 +37,47 @@ public sealed class MetrologyModel
 
 public static partial class Operators
 {
-    /// <summary>沿量測矩形找成對邊緣。找不到時回傳空陣列。</summary>
+    /// <summary>沿量測矩形或量測弧找成對邊緣。找不到時回傳空陣列。</summary>
     /// <remarks>
     /// 成對量測。原理：先用 Transition all 找出全部邊緣，再把梯度方向相反的相鄰兩點配成一對。Transition 決定這一對的第一個邊緣是正、負或都可以。IntraDistance 是這一對兩個邊緣的距離。第一對的 InterDistance 是離起點的距離，其後是前一對終點到這一對起點。找不到配對時回傳空陣列，不會中斷。
-    /// 用途：量亮條或暗條的兩個邊，以及條與條之間的空隙。用法：給影像、量測矩形、Sigma、Threshold、Transition 與 Select。
+    /// 用途：量亮條或暗條的兩個邊，以及條與條之間的空隙。用法：給影像、量測矩形或量測弧、Sigma、Threshold、Transition 與 Select。
     /// </remarks>
     /// <example>
     /// <code>Vizion.measure_pairs (Image, MeasureHandle, 1, 20, 'positive', 'all', Row1, Col1, Amp1, Row2, Col2, Amp2, Intra, Inter)</code>
     /// </example>
     /// <param name="image">灰階或彩色影像。</param>
-    /// <param name="handle">gen_measure_rectangle2 建立且尚未關閉的量測矩形。</param>
+    /// <param name="handle">gen_measure_rectangle2 或 gen_measure_arc 建立且尚未關閉的量測。</param>
     /// <param name="sigma">剖面平滑，單位是像素。</param>
     /// <param name="threshold">梯度門檻，灰階。</param>
     /// <param name="transition">all、positive 或 negative。決定這一對的第一個邊緣。</param>
     /// <param name="select">all、first、last 或 best。</param>
     /// <returns>每一對兩個邊緣的列、行、梯度，以及對內距離與對間距離。</returns>
-    public static MeasurePairsResult MeasurePairs(ImageBuffer image, MeasureRectangle2 handle, double sigma, double threshold, string transition, string select)
+    public static MeasurePairsResult MeasurePairs(ImageBuffer image, MeasureObject handle, double sigma, double threshold, string transition, string select)
     {
         if (image == null)
             throw new ArgumentNullException(nameof(image));
         if (handle == null)
-            throw new ArgumentException("MeasureHandle 必須是 gen_measure_rectangle2 建立的量測矩形");
+            throw new ArgumentException("MeasureHandle 必須是 gen_measure_rectangle2 或 gen_measure_arc 建立的量測");
         if (handle.Closed)
             throw new InvalidOperationException("量測物件已經 close_measure");
         if (image.Width != handle.Width || image.Height != handle.Height)
-            throw new InvalidOperationException($"影像是 {image.Width}×{image.Height}，量測矩形 是 {handle.Width}×{handle.Height}");
+            throw new InvalidOperationException($"影像是 {image.Width}×{image.Height}，量測 是 {handle.Width}×{handle.Height}");
         int transitionCode = GaugeTransition(transition);
         int selectCode = GaugeSelect(select);
-        int interpolation = handle.Interpolation switch
-        {
-            "nearest_neighbor" => 0,
-            "bicubic" => 2,
-            _ => 1,
-        };
+        int interpolation = MeasureInterpolation(handle.Interpolation);
         byte[] gray = image.GrayBytes();
         byte[]? domain = image.Domain == null ? null : GaugeMask(image.Domain, image.Width, image.Height);
-        if (NativeCore.TryMeasurePairs(gray, domain, image.Width, image.Height, handle, interpolation, sigma, threshold, transitionCode, selectCode, out MeasurePairsResult native))
+        if (handle is MeasureArc arc)
+        {
+            if (NativeCore.TryMeasurePairsArc(gray, domain, image.Width, image.Height, arc, interpolation, sigma, threshold, transitionCode, selectCode, out MeasurePairsResult arcNative))
+                return arcNative;
+            return MeasurePairsArcManaged(gray, domain, image.Width, image.Height, arc, interpolation, sigma, threshold, transitionCode, selectCode);
+        }
+        if (handle is not MeasureRectangle2 rect)
+            throw new ArgumentException("MeasureHandle 必須是 gen_measure_rectangle2 或 gen_measure_arc 建立的量測");
+        if (NativeCore.TryMeasurePairs(gray, domain, image.Width, image.Height, rect, interpolation, sigma, threshold, transitionCode, selectCode, out MeasurePairsResult native))
             return native;
-        return MeasurePairsManaged(gray, domain, image.Width, image.Height, handle, interpolation, sigma, threshold, transitionCode, selectCode);
+        return MeasurePairsManaged(gray, domain, image.Width, image.Height, rect, interpolation, sigma, threshold, transitionCode, selectCode);
     }
 
     /// <summary>建立空的計量模型。接著設定影像大小，加入直線、圓或橢圓，再套用。</summary>
@@ -301,13 +304,13 @@ public static partial class Operators
         return contours;
     }
 
-    /// <summary>清除計量模型。物件和結果都會清掉。這支只給檢查用，Photonix 這一批還沒接上 clear_metrology_model。</summary>
+    /// <summary>清除計量模型。物件和結果都會清掉。之後不能再套用或讀結果。</summary>
     /// <remarks>
-    /// 計量模型的清除。原理：清掉物件並標成已關閉。之後套用或讀結果會失敗。
-    /// 用途：確認清除後的控制代碼不能再使用。用法：把計量模型交進來。
+    /// 計量模型的清除。原理：清掉物件並標成已關閉。變數還在。已經清除的模型再清一次仍然成功，和參考實作相同。清除後套用、讀結果或改影像尺寸會失敗。
+    /// 用途：結束這個計量模型，避免後面誤用。用法：把 create_metrology_model 得到的控制代碼交進來。
     /// </remarks>
     /// <example>
-    /// <code>Operators.ClearMetrologyModel(model);</code>
+    /// <code>Vizion.clear_metrology_model (MetrologyHandle)</code>
     /// </example>
     /// <param name="handle">create_metrology_model 建立的計量模型。</param>
     public static void ClearMetrologyModel(MetrologyModel handle)

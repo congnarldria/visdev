@@ -1,25 +1,19 @@
 namespace Vizion;
 
-/// <summary>gen_measure_rectangle2 建立的量測矩形。關閉後不能再拿來找邊緣。</summary>
-public sealed class MeasureRectangle2
+/// <summary>量測矩形或量測弧。關閉後不能再拿來量。</summary>
+public abstract class MeasureObject
 {
-    public MeasureRectangle2(double row, double column, double phi, double length1, double length2, int width, int height, string interpolation)
+    protected MeasureObject(double row, double column, int width, int height, string interpolation)
     {
         Row = row;
         Column = column;
-        Phi = phi;
-        Length1 = length1;
-        Length2 = length2;
         Width = width;
         Height = height;
         Interpolation = interpolation;
     }
 
-    public double Row { get; }
-    public double Column { get; }
-    public double Phi { get; }
-    public double Length1 { get; }
-    public double Length2 { get; }
+    public double Row { get; internal set; }
+    public double Column { get; internal set; }
     public int Width { get; }
     public int Height { get; }
     public string Interpolation { get; }
@@ -27,6 +21,55 @@ public sealed class MeasureRectangle2
 
     internal void Close() => Closed = true;
 }
+
+/// <summary>gen_measure_rectangle2 建立的量測矩形。關閉後不能再拿來找邊緣。</summary>
+public sealed class MeasureRectangle2 : MeasureObject
+{
+    public MeasureRectangle2(double row, double column, double phi, double length1, double length2, int width, int height, string interpolation)
+        : base(row, column, width, height, interpolation)
+    {
+        Phi = phi;
+        Length1 = length1;
+        Length2 = length2;
+    }
+
+    public double Phi { get; }
+    public double Length1 { get; }
+    public double Length2 { get; }
+}
+
+/// <summary>gen_measure_arc 建立的量測弧。關閉後不能再拿來量。</summary>
+public sealed class MeasureArc : MeasureObject
+{
+    public MeasureArc(double row, double column, double radius, double angleStart, double angleExtent, double annulus, int width, int height, string interpolation)
+        : base(row, column, width, height, interpolation)
+    {
+        Radius = radius;
+        AngleStart = angleStart;
+        AngleExtent = angleExtent;
+        Annulus = annulus;
+    }
+
+    public double Radius { get; }
+    public double AngleStart { get; }
+    public double AngleExtent { get; }
+    public double Annulus { get; }
+}
+
+/// <summary>create_funct_1d_pairs 或 create_funct_1d_array 建立的一維函數。</summary>
+public sealed class Funct1D
+{
+    public Funct1D(double[] x, double[] y)
+    {
+        X = x;
+        Y = y;
+    }
+
+    public double[] X { get; }
+    public double[] Y { get; }
+}
+
+public readonly record struct MeasureThreshResult(double[] Rows, double[] Columns, double[] Distances);
 
 public readonly record struct LinePositionResult(double RowCenter, double ColumnCenter, double Length, double Phi);
 
@@ -251,63 +294,73 @@ public static partial class Operators
         return new MeasureRectangle2(row, column, phi, length1, length2, width, height, mode);
     }
 
-    /// <summary>關閉量測矩形。關閉後 measure_pos 與 measure_pairs 會失敗。</summary>
+    /// <summary>關閉量測矩形或量測弧。關閉後再量會失敗。</summary>
     /// <remarks>
-    /// 量測矩形的關閉。原理：只改控制代碼的狀態，不釋放影像。變數還在，只是不能再量。已經關閉的控制代碼再關一次會失敗。
-    /// 用途：結束這條量測帶，避免後面誤用。用法：把 gen_measure_rectangle2 得到的控制代碼交進來。
+    /// 量測物件的關閉。原理：只改控制代碼的狀態，不釋放影像。變數還在，只是不能再量。已經關閉的控制代碼再關一次會失敗。矩形和圓弧都可以關。
+    /// 用途：結束這條量測，避免後面誤用。用法：把 gen_measure_rectangle2 或 gen_measure_arc 得到的控制代碼交進來。
     /// </remarks>
     /// <example>
     /// <code>Vizion.close_measure (MeasureHandle)</code>
     /// </example>
-    /// <param name="handle">gen_measure_rectangle2 建立的量測矩形。</param>
-    public static void CloseMeasure(MeasureRectangle2 handle)
+    /// <param name="handle">gen_measure_rectangle2 或 gen_measure_arc 建立的量測。</param>
+    public static void CloseMeasure(MeasureObject handle)
     {
         if (handle == null)
-            throw new ArgumentException("MeasureHandle 必須是 gen_measure_rectangle2 建立的量測矩形");
+            throw new ArgumentException("MeasureHandle 必須是 gen_measure_rectangle2 或 gen_measure_arc 建立的量測");
         if (handle.Closed)
             throw new InvalidOperationException("量測物件已經 close_measure");
         handle.Close();
     }
 
-    /// <summary>沿量測矩形找邊緣。找不到時回傳空陣列。Select 的 best 是振幅最大的一個。</summary>
+    /// <summary>沿量測矩形或量測弧找邊緣。找不到時回傳空陣列。Select 的 best 是振幅最大的一個。</summary>
     /// <remarks>
-    /// 量測邊緣。原理：沿矩形長軸以 0.5 像素取樣，並在 Length2 寬度裡平均。影像外或定義域外的點不列入平均。剖面再以 0.5 的步長重取，平滑後用中央差分找梯度峰，拋物線收到次像素。第一個 Distance 是離起點的距離，其後是相鄰邊緣的間距。找不到邊緣時回傳空陣列。控制代碼無效、已關閉，或影像尺寸和建立時不同，會失敗。
-    /// 用途：在一條量測帶上找出邊緣位置、梯度與間距。用法：給影像、量測矩形、Sigma、Threshold、Transition 與 Select。
+    /// 量測邊緣。原理：沿矩形長軸或圓弧以 0.5 像素取樣，並在 Length2 或 AnnulusRadius 寬度裡平均。影像外或定義域外的點不列入平均。剖面再以 0.5 的步長重取，平滑後用中央差分找梯度峰，拋物線收到次像素。第一個 Distance 是離起點的距離，其後是相鄰邊緣的間距。找不到邊緣時回傳空陣列。控制代碼無效、已關閉，或影像尺寸和建立時不同，會失敗。
+    /// 用途：在一條量測帶或圓弧上找出邊緣位置、梯度與間距。用法：給影像、量測控制代碼、Sigma、Threshold、Transition 與 Select。
     /// </remarks>
     /// <example>
     /// <code>Vizion.measure_pos (Image, MeasureHandle, 1, 20, 'all', 'all', RowEdge, ColumnEdge, Amplitude, Distance)</code>
     /// </example>
     /// <param name="image">灰階或彩色影像。</param>
-    /// <param name="handle">gen_measure_rectangle2 建立且尚未關閉的量測矩形。</param>
+    /// <param name="handle">gen_measure_rectangle2 或 gen_measure_arc 建立且尚未關閉的量測。</param>
     /// <param name="sigma">剖面平滑，單位是像素。</param>
     /// <param name="threshold">梯度門檻，灰階。</param>
     /// <param name="transition">all、positive 或 negative。</param>
     /// <param name="select">all、first、last 或 best。</param>
     /// <returns>邊緣的列、行、梯度與距離。</returns>
-    public static MeasurePosResult MeasurePos(ImageBuffer image, MeasureRectangle2 handle, double sigma, double threshold, string transition, string select)
+    public static MeasurePosResult MeasurePos(ImageBuffer image, MeasureObject handle, double sigma, double threshold, string transition, string select)
     {
         if (image == null)
             throw new ArgumentNullException(nameof(image));
         if (handle == null)
-            throw new ArgumentException("MeasureHandle 必須是 gen_measure_rectangle2 建立的量測矩形");
+            throw new ArgumentException("MeasureHandle 必須是 gen_measure_rectangle2 或 gen_measure_arc 建立的量測");
         if (handle.Closed)
             throw new InvalidOperationException("量測物件已經 close_measure");
         if (image.Width != handle.Width || image.Height != handle.Height)
-            throw new InvalidOperationException($"影像是 {image.Width}×{image.Height}，量測矩形 是 {handle.Width}×{handle.Height}");
+            throw new InvalidOperationException($"影像是 {image.Width}×{image.Height}，量測 是 {handle.Width}×{handle.Height}");
         int transitionCode = GaugeTransition(transition);
         int selectCode = GaugeSelect(select);
-        int interpolation = handle.Interpolation switch
-        {
-            "nearest_neighbor" => 0,
-            "bicubic" => 2,
-            _ => 1,
-        };
+        int interpolation = MeasureInterpolation(handle.Interpolation);
         byte[] gray = image.GrayBytes();
         byte[]? domain = image.Domain == null ? null : GaugeMask(image.Domain, image.Width, image.Height);
-        if (NativeCore.TryMeasurePos(gray, domain, image.Width, image.Height, handle, interpolation, sigma, threshold, transitionCode, selectCode, out MeasurePosResult native))
+        if (handle is MeasureArc arc)
+        {
+            if (NativeCore.TryMeasurePosArc(gray, domain, image.Width, image.Height, arc, interpolation, sigma, threshold, transitionCode, selectCode, out MeasurePosResult arcNative))
+                return arcNative;
+            return MeasurePosArcManaged(gray, domain, image.Width, image.Height, arc, interpolation, sigma, threshold, transitionCode, selectCode);
+        }
+        if (handle is not MeasureRectangle2 rect)
+            throw new ArgumentException("MeasureHandle 必須是 gen_measure_rectangle2 或 gen_measure_arc 建立的量測");
+        if (NativeCore.TryMeasurePos(gray, domain, image.Width, image.Height, rect, interpolation, sigma, threshold, transitionCode, selectCode, out MeasurePosResult native))
             return native;
-        return MeasurePosManaged(gray, domain, image.Width, image.Height, handle, interpolation, sigma, threshold, transitionCode, selectCode);
+        return MeasurePosManaged(gray, domain, image.Width, image.Height, rect, interpolation, sigma, threshold, transitionCode, selectCode);
     }
+
+    internal static int MeasureInterpolation(string interpolation) => interpolation switch
+    {
+        "nearest_neighbor" => 0,
+        "bicubic" => 2,
+        _ => 1,
+    };
 
     static LinePositionResult LinePositionManaged(double row1, double column1, double row2, double column2)
     {

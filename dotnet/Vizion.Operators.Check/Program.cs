@@ -7542,9 +7542,88 @@ static void CompareGauge()
     Operators.AddMetrologyObjectLineMeasure(blankMetro, 10, 10, 10, 80, 8, 1, 1, 20, "", "");
     ExpectGaugeThrow(() => Operators.ApplyMetrologyModel(ImageBuffer.Gray(200, 80, Enumerable.Repeat((byte)40, 200 * 80).ToArray()), blankMetro), "找不到足夠的邊緣");
     Operators.ClearMetrologyModel(metro);
+    Operators.ClearMetrologyModel(metro);
+    ExpectGaugeThrow(() => Operators.ClearMetrologyModel(null!), "MetrologyHandle");
     ExpectGaugeThrow(() => Operators.ApplyMetrologyModel(metroImage, metro), "clear_metrology_model");
     ExpectGaugeThrow(() => Operators.GetMetrologyObjectResult(metro, "0", "all", "result_type", "all_param"), "clear_metrology_model");
     ExpectGaugeThrow(() => Operators.SetMetrologyModelImageSize(metro, 200, 80), "clear_metrology_model");
+
+    var rampBytes = new byte[60 * 80];
+    for (int pixel = 0; pixel < rampBytes.Length; pixel++)
+        rampBytes[pixel] = (byte)(pixel % 80);
+    var ramp = ImageBuffer.Gray(80, 60, rampBytes);
+    var profileRect = Operators.GenMeasureRectangle2(30, 40, 0, 10, 0, 80, 60, "bilinear");
+    double[] profile = Operators.MeasureProjection(ramp, profileRect);
+    if (profile.Length != 41)
+        throw new InvalidOperationException($"矩形剖面應有 41 點，得到 {profile.Length}");
+    ExpectGaugeNear("剖面起點", profile[0], 30, 1e-6);
+    ExpectGaugeNear("剖面中點", profile[20], 40, 1e-6);
+    ExpectGaugeNear("剖面終點", profile[40], 50, 1e-6);
+    var thresh = Operators.MeasureThresh(ramp, profileRect, 0, 40, "all");
+    if (thresh.Rows.Length < 1)
+        throw new InvalidOperationException("剖面應跨過門檻 40");
+    ExpectGaugeNear("門檻列", thresh.Rows[0], 30, 1e-4);
+    ExpectGaugeNear("門檻行", thresh.Columns[0], 40, 1e-4);
+    ExpectGaugeNear("門檻距離", thresh.Distances[0], 10, 1e-4);
+    Operators.TranslateMeasure(profileRect, 30, 50);
+    double[] moved = Operators.MeasureProjection(ramp, profileRect);
+    ExpectGaugeNear("平移後剖面起點", moved[0], 40, 1e-6);
+    ExpectGaugeNear("平移後剖面終點", moved[^1], 60, 1e-6);
+    ExpectGaugeThrow(() => Operators.GenMeasureArc(30, 40, -1, 0, Math.PI, 0, 80, 60, "bilinear"), "半徑");
+    ExpectGaugeThrow(() => Operators.GenMeasureArc(30, 40, 10, 0, 0, 0, 80, 60, "bilinear"), "AngleExtent");
+    ExpectGaugeThrow(() => Operators.GenMeasureArc(30, 40, 10, 0, Math.PI, -1, 80, 60, "bilinear"), "AnnulusRadius");
+    var arc = Operators.GenMeasureArc(30, 40, 10, 0, Math.PI, 0, 80, 60, "bilinear");
+    double[] arcProfile = Operators.MeasureProjection(ramp, arc);
+    if (arcProfile.Length != 63)
+        throw new InvalidOperationException($"圓弧剖面應有 63 點，得到 {arcProfile.Length}");
+    ExpectGaugeNear("圓弧剖面起點", arcProfile[0], 50, 1e-4);
+    ExpectGaugeNear("圓弧剖面中點", arcProfile[31], 40, 1e-4);
+    ExpectGaugeNear("圓弧剖面終點", arcProfile[62], 30, 1e-4);
+    var outsideArc = Operators.GenMeasureArc(300, 400, 10, 0, Math.PI, 0, 80, 60, "bilinear");
+    if (Operators.MeasureProjection(ramp, outsideArc).Any(double.IsFinite))
+        throw new InvalidOperationException("圓弧整段落在影像外時剖面應是空值");
+    var arcStepBytes = new byte[60 * 80];
+    for (int pixel = 0; pixel < arcStepBytes.Length; pixel++)
+        arcStepBytes[pixel] = (byte)(pixel % 80 >= 40 ? 200 : 20);
+    var arcStep = ImageBuffer.Gray(80, 60, arcStepBytes);
+    var arcEdges = Operators.MeasurePos(arcStep, arc, 1, 8, "all", "all");
+    if (arcEdges.Rows.Length < 1)
+        throw new InvalidOperationException("圓弧 measure_pos 應找得到邊緣");
+    var arcPairs = Operators.MeasurePairs(arcStep, arc, 1, 8, "all", "all");
+    if (arcPairs.RowFirst.Length < 0)
+        throw new InvalidOperationException("圓弧 measure_pairs 應能執行");
+    Operators.CloseMeasure(arc);
+    ExpectGaugeThrow(() => Operators.MeasureProjection(ramp, arc), "close_measure");
+    ExpectGaugeThrow(() => Operators.TranslateMeasure(arc, 30, 40), "close_measure");
+    ExpectGaugeThrow(() => Operators.CloseMeasure(arc), "close_measure");
+    ExpectGaugeThrow(() => Operators.MeasureProjection(ramp, profileRect == null ? arc : Operators.GenMeasureRectangle2(30, 40, 0, 10, 0, 40, 40, "bilinear")), "影像是");
+
+    var curve = Operators.CreateFunct1DPairs(new[] { 0.0, 2.0 }, new[] { 10.0, 30.0 });
+    ExpectGaugeNear("函數中點", Operators.GetYValueFunct1D(curve, new[] { 1.0 }, "constant")[0], 20, 1e-12);
+    ExpectGaugeNear("函數左端 constant", Operators.GetYValueFunct1D(curve, new[] { -1.0 }, "constant")[0], 10, 1e-12);
+    ExpectGaugeNear("函數右端 zero", Operators.GetYValueFunct1D(curve, new[] { 3.0 }, "zero")[0], 0, 1e-12);
+    ExpectGaugeNear("函數 mirror", Operators.GetYValueFunct1D(curve, new[] { -1.0 }, "mirror")[0], 20, 1e-12);
+    ExpectGaugeNear("函數 cyclic", Operators.GetYValueFunct1D(curve, new[] { 3.0 }, "cyclic")[0], 20, 1e-12);
+    ExpectGaugeThrow(() => Operators.GetYValueFunct1D(curve, new[] { 3.0 }, "error"), "超出");
+    double[] sampled = Operators.SampleFunct1D(curve, 0, 2, 1, "constant");
+    if (sampled.Length != 3)
+        throw new InvalidOperationException("取樣應有 3 點");
+    ExpectGaugeNear("取樣中點", sampled[1], 20, 1e-12);
+    ExpectGaugeThrow(() => Operators.SampleFunct1D(curve, 0, 2, 0, "constant"), "XStep");
+    ExpectGaugeThrow(() => Operators.CreateFunct1DPairs(new[] { 0.0, 0.0 }, new[] { 1.0, 2.0 }), "嚴格遞增");
+    ExpectGaugeThrow(() => Operators.CreateFunct1DPairs(new[] { 0.0 }, new[] { 1.0 }), "至少要兩個點");
+    ExpectGaugeThrow(() => Operators.CreateFunct1DArray(new[] { 1.0 }), "至少要兩個數");
+    var lineFn = Operators.CreateFunct1DPairs(new[] { 0.0, 2.0 }, new[] { -1.0, 1.0 });
+    double[] zeros = Operators.ZeroCrossingsFunct1D(lineFn);
+    if (zeros.Length != 1)
+        throw new InvalidOperationException("直線函數應有一個零點");
+    ExpectGaugeNear("零點", zeros[0], 1, 1e-12);
+    var flatZero = Operators.CreateFunct1DPairs(new[] { 0.0, 1.0, 2.0 }, new[] { 0.0, 0.0, 0.0 });
+    double[] flatHits = Operators.ZeroCrossingsFunct1D(flatZero);
+    if (flatHits.Length != 1 || Math.Abs(flatHits[0]) > 1e-12)
+        throw new InvalidOperationException("連續 0 應只留下這一段的起點");
+    var arrayFn = Operators.CreateFunct1DArray(new[] { 4.0, 8.0, 6.0 });
+    ExpectGaugeNear("陣列函數中點", Operators.GetYValueFunct1D(arrayFn, new[] { 1.0 }, "constant")[0], 8, 1e-12);
 
     double nativeManaged = CompareGaugeNativeManaged(image, stepImage, near);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
@@ -7617,6 +7696,22 @@ static double CompareGaugeNativeManaged(ImageBuffer image, ImageBuffer stepImage
     Operators.AddMetrologyObjectLineMeasure(managedMetro, 40, 30, 40, 160, 12, 2, 1, 20, "", "");
     Operators.ApplyMetrologyModel(managedMetroImage, managedMetro);
     var managedLineParam = Operators.GetMetrologyObjectResult(managedMetro, "0", "all", "result_type", "all_param");
+    var managedRampBytes = new byte[60 * 80];
+    for (int pixel = 0; pixel < managedRampBytes.Length; pixel++)
+        managedRampBytes[pixel] = (byte)(pixel % 80);
+    var managedRamp = ImageBuffer.Gray(80, 60, managedRampBytes);
+    double[] managedProfile = Operators.MeasureProjection(managedRamp, Operators.GenMeasureRectangle2(30, 40, 0, 10, 0, 80, 60, "bilinear"));
+    var managedThresh = Operators.MeasureThresh(managedRamp, Operators.GenMeasureRectangle2(30, 40, 0, 10, 0, 80, 60, "bilinear"), 0, 40, "all");
+    double[] managedArcProfile = Operators.MeasureProjection(managedRamp, Operators.GenMeasureArc(30, 40, 10, 0, Math.PI, 0, 80, 60, "bilinear"));
+    var managedArcStepBytes = new byte[60 * 80];
+    for (int pixel = 0; pixel < managedArcStepBytes.Length; pixel++)
+        managedArcStepBytes[pixel] = (byte)(pixel % 80 >= 40 ? 200 : 20);
+    var managedArcStep = ImageBuffer.Gray(80, 60, managedArcStepBytes);
+    var managedArcPos = Operators.MeasurePos(managedArcStep, Operators.GenMeasureArc(30, 40, 10, 0, Math.PI, 0, 80, 60, "bilinear"), 1, 8, "all", "all");
+    var managedArcPairs = Operators.MeasurePairs(managedArcStep, Operators.GenMeasureArc(30, 40, 10, 0, Math.PI, 0, 80, 60, "bilinear"), 1, 8, "all", "all");
+    var managedCurve = Operators.CreateFunct1DPairs(new[] { 0.0, 2.0 }, new[] { 10.0, 30.0 });
+    double[] managedFunct = Operators.GetYValueFunct1D(managedCurve, new[] { -1.0, 1.0, 3.0 }, "mirror");
+    double[] managedZeros = Operators.ZeroCrossingsFunct1D(Operators.CreateFunct1DPairs(new[] { 0.0, 1.0, 2.0, 3.0, 4.0 }, new[] { 0.0, 0.0, 1.0, -1.0, 0.0 }));
     var managedContour = Operators.GetMetrologyObjectResultContour(managedMetro, "0", "all", 2);
     NativeCore.UseNative = true;
     var nativePoint = Operators.GaugePoint(image, 110, 80, 110, 220, 1, 8, "all", "first");
@@ -7658,6 +7753,14 @@ static double CompareGaugeNativeManaged(ImageBuffer image, ImageBuffer stepImage
     Operators.AddMetrologyObjectLineMeasure(nativeMetro, 40, 30, 40, 160, 12, 2, 1, 20, "", "");
     Operators.ApplyMetrologyModel(managedMetroImage, nativeMetro);
     var nativeLineParam = Operators.GetMetrologyObjectResult(nativeMetro, "0", "all", "result_type", "all_param");
+    double[] nativeProfile = Operators.MeasureProjection(managedRamp, Operators.GenMeasureRectangle2(30, 40, 0, 10, 0, 80, 60, "bilinear"));
+    var nativeThresh = Operators.MeasureThresh(managedRamp, Operators.GenMeasureRectangle2(30, 40, 0, 10, 0, 80, 60, "bilinear"), 0, 40, "all");
+    double[] nativeArcProfile = Operators.MeasureProjection(managedRamp, Operators.GenMeasureArc(30, 40, 10, 0, Math.PI, 0, 80, 60, "bilinear"));
+    var nativeArcPos = Operators.MeasurePos(managedArcStep, Operators.GenMeasureArc(30, 40, 10, 0, Math.PI, 0, 80, 60, "bilinear"), 1, 8, "all", "all");
+    var nativeArcPairs = Operators.MeasurePairs(managedArcStep, Operators.GenMeasureArc(30, 40, 10, 0, Math.PI, 0, 80, 60, "bilinear"), 1, 8, "all", "all");
+    var nativeCurve = Operators.CreateFunct1DPairs(new[] { 0.0, 2.0 }, new[] { 10.0, 30.0 });
+    double[] nativeFunct = Operators.GetYValueFunct1D(nativeCurve, new[] { -1.0, 1.0, 3.0 }, "mirror");
+    double[] nativeZeros = Operators.ZeroCrossingsFunct1D(Operators.CreateFunct1DPairs(new[] { 0.0, 1.0, 2.0, 3.0, 4.0 }, new[] { 0.0, 0.0, 1.0, -1.0, 0.0 }));
     var nativeContour = Operators.GetMetrologyObjectResultContour(nativeMetro, "0", "all", 2);
     NativeCore.UseNative = previous;
     double worst = 0;
@@ -7722,11 +7825,45 @@ static double CompareGaugeNativeManaged(ImageBuffer image, ImageBuffer stepImage
         worst = Math.Max(worst, Math.Abs(nativeLineParam[i] - managedLineParam[i]));
     worst = Math.Max(worst, Math.Abs(nativeContour[0][0].Row - managedContour[0][0].Row));
     worst = Math.Max(worst, Math.Abs(nativeContour[0][^1].Column - managedContour[0][^1].Column));
+    if (nativeProfile.Length != managedProfile.Length || nativeArcProfile.Length != managedArcProfile.Length || nativeThresh.Rows.Length != managedThresh.Rows.Length || nativeArcPos.Rows.Length != managedArcPos.Rows.Length || nativeArcPairs.RowFirst.Length != managedArcPairs.RowFirst.Length || nativeFunct.Length != managedFunct.Length || nativeZeros.Length != managedZeros.Length)
+        throw new InvalidOperationException("原生與 C# 的剖面、門檻、圓弧或函數長度不同");
+    for (int i = 0; i < nativeProfile.Length; i++)
+        worst = Math.Max(worst, ProfileDiff(nativeProfile[i], managedProfile[i]));
+    for (int i = 0; i < nativeArcProfile.Length; i++)
+        worst = Math.Max(worst, ProfileDiff(nativeArcProfile[i], managedArcProfile[i]));
+    for (int i = 0; i < nativeThresh.Rows.Length; i++)
+    {
+        worst = Math.Max(worst, Math.Abs(nativeThresh.Rows[i] - managedThresh.Rows[i]));
+        worst = Math.Max(worst, Math.Abs(nativeThresh.Columns[i] - managedThresh.Columns[i]));
+        worst = Math.Max(worst, Math.Abs(nativeThresh.Distances[i] - managedThresh.Distances[i]));
+    }
+    for (int i = 0; i < nativeArcPos.Rows.Length; i++)
+    {
+        worst = Math.Max(worst, Math.Abs(nativeArcPos.Rows[i] - managedArcPos.Rows[i]));
+        worst = Math.Max(worst, Math.Abs(nativeArcPos.Columns[i] - managedArcPos.Columns[i]));
+        worst = Math.Max(worst, Math.Abs(nativeArcPos.Amplitudes[i] - managedArcPos.Amplitudes[i]));
+    }
+    for (int i = 0; i < nativeArcPairs.RowFirst.Length; i++)
+    {
+        worst = Math.Max(worst, Math.Abs(nativeArcPairs.ColumnFirst[i] - managedArcPairs.ColumnFirst[i]));
+        worst = Math.Max(worst, Math.Abs(nativeArcPairs.IntraDistance[i] - managedArcPairs.IntraDistance[i]));
+    }
+    for (int i = 0; i < nativeFunct.Length; i++)
+        worst = Math.Max(worst, Math.Abs(nativeFunct[i] - managedFunct[i]));
+    for (int i = 0; i < nativeZeros.Length; i++)
+        worst = Math.Max(worst, Math.Abs(nativeZeros[i] - managedZeros[i]));
     if (nativeLine.Used != managedLine.Used || nativeCircle.Used != managedCircle.Used || nativeRect.Used != managedRect.Used || nativeWedge.Used != managedWedge.Used || nativePoly.Used != managedPoly.Used)
         throw new InvalidOperationException("原生與 C# 的擬合點數不同");
     if (worst > 1e-8)
         throw new InvalidOperationException($"量測原生與 C# 差 {worst}");
     return worst;
+}
+
+static double ProfileDiff(double left, double right)
+{
+    if (double.IsNaN(left) && double.IsNaN(right))
+        return 0;
+    return Math.Abs(left - right);
 }
 
 static void ExpectGaugeNear(string name, double actual, double expected, double tol)
