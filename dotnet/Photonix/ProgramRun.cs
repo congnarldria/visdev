@@ -2335,6 +2335,53 @@ sealed class ProgramRun
                 Set(args[1], unionKept);
                 Show(unionKept);
                 return;
+            case "shape_score":
+                Need(args, 4);
+                Set(args[3], Operators.ShapeScore(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[2])));
+                return;
+            case "select_similar":
+                Need(args, 5);
+                Region[] similarKept = Operators.SelectSimilar(RegionsOf(args[0]), RegionsOf(args[1]), Num(args[3]), Word(args[4]));
+                Set(args[2], similarKept);
+                Show(similarKept);
+                return;
+            case "most_similar":
+                Need(args, 4);
+                Region[] mostKept = Operators.MostSimilar(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[3]));
+                Set(args[2], mostKept);
+                Show(mostKept);
+                return;
+            case "least_similar":
+                Need(args, 4);
+                Region[] leastKept = Operators.LeastSimilar(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[3]));
+                Set(args[2], leastKept);
+                Show(leastKept);
+                return;
+            case "sort_shape":
+                Need(args, 5);
+                Region[] shapeSorted = Operators.SortShape(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[3]), Word(args[4]));
+                Set(args[2], shapeSorted);
+                Show(shapeSorted);
+                return;
+            case "shape_rank":
+                Need(args, 4);
+                Set(args[3], Operators.ShapeRank(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[2])));
+                return;
+            case "shape_index":
+                Need(args, 4);
+                Set(args[3], Operators.ShapeIndex(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[2])));
+                return;
+            case "hu_moments":
+                Need(args, 8);
+                Operators.HuMoments(RegionsOf(args[0]), out double[] hu1, out double[] hu2, out double[] hu3, out double[] hu4, out double[] hu5, out double[] hu6, out double[] hu7);
+                Set(args[1], hu1);
+                Set(args[2], hu2);
+                Set(args[3], hu3);
+                Set(args[4], hu4);
+                Set(args[5], hu5);
+                Set(args[6], hu6);
+                Set(args[7], hu7);
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;

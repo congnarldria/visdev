@@ -567,6 +567,21 @@ public static class NativeCore
         int[]? pieceOffsets, int[]? pieceCounts, int pieceCap, out int pieceCount);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_shape_scores(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int[] patRows, int[] patColumns, int[] patLengths, int patRunCount,
+        int[] patOffsets, int[] patCounts, int patterns,
+        int width, int height, int patWidth, int patHeight, int method,
+        double[] scores);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_hu_moments(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height, double[] hu);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_nesting(
         int[] rows, int[] columns, int[] lengths, int runCount,
         int[] offsets, int[] counts, int objects,
@@ -4597,5 +4612,64 @@ public static class NativeCore
     public static bool TryRegionUnionTouching(IReadOnlyList<Region> regions, double maxDistance, int metric, out Region[] pieces)
     {
         return TryRegionNeighborPieces(regions, maxDistance, metric, true, out pieces);
+    }
+
+    public static bool TryRegionShapeScores(IReadOnlyList<Region> regions, IReadOnlyList<Region> pattern, int method, out double[] scores)
+    {
+        scores = Array.Empty<double>();
+        if (!IsLoaded || !UseNative || regions == null || pattern == null || regions.Count == 0 || pattern.Count == 0)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            Operators.PackObjects(pattern, out int[] patRows, out int[] patColumns, out int[] patLengths, out int[] patOffsets, out int[] patCounts);
+            var values = new double[regions.Count];
+            int code = vizion_region_shape_scores(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                patRows, patColumns, patLengths, patRows.Length, patOffsets, patCounts, pattern.Count,
+                regions[0].Width, regions[0].Height, pattern[0].Width, pattern[0].Height, method,
+                values);
+            if (code != 0)
+                return false;
+            scores = values;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionHuMoments(IReadOnlyList<Region> regions, out double[] hu)
+    {
+        hu = Array.Empty<double>();
+        if (!IsLoaded || !UseNative || regions == null || regions.Count == 0)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            var values = new double[regions.Count * 7];
+            int code = vizion_region_hu_moments(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                regions[0].Width, regions[0].Height, values);
+            if (code != 0)
+                return false;
+            hu = values;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
     }
 }

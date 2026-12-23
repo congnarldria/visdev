@@ -566,6 +566,23 @@ VIZION_EXPORT int VIZION_CALL vizion_region_union_touching(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_neighbor_selftest(void);
 
+/* 每個物件和對應範本的形狀分數。範本只有一個時會拿去比對每一個物件。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_shape_scores(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    const int* pat_rows, const int* pat_columns, const int* pat_lengths, int pat_run_count,
+    const int* pat_offsets, const int* pat_counts, int patterns,
+    int width, int height, int pat_width, int pat_height, int method,
+    double* scores);
+
+/* 每個物件外輪廓的七個 Hu 不變矩，不看位置、角度和大小。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_hu_moments(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, double* hu);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_match_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */

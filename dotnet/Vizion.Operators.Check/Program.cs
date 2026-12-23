@@ -674,6 +674,7 @@ static void SelfTest()
     CompareRegionNest();
     CompareRegionBorder();
     CompareRegionNeighbor();
+    CompareRegionMatch();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2227,6 +2228,7 @@ static void MorphNativeCheck()
     CompareRegionNest();
     CompareRegionBorder();
     CompareRegionNeighbor();
+    CompareRegionMatch();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -3963,6 +3965,246 @@ static void CompareRegionNeighbor()
     {
         Operators.NeighborCount(parts, double.NaN, "chessboard");
         throw new InvalidOperationException("NaN 的 MaxDistance 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+}
+
+static Region MatchRuns(int width, int height, int[] rows, int[] columns, int[] lengths)
+{
+    return new Region(width, height, rows, columns, lengths);
+}
+
+static void CompareRegionMatch()
+{
+    var template = SplitRect(80, 60, 10, 10, 19, 19);
+    var same = SplitRect(80, 60, 10, 40, 19, 49);
+    var bigger = SplitRect(80, 60, 40, 40, 54, 54);
+    var tilted = MatchRuns(80, 60,
+        new[] { 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 },
+        new[] { 56, 56, 55, 55, 55, 54, 54, 54, 53, 53, 53, 52, 52, 54, 57, 60, 63 },
+        new[] { 2, 5, 9, 12, 14, 15, 14, 14, 15, 14, 14, 15, 14, 12, 9, 5, 2 });
+    var bar = SplitRect(80, 60, 30, 10, 34, 39);
+    Region[] parts = { same, bigger, tilted, bar };
+    var empty = new Region(80, 60, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var pixel = new Region(80, 60, new[] { 3 }, new[] { 3 }, new[] { 1 });
+    var line = new Region(20, 10, new[] { 2 }, new[] { 2 }, new[] { 7 });
+    var hole = MatchRuns(10, 10,
+        new[] { 2, 3, 4, 4, 5, 5, 6, 7 },
+        new[] { 2, 2, 2, 6, 2, 6, 2, 2 },
+        new[] { 6, 6, 2, 2, 2, 2, 6, 6 });
+    var pairA = SplitRect(40, 20, 0, 0, 4, 4);
+    var pairB = SplitRect(40, 20, 0, 8, 4, 12);
+    var pairC = SplitRect(40, 20, 8, 0, 12, 8);
+    Region[] two = { pairA, pairB };
+    Region[] patterns = { pairA, pairC };
+    var tieA = SplitRect(40, 20, 0, 10, 4, 14);
+    var tieB = SplitRect(40, 20, 8, 10, 12, 14);
+    Region[] ties = { tieA, tieB };
+    var smallPattern = SplitRect(40, 20, 0, 0, 4, 4);
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    double[] managedScore = Operators.ShapeScore(parts, new[] { template }, "i1");
+    double[] managedI2 = Operators.ShapeScore(parts, new[] { template }, "i2");
+    double[] managedI3 = Operators.ShapeScore(parts, new[] { template }, "i3");
+    Region[] managedBest = Operators.MostSimilar(parts, new[] { template }, "i1");
+    Region[] managedWorst = Operators.LeastSimilar(parts, new[] { template }, "i1");
+    Region[] managedNear = Operators.SortShape(parts, new[] { template }, "near", "i1");
+    Region[] managedFar = Operators.SortShape(parts, new[] { template }, "far", "i1");
+    double[] managedRank = Operators.ShapeRank(parts, new[] { template }, "i1");
+    double[] managedIndex = Operators.ShapeIndex(parts, new[] { template }, "i1");
+    Region[] managedKeep = Operators.SelectSimilar(parts, new[] { template }, 0.01, "i1");
+    Operators.HuMoments(parts, out double[] managedHu1, out double[] managedHu2, out double[] managedHu3, out double[] managedHu4, out double[] managedHu5, out double[] managedHu6, out double[] managedHu7);
+    NativeCore.UseNative = true;
+    double[] nativeScore = Operators.ShapeScore(parts, new[] { template }, "i1");
+    double[] nativeI2 = Operators.ShapeScore(parts, new[] { template }, "i2");
+    double[] nativeI3 = Operators.ShapeScore(parts, new[] { template }, "i3");
+    Region[] nativeBest = Operators.MostSimilar(parts, new[] { template }, "i1");
+    Region[] nativeWorst = Operators.LeastSimilar(parts, new[] { template }, "i1");
+    Region[] nativeNear = Operators.SortShape(parts, new[] { template }, "near", "i1");
+    Region[] nativeFar = Operators.SortShape(parts, new[] { template }, "far", "i1");
+    double[] nativeRank = Operators.ShapeRank(parts, new[] { template }, "i1");
+    double[] nativeIndex = Operators.ShapeIndex(parts, new[] { template }, "i1");
+    Region[] nativeKeep = Operators.SelectSimilar(parts, new[] { template }, 0.01, "i1");
+    Operators.HuMoments(parts, out double[] nativeHu1, out double[] nativeHu2, out double[] nativeHu3, out double[] nativeHu4, out double[] nativeHu5, out double[] nativeHu6, out double[] nativeHu7);
+    NativeCore.UseNative = previous;
+    if (!managedScore.SequenceEqual(nativeScore) || !managedI2.SequenceEqual(nativeI2) || !managedI3.SequenceEqual(nativeI3) || !managedRank.SequenceEqual(nativeRank) || !managedIndex.SequenceEqual(nativeIndex))
+        throw new InvalidOperationException("形狀分數、名次或 Hu 矩和後備不同");
+    if (!managedHu1.SequenceEqual(nativeHu1) || !managedHu2.SequenceEqual(nativeHu2) || !managedHu3.SequenceEqual(nativeHu3) || !managedHu4.SequenceEqual(nativeHu4) || !managedHu5.SequenceEqual(nativeHu5) || !managedHu6.SequenceEqual(nativeHu6) || !managedHu7.SequenceEqual(nativeHu7))
+        throw new InvalidOperationException("形狀分數、名次或 Hu 矩和後備不同");
+    SameObjects(managedBest, nativeBest, "最像後備");
+    SameObjects(managedWorst, nativeWorst, "最不像後備");
+    SameObjects(managedNear, nativeNear, "最像排序後備");
+    SameObjects(managedFar, nativeFar, "最不像排序後備");
+    SameObjects(managedKeep, nativeKeep, "夠像後備");
+    if (nativeScore[0] != 0 || Math.Abs(nativeScore[1]) > 1e-12)
+        throw new InvalidOperationException("方塊分數和 Python 不同");
+    if (Math.Abs(nativeScore[2] - 0.001793327482459972) > 1e-9 || Math.Abs(nativeScore[3] - 3.461924208773209) > 1e-9)
+        throw new InvalidOperationException("轉角或長條分數和 OpenCV 5 不同");
+    if (nativeBest.Length != 1 || nativeBest[0].Area != 100 || nativeWorst.Length != 1 || nativeWorst[0].Area != 150)
+        throw new InvalidOperationException("最像或最不像的物件和 Python 不同");
+    var bestCenter = Operators.AreaCenterOf(nativeBest);
+    var worstCenter = Operators.AreaCenterOf(nativeWorst);
+    if (Math.Abs(bestCenter[0].Row - 14.5) > 1e-9 || Math.Abs(bestCenter[0].Column - 44.5) > 1e-9)
+        throw new InvalidOperationException("最像物件的中心和 Python 不同");
+    if (Math.Abs(worstCenter[0].Row - 32) > 1e-9 || Math.Abs(worstCenter[0].Column - 24.5) > 1e-9)
+        throw new InvalidOperationException("最不像物件的中心和 Python 不同");
+    if (nativeNear[0].Area != 100 || nativeNear[1].Area != 225 || nativeFar[0].Area != 150)
+        throw new InvalidOperationException("相似度排序和 Python 不同");
+    if (nativeRank[0] != 1 || nativeRank[1] != 2 || nativeRank[2] != 3 || nativeRank[3] != 4)
+        throw new InvalidOperationException("形狀名次和 Python 不同");
+    if (nativeIndex[0] != 1 || nativeIndex[1] != 2 || nativeIndex[2] != 3 || nativeIndex[3] != 4)
+        throw new InvalidOperationException("形狀編號和 Python 不同");
+    if (nativeKeep.Length != 3 || nativeKeep[0].Area != 100 || nativeKeep[1].Area != 225 || nativeKeep[2].Area != 185)
+        throw new InvalidOperationException("夠像的物件和 Python 不同");
+    Operators.HuMoments(template, out double[] templateHu1, out _, out _, out _, out _, out _, out _);
+    if (Math.Abs(templateHu1[0] - 1.0 / 6.0) > 1e-9)
+        throw new InvalidOperationException("方塊 Hu1 和 OpenCV 5 不同");
+    Operators.HuMoments(same, out double[] sameHu, out _, out _, out _, out _, out _, out _);
+    if (Math.Abs(sameHu[0] - templateHu1[0]) > 1e-12)
+        throw new InvalidOperationException("搬家後的 Hu1 應相同");
+    if (Math.Abs(Operators.ShapeScore(parts, new[] { template }, "'i1'")[2] - nativeScore[2]) > 1e-15)
+        throw new InvalidOperationException("帶引號的 Method 應和 i1 相同");
+    var edge = SplitRect(10, 10, 0, 0, 9, 9);
+    Operators.HuMoments(edge, out double[] edgeHu, out _, out _, out _, out _, out _, out _);
+    if (Math.Abs(edgeHu[0] - 1.0 / 6.0) > 1e-9)
+        throw new InvalidOperationException("貼邊方塊的 Hu1 和 OpenCV 5 不同");
+    var clipped = MatchRuns(10, 10, new[] { -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, new[] { 0, -2, -2, -2, -2, -2, -2, -2, -2, -2, -2, 0 }, new[] { 4, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 4 });
+    Operators.HuMoments(clipped, out double[] clippedHu, out _, out _, out _, out _, out _, out _);
+    if (Math.Abs(clippedHu[0] - 1.0 / 6.0) > 1e-9)
+        throw new InvalidOperationException("越界行程裁切後的 Hu1 和 OpenCV 5 不同");
+    if (Math.Abs(Operators.ShapeScore(new[] { bar }, new[] { template }, "i2")[0] - 0.5674928370322976) > 1e-9)
+        throw new InvalidOperationException("i2 分數和 OpenCV 5 不同");
+    if (Math.Abs(Operators.ShapeScore(new[] { bar }, new[] { template }, "i3")[0] - 2.6939006517902793) > 1e-9)
+        throw new InvalidOperationException("i3 分數和 OpenCV 5 不同");
+    double[] pairScore = Operators.ShapeScore(two, patterns, "i1");
+    if (pairScore[0] != 0 || Math.Abs(pairScore[1] - 0.18281158039495282) > 1e-9)
+        throw new InvalidOperationException("逐一配對分數和 Python 不同");
+    Region[] tieBest = Operators.MostSimilar(ties, new[] { smallPattern }, "i1");
+    var tieCenter = Operators.AreaCenterOf(tieBest);
+    if (tieBest[0].Area != 25 || Math.Abs(tieCenter[0].Row - 2) > 1e-9 || Math.Abs(tieCenter[0].Column - 12) > 1e-9)
+        throw new InvalidOperationException("一樣像時應留排前面的物件");
+    double[] tieRank = Operators.ShapeRank(ties, new[] { smallPattern }, "i1");
+    double[] tieIndex = Operators.ShapeIndex(ties, new[] { smallPattern }, "i1");
+    if (tieRank[0] != 1 || tieRank[1] != 2 || tieIndex[0] != 1 || tieIndex[1] != 2)
+        throw new InvalidOperationException("一樣像時名次應維持原來順序");
+    Operators.HuMoments(hole, out double[] holeHu, out _, out _, out _, out _, out _, out _);
+    if (Math.Abs(holeHu[0] - 1.0 / 6.0) > 1e-9)
+        throw new InvalidOperationException("有孔方塊的外輪廓 Hu1 和 OpenCV 5 不同");
+    Region[] zeroKeep = Operators.SelectSimilar(parts, new[] { template }, 0, "i1");
+    if (zeroKeep.Length != 2 || zeroKeep[0].Area != 100 || zeroKeep[1].Area != 225)
+        throw new InvalidOperationException("MaxScore 0 應留下分數在 1e-9 內的兩個方塊");
+    try
+    {
+        Operators.ShapeScore(new[] { pixel }, new[] { template }, "i1");
+        throw new InvalidOperationException("單點應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.ShapeScore(new[] { line }, new[] { smallPattern }, "i1");
+        throw new InvalidOperationException("細線應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.ShapeScore(new[] { empty }, new[] { template }, "i1");
+        throw new InvalidOperationException("空區域應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.ShapeScore(parts, new[] { template, template, template }, "i1");
+        throw new InvalidOperationException("範本個數不合應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.ShapeScore(parts, new[] { template }, "i4");
+        throw new InvalidOperationException("無效 Method 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SortShape(parts, new[] { template }, "up", "i1");
+        throw new InvalidOperationException("無效 Order 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectSimilar(parts, new[] { template }, double.NaN, "i1");
+        throw new InvalidOperationException("NaN 的 MaxScore 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectSimilar(parts, new[] { template }, double.PositiveInfinity, "i1");
+        throw new InvalidOperationException("無限大的 MaxScore 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.HuMoments(pixel, out _, out _, out _, out _, out _, out _, out _);
+        throw new InvalidOperationException("單點 Hu 矩應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.ShapeScore(Array.Empty<Region>(), new[] { template }, "i1");
+        throw new InvalidOperationException("空清單應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.ShapeScore(parts, Array.Empty<Region>(), "i1");
+        throw new InvalidOperationException("空範本應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.ShapeScore(parts, new[] { empty }, "i1");
+        throw new InvalidOperationException("空範本物件應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        var dots = MatchRuns(10, 10, new[] { 2, 7 }, new[] { 2, 7 }, new[] { 1, 1 });
+        Operators.HuMoments(dots, out _, out _, out _, out _, out _, out _, out _);
+        throw new InvalidOperationException("兩個孤立點應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        var pair = new Region(20, 10, new[] { 1 }, new[] { 1 }, new[] { 2 });
+        Operators.HuMoments(pair, out _, out _, out _, out _, out _, out _, out _);
+        throw new InvalidOperationException("兩點應失敗");
     }
     catch (ArgumentException)
     {
