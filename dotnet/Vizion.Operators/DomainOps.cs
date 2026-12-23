@@ -44,6 +44,15 @@ public static partial class Operators
 
     public static ImageBuffer ChangeDomain(ImageBuffer image, IReadOnlyList<Region> regions) => Restrict(image, Union(regions), replace: true);
 
+    /// <summary>沒有做過 reduce_domain 時，domain 就是整張影像。</summary>
+    /// <remarks>取得 domain</remarks>
+    /// <example>
+    /// <code>Vizion.get_domain (Image, Domain)</code>
+    /// </example>
+    /// <param name="image">輸入影像。</param>
+    /// <returns>影像定義域區域。</returns>
+    public static Region GetDomain(ImageBuffer image) => DomainOf(image);
+
     public static Region DomainOf(ImageBuffer image)
     {
         if (image == null)
@@ -51,6 +60,60 @@ public static partial class Operators
         if (image.Domain != null)
             return image.Domain;
         return Rectangle(0, 0, image.Height - 1, image.Width - 1);
+    }
+
+    /// <summary>座標和 HALCON 一樣含頭含尾。超出影像的部分會被夾住。</summary>
+    /// <remarks>用矩形裁切</remarks>
+    /// <example>
+    /// <code>Vizion.crop_rectangle1 (Image, ImagePart, 0, 0, 100, 100)</code>
+    /// </example>
+    /// <param name="image">輸入影像。</param>
+    /// <param name="row1">上邊界，含。</param>
+    /// <param name="column1">左邊界，含。</param>
+    /// <param name="row2">下邊界，含。</param>
+    /// <param name="column2">右邊界，含。</param>
+    /// <returns>裁切後的影像。</returns>
+    public static ImageBuffer CropRectangle1(ImageBuffer image, int row1, int column1, int row2, int column2) =>
+        Crop(image, row1, column1, row2, column2);
+
+    /// <summary>像素不變，只拿掉 reduce_domain 或 change_domain 設過的範圍。</summary>
+    /// <remarks>恢復整張定義域</remarks>
+    /// <example>
+    /// <code>Vizion.full_domain (Image, ImageFull)</code>
+    /// </example>
+    /// <param name="image">輸入影像。</param>
+    /// <returns>定義域恢復成整張圖的影像。</returns>
+    public static ImageBuffer FullDomain(ImageBuffer image)
+    {
+        if (image == null)
+            throw new ArgumentNullException(nameof(image));
+        return ImageBuffer.Wrap(image.Width, image.Height, image.Channels, CopyPixels(image), null);
+    }
+
+    /// <summary>沒有限制定義域時，結果就是原圖。定義域是空的會失敗。</summary>
+    /// <remarks>裁切到定義域</remarks>
+    /// <example>
+    /// <code>Vizion.crop_domain (Image, ImagePart)</code>
+    /// </example>
+    /// <param name="image">輸入影像。</param>
+    /// <returns>外接框裁到定義域的影像。</returns>
+    public static ImageBuffer CropDomain(ImageBuffer image)
+    {
+        if (image == null)
+            throw new ArgumentNullException(nameof(image));
+        if (image.Domain == null)
+            return ImageBuffer.Wrap(image.Width, image.Height, image.Channels, CopyPixels(image), null);
+        if (!NativeCore.TryBounds(image.Domain, out int row1, out int column1, out int row2, out int column2))
+        {
+            var boxes = Bounds(image.Domain);
+            if (boxes.Length == 0)
+                throw new ArgumentException("定義域是空的");
+            row1 = boxes[0].Row1;
+            column1 = boxes[0].Column1;
+            row2 = boxes[0].Row2;
+            column2 = boxes[0].Column2;
+        }
+        return Crop(image, row1, column1, row2, column2);
     }
 
     public static ImageBuffer Crop(ImageBuffer image, int row1, int column1, int row2, int column2)
@@ -94,6 +157,16 @@ public static partial class Operators
         return ImageBuffer.Wrap(image.Width, image.Height, image.Channels, pixels, image.Domain);
     }
 
+    /// <summary>區域和影像的寬高要相同。margin 用一像素的外框。</summary>
+    /// <remarks>把區域畫進影像</remarks>
+    /// <example>
+    /// <code>Vizion.paint_region (Region, Image, ImageResult, 255, 'fill')</code>
+    /// </example>
+    /// <param name="region">要畫的區域。</param>
+    /// <param name="image">輸入影像。</param>
+    /// <param name="gray">填入的灰階。</param>
+    /// <param name="mode">fill 填滿，margin 只畫邊。</param>
+    /// <returns>畫過區域的影像。</returns>
     public static ImageBuffer Paint(Region region, ImageBuffer image, int gray, string mode) =>
         Paint(new[] { region }, image, gray, mode, respectDomain: false);
 
@@ -128,15 +201,17 @@ public static partial class Operators
         Region area = regions.Count == 1 ? regions[0] : Union(regions);
         if (respectDomain && image.Domain != null)
             area = Intersection(area, image.Domain);
-        if (kind == "margin")
-            area = Outline(area);
+        bool margin = kind == "margin";
         var pixels = CopyPixels(image);
         int value = ClampByte(gray);
-        for (int i = 0; i < area.Rows.Length; i++)
+        if (NativeCore.TryPaintRegionRuns(pixels, image.Width, image.Height, image.Channels, area, value, margin))
+            return ImageBuffer.Wrap(image.Width, image.Height, image.Channels, pixels, image.Domain);
+        Region paintArea = margin ? Outline(area) : area;
+        for (int i = 0; i < paintArea.Rows.Length; i++)
         {
-            int row = area.Rows[i];
-            int start = area.Columns[i];
-            int length = area.Lengths[i];
+            int row = paintArea.Rows[i];
+            int start = paintArea.Columns[i];
+            int length = paintArea.Lengths[i];
             if (image.Channels == 1)
             {
                 int offset = row * image.Width + start;

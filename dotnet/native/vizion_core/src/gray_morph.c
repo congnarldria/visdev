@@ -344,6 +344,7 @@ int vizion_region_kernel_selftest(void);
 int vizion_region_expand_selftest(void);
 int vizion_region_shape_selftest(void);
 int vizion_region_objects_selftest(void);
+int vizion_region_basic_selftest(void);
 
 int vizion_morph_selftest(void)
 {
@@ -372,5 +373,8 @@ int vizion_morph_selftest(void)
     if (recon != 0)
         return 160 + recon;
     recon = vizion_region_objects_selftest();
-    return recon == 0 ? 0 : 180 + recon;
+    if (recon != 0)
+        return 180 + recon;
+    recon = vizion_region_basic_selftest();
+    return recon == 0 ? 0 : 200 + recon;
 }

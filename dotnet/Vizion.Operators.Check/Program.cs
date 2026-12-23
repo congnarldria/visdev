@@ -2192,8 +2192,45 @@ static void MorphNativeCheck()
     watch.Stop();
     double managedMs = watch.Elapsed.TotalMilliseconds;
     NativeCore.UseNative = previous;
+    var speckDot = new Region(9, 9, new[] { 2 }, new[] { 5 }, new[] { 1 });
+    CompareRegionCombine(block, speckDot, "布林");
+    var canvas = ImageBuffer.Gray(9, 9, new byte[81]);
+    SameRegion(Operators.Rectangle(canvas, 1, 1, 4, 4), new Region(9, 9, new[] { 1, 2, 3, 4 }, new[] { 1, 1, 1, 1 }, new[] { 4, 4, 4, 4 }), "產生矩形");
+    CompareRegionGenCircle(canvas);
+    var paintSrc = ImageBuffer.Gray(9, 9, new byte[81]);
+    var painted = Operators.Paint(block, paintSrc, 220, "fill");
+    if (painted.Pixels[3 * 9 + 3] != 220 || painted.Pixels[0] != 0)
+        throw new InvalidOperationException("paint_region 和預期不同");
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
+}
+
+static void CompareRegionGenCircle(ImageBuffer canvas)
+{
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    var managed = Operators.Circle(canvas, 4, 4, 2);
+    NativeCore.UseNative = true;
+    var native = Operators.Circle(canvas, 4, 4, 2);
+    NativeCore.UseNative = previous;
+    SameRegion(native, managed, "產生圓後備");
+}
+
+static void CompareRegionCombine(Region left, Region right, string label)
+{
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    var managed = Operators.Intersection(left, right);
+    var managedUnion = Operators.Union(left, right);
+    var managedComp = Operators.Complement(right);
+    NativeCore.UseNative = true;
+    var native = Operators.Intersection(left, right);
+    var nativeUnion = Operators.Union(left, right);
+    var nativeComp = Operators.Complement(right);
+    NativeCore.UseNative = previous;
+    SameRegion(native, managed, label + " 後備");
+    SameRegion(nativeUnion, managedUnion, label + " 聯集後備");
+    SameRegion(nativeComp, managedComp, label + " 補集後備");
 }
 
 static void CompareGray(byte[] pixels, int width, int height, int maskHeight, int maskWidth, int radius)

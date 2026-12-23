@@ -1536,6 +1536,70 @@ sealed class ProgramRun
                 Set(args[1], border);
                 Show(border);
                 return;
+            case "intersection":
+                Need(args, 3);
+                var intersected = Operators.Intersection(RegionOf(args[0]), RegionOf(args[1]));
+                Set(args[2], intersected);
+                Show(intersected);
+                return;
+            case "union2":
+                Need(args, 3);
+                var paired = Operators.Union(RegionOf(args[0]), RegionOf(args[1]));
+                Set(args[2], paired);
+                Show(paired);
+                return;
+            case "complement":
+                Need(args, 2);
+                var complemented = Operators.Complement(RegionOf(args[0]));
+                Set(args[1], complemented);
+                Show(complemented);
+                return;
+            case "get_domain":
+                Need(args, 2);
+                var domainRegion = Operators.GetDomain(ImageOf(args[0]));
+                Set(args[1], domainRegion);
+                Show(domainRegion);
+                return;
+            case "crop_rectangle1":
+                Need(args, 6);
+                var croppedPart = Operators.CropRectangle1(ImageOf(args[0]), IntOf(args[2]), IntOf(args[3]), IntOf(args[4]), IntOf(args[5]));
+                Set(args[1], croppedPart);
+                Image = croppedPart;
+                return;
+            case "gen_rectangle1":
+                Need(args, 5);
+                var generatedRect = Image != null
+                    ? Operators.Rectangle(Image, IntOf(args[1]), IntOf(args[2]), IntOf(args[3]), IntOf(args[4]))
+                    : Operators.Rectangle(IntOf(args[1]), IntOf(args[2]), IntOf(args[3]), IntOf(args[4]));
+                Set(args[0], generatedRect);
+                Show(generatedRect);
+                return;
+            case "gen_circle":
+                Need(args, 4);
+                var generatedCircle = Image != null
+                    ? Operators.Circle(Image, IntOf(args[1]), IntOf(args[2]), IntOf(args[3]))
+                    : Operators.Circle(IntOf(args[1]), IntOf(args[2]), IntOf(args[3]));
+                Set(args[0], generatedCircle);
+                Show(generatedCircle);
+                return;
+            case "paint_region":
+                Need(args, 5);
+                var paintedRegion = Operators.Paint(RegionOf(args[0]), ImageOf(args[1]), IntOf(args[3]), Word(args[4]));
+                Set(args[2], paintedRegion);
+                Image = paintedRegion;
+                return;
+            case "full_domain":
+                Need(args, 2);
+                var fullDomain = Operators.FullDomain(ImageOf(args[0]));
+                Set(args[1], fullDomain);
+                Image = fullDomain;
+                return;
+            case "crop_domain":
+                Need(args, 2);
+                var domainCrop = Operators.CropDomain(ImageOf(args[0]));
+                Set(args[1], domainCrop);
+                Image = domainCrop;
+                return;
             case "difference":
                 Need(args, 3);
                 var diff = Operators.Difference(RegionOf(args[0]), RegionOf(args[1]));

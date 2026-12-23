@@ -32,6 +32,14 @@ public readonly struct Intensity
 
 public static partial class Operators
 {
+    /// <summary>結果是單一區域，兩個輸入尺寸要相同。</summary>
+    /// <remarks>兩個區域的聯集</remarks>
+    /// <example>
+    /// <code>Vizion.union2 (Region1, Region2, RegionUnion)</code>
+    /// </example>
+    /// <param name="left">區域一。</param>
+    /// <param name="right">區域二。</param>
+    /// <returns>聯集區域。</returns>
     public static Region Union(Region left, Region right) => Combine(left, right, CombineKind.Union);
 
     /// <summary>把 connection 拆開的物件合成一個區域。</summary>
@@ -53,6 +61,14 @@ public static partial class Operators
         return FromRuns(regions[0].Width, regions[0].Height, runs);
     }
 
+    /// <summary>留下兩個區域都有的像素。尺寸要相同。</summary>
+    /// <remarks>區域交集</remarks>
+    /// <example>
+    /// <code>Vizion.intersection (Region1, Region2, RegionIntersection)</code>
+    /// </example>
+    /// <param name="left">區域一。</param>
+    /// <param name="right">區域二。</param>
+    /// <returns>交集區域。</returns>
     public static Region Intersection(Region left, Region right) => Combine(left, right, CombineKind.Intersection);
 
     public static Region Intersection(Region left, IReadOnlyList<Region> right) => Intersection(left, Union(right));
@@ -348,14 +364,64 @@ public static partial class Operators
         return kept.ToArray();
     }
 
+    /// <summary>尺寸對齊最近一張影像時請傳影像；否則以座標推算畫布，或預設 480×640。</summary>
+    /// <remarks>產生矩形區域</remarks>
+    /// <example>
+    /// <code>Vizion.gen_rectangle1 (Rectangle, 40, 40, 200, 300)</code>
+    /// </example>
+    /// <param name="row1">上邊界，含。</param>
+    /// <param name="column1">左邊界，含。</param>
+    /// <param name="row2">下邊界，含。</param>
+    /// <param name="column2">右邊界，含。</param>
+    /// <returns>軸對齊矩形區域。</returns>
     public static Region Rectangle(int row1, int column1, int row2, int column2) =>
         RectangleCore(row1, column1, row2, column2, 0, 0);
 
+    /// <summary>矩形座標會夾在影像範圍內。</summary>
+    /// <remarks>產生矩形區域</remarks>
+    /// <example>
+    /// <code>Vizion.gen_rectangle1 (Rectangle, 40, 40, 200, 300)</code>
+    /// </example>
+    /// <param name="image">對齊尺寸的影像。</param>
+    /// <param name="row1">上邊界，含。</param>
+    /// <param name="column1">左邊界，含。</param>
+    /// <param name="row2">下邊界，含。</param>
+    /// <param name="column2">右邊界，含。</param>
+    /// <returns>軸對齊矩形區域。</returns>
     public static Region Rectangle(ImageBuffer image, int row1, int column1, int row2, int column2)
     {
         if (image == null)
             throw new ArgumentNullException(nameof(image));
         return RectangleCore(row1, column1, row2, column2, image.Width, image.Height);
+    }
+
+    /// <summary>尺寸對齊最近一張影像時請傳影像；否則預設 480×640 畫布。</summary>
+    /// <remarks>產生圓形區域</remarks>
+    /// <example>
+    /// <code>Vizion.gen_circle (Circle, 120, 160, 40)</code>
+    /// </example>
+    /// <param name="row">圓心列。</param>
+    /// <param name="column">圓心行。</param>
+    /// <param name="radius">半徑。</param>
+    /// <returns>實心圓區域。</returns>
+    public static Region Circle(int row, int column, int radius) =>
+        CircleCore(row, column, radius, 0, 0);
+
+    /// <summary>圓會夾在影像範圍內。</summary>
+    /// <remarks>產生圓形區域</remarks>
+    /// <example>
+    /// <code>Vizion.gen_circle (Circle, 120, 160, 40)</code>
+    /// </example>
+    /// <param name="image">對齊尺寸的影像。</param>
+    /// <param name="row">圓心列。</param>
+    /// <param name="column">圓心行。</param>
+    /// <param name="radius">半徑。</param>
+    /// <returns>實心圓區域。</returns>
+    public static Region Circle(ImageBuffer image, int row, int column, int radius)
+    {
+        if (image == null)
+            throw new ArgumentNullException(nameof(image));
+        return CircleCore(row, column, radius, image.Width, image.Height);
     }
 
     /// <summary>每個物件一組座標，四個輸出都是 tuple。</summary>
@@ -518,6 +584,13 @@ public static partial class Operators
     /// <returns>補滿孔洞後的單一區域。</returns>
     public static Region FillUp(IReadOnlyList<Region> regions) => Fill(Union(regions));
 
+    /// <summary>在同一張畫布上，把有像素和沒像素的地方對調。</summary>
+    /// <remarks>區域補集</remarks>
+    /// <example>
+    /// <code>Vizion.complement (Region, RegionComplement)</code>
+    /// </example>
+    /// <param name="region">輸入區域。</param>
+    /// <returns>補集區域。</returns>
     public static Region Complement(Region region) => Invert(region);
 
     public static Region Complement(IReadOnlyList<Region> regions) => Invert(Union(regions));
@@ -910,6 +983,14 @@ public static partial class Operators
             throw new ArgumentNullException(nameof(left));
         if (left.Width != right.Width || left.Height != right.Height)
             throw new ArgumentException("兩個區域的尺寸不同");
+        int mode = kind switch
+        {
+            CombineKind.Intersection => 0,
+            CombineKind.Union => 1,
+            _ => 2,
+        };
+        if (NativeCore.TryRegionCombine(left, right, mode, out Region combined))
+            return combined;
         var leftRows = Intervals(left);
         var rightRows = Intervals(right);
         var runs = new List<Run>();
@@ -1089,6 +1170,8 @@ public static partial class Operators
 
     static Region Invert(Region region)
     {
+        if (NativeCore.TryRegionComplement(region, out Region native))
+            return native;
         var runs = new List<Run>();
         var rows = Intervals(region);
         for (int row = 0; row < region.Height; row++)
@@ -1453,6 +1536,8 @@ public static partial class Operators
             width = column2 + 1;
             height = row2 + 1;
         }
+        if (width > 0 && height > 0 && NativeCore.TryRegionGenRect(row1, column1, row2, column2, width, height, out Region generated))
+            return generated;
         int top = Math.Max(0, Math.Min(height - 1, row1));
         int left = Math.Max(0, Math.Min(width - 1, column1));
         int bottom = Math.Max(0, Math.Min(height - 1, row2));
@@ -1460,6 +1545,46 @@ public static partial class Operators
         var runs = new List<Run>();
         for (int row = top; row <= bottom; row++)
             runs.Add(new Run(row, left, right));
+        return FromRuns(width, height, runs);
+    }
+
+    static Region CircleCore(int row, int column, int radius, int imageWidth, int imageHeight)
+    {
+        if (radius < 0)
+            throw new ArgumentOutOfRangeException(nameof(radius));
+        int width = imageWidth;
+        int height = imageHeight;
+        if (width <= 0 || height <= 0)
+        {
+            width = 640;
+            height = 480;
+        }
+        if (NativeCore.TryRegionGenCircle(row, column, radius, width, height, out Region generated))
+            return generated;
+        var runs = new List<Run>();
+        int radiusSq = radius * radius;
+        for (int r = -radius; r <= radius; r++)
+        {
+            int y = row + r;
+            if ((uint)y >= (uint)height)
+                continue;
+            int start = width;
+            int end = -1;
+            for (int x = -radius; x <= radius; x++)
+            {
+                if (r * r + x * x > radiusSq)
+                    continue;
+                int c = column + x;
+                if ((uint)c >= (uint)width)
+                    continue;
+                if (c < start)
+                    start = c;
+                if (c > end)
+                    end = c;
+            }
+            if (end >= start)
+                runs.Add(new Run(y, start, end));
+        }
         return FromRuns(width, height, runs);
     }
 

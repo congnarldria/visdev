@@ -139,6 +139,35 @@ public static class NativeCore
         out int row1, out int column1, out int row2, out int column2);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_combine(
+        int[] leftRows, int[] leftColumns, int[] leftLengths, int leftCount,
+        int[] rightRows, int[] rightColumns, int[] rightLengths, int rightCount,
+        int width, int height, int mode,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_complement(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_gen_rect(
+        int row1, int column1, int row2, int column2, int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_gen_circle(
+        int row, int column, int radius, int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_paint_region_runs(
+        byte[] pixels, int width, int height, int channels,
+        int[] rows, int[] columns, int[] lengths, int count,
+        int gray, int kind);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_gray_rect(byte[] source, byte[] destination, int width, int height, int maskHeight, int maskWidth, int dilate);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2656,6 +2685,153 @@ public static class NativeCore
         try
         {
             return vizion_bounds(region.Rows, region.Columns, region.Lengths, region.Rows.Length, out row1, out column1, out row2, out column2) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionCombine(Region left, Region right, int mode, out Region region)
+    {
+        region = new Region(left.Width, left.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = vizion_region_combine(left.Rows, left.Columns, left.Lengths, left.Rows.Length, right.Rows, right.Columns, right.Lengths, right.Rows.Length, left.Width, left.Height, mode, null, null, null, 0, out int count);
+            if (code != 0)
+                return false;
+            if (count == 0)
+                return true;
+            var outRows = new int[count];
+            var outColumns = new int[count];
+            var outLengths = new int[count];
+            code = vizion_region_combine(left.Rows, left.Columns, left.Lengths, left.Rows.Length, right.Rows, right.Columns, right.Lengths, right.Rows.Length, left.Width, left.Height, mode, outRows, outColumns, outLengths, count, out int written);
+            if (code != 0 || written != count)
+                return false;
+            region = new Region(left.Width, left.Height, outRows, outColumns, outLengths);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionComplement(Region source, out Region region)
+    {
+        region = new Region(source.Width, source.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = vizion_region_complement(source.Rows, source.Columns, source.Lengths, source.Rows.Length, source.Width, source.Height, null, null, null, 0, out int count);
+            if (code != 0)
+                return false;
+            if (count == 0)
+                return source.Rows.Length == 0;
+            var outRows = new int[count];
+            var outColumns = new int[count];
+            var outLengths = new int[count];
+            code = vizion_region_complement(source.Rows, source.Columns, source.Lengths, source.Rows.Length, source.Width, source.Height, outRows, outColumns, outLengths, count, out int written);
+            if (code != 0 || written != count)
+                return false;
+            region = new Region(source.Width, source.Height, outRows, outColumns, outLengths);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionGenRect(int row1, int column1, int row2, int column2, int width, int height, out Region region)
+    {
+        region = new Region(width, height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = vizion_region_gen_rect(row1, column1, row2, column2, width, height, null, null, null, 0, out int count);
+            if (code != 0)
+                return false;
+            if (count == 0)
+                return true;
+            var outRows = new int[count];
+            var outColumns = new int[count];
+            var outLengths = new int[count];
+            code = vizion_region_gen_rect(row1, column1, row2, column2, width, height, outRows, outColumns, outLengths, count, out int written);
+            if (code != 0 || written != count)
+                return false;
+            region = new Region(width, height, outRows, outColumns, outLengths);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionGenCircle(int row, int column, int radius, int width, int height, out Region region)
+    {
+        region = new Region(width, height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = vizion_region_gen_circle(row, column, radius, width, height, null, null, null, 0, out int count);
+            if (code != 0)
+                return false;
+            if (count == 0)
+                return true;
+            var outRows = new int[count];
+            var outColumns = new int[count];
+            var outLengths = new int[count];
+            code = vizion_region_gen_circle(row, column, radius, width, height, outRows, outColumns, outLengths, count, out int written);
+            if (code != 0 || written != count)
+                return false;
+            region = new Region(width, height, outRows, outColumns, outLengths);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryPaintRegionRuns(byte[] pixels, int width, int height, int channels, Region region, int gray, bool margin)
+    {
+        if (!IsLoaded || !UseNative || region.Rows.Length == 0)
+            return false;
+        try
+        {
+            return vizion_paint_region_runs(pixels, width, height, channels, region.Rows, region.Columns, region.Lengths, region.Rows.Length, gray, margin ? 1 : 0) == 0;
         }
         catch (DllNotFoundException)
         {

@@ -53,6 +53,37 @@ VIZION_EXPORT int VIZION_CALL vizion_bounds(
     const int* rows, const int* columns, const int* lengths, int count,
     int* row1, int* column1, int* row2, int* column2);
 
+/* mode 0 交集、1 聯集、2 相減。out 傳 NULL 時只回傳段數。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_combine(
+    const int* left_rows, const int* left_columns, const int* left_lengths, int left_count,
+    const int* right_rows, const int* right_columns, const int* right_lengths, int right_count,
+    int width, int height, int mode,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 畫布上把有像素與沒像素對調。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_complement(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 軸對齊矩形區域行程。座標含頭含尾並夾在畫布內。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_gen_rect(
+    int row1, int column1, int row2, int column2, int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 實心圓形區域行程。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_gen_circle(
+    int row, int column, int radius, int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* kind 0 填滿、1 一像素外框。channels 為 1 或 3。 */
+VIZION_EXPORT int VIZION_CALL vizion_paint_region_runs(
+    uint8_t* pixels, int width, int height, int channels,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int gray, int kind);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_basic_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */
