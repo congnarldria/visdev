@@ -2413,6 +2413,8 @@ int vizion_gauge_selftest(void)
                     return 61;
                 if (vizion_image_geom_selftest() != 0)
                     return 62;
+                if (vizion_feature_selftest() != 0)
+                    return 63;
             }
         }
     }

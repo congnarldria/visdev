@@ -2058,6 +2058,62 @@ VIZION_EXPORT int VIZION_CALL vizion_polar_trans_region_inv(
 
 VIZION_EXPORT int VIZION_CALL vizion_image_geom_selftest(void);
 
+/* 最小外接旋轉矩形。空區域 found 為 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_smallest_rectangle2(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    double* row, double* column, double* phi, double* length1, double* length2, int* found);
+
+/* 最小外接圓。空區域 found 為 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_smallest_circle(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    double* row, double* column, double* radius, int* found);
+
+/* 單一物件的 33 個區域特徵，次序與 Python REGION_FEATURES 相同。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_features(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double* out33);
+
+/* 灰階特徵。0 min、1 max、2 mean、3 deviation、4 median。空交集回 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_gray_features(
+    const uint8_t* gray, int width, int height,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int feature, double* value);
+
+/* 影像寬高。 */
+VIZION_EXPORT int VIZION_CALL vizion_get_image_size(int width, int height, int* out_width, int* out_height);
+
+/* 讀像素。灰階寫一個值，三通道寫紅、綠、藍。越界回 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_get_grayval(
+    const uint8_t* pixels, int width, int height, int channels,
+    const double* rows, const double* columns, int count,
+    int* values, int capacity, int* written);
+
+/* 區域最小最大灰階。空區域回 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_min_max_gray(
+    const uint8_t* gray, const uint8_t* mask, const uint8_t* domain,
+    int width, int height, double percent,
+    double* minimum, double* maximum, double* range);
+
+/* 256 格灰階直方圖。空區域得到全 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_gray_histo(
+    const uint8_t* gray, const uint8_t* mask, const uint8_t* domain,
+    int width, int height, int* absolute, double* relative);
+
+/* simple 灰階投影。水平長度等於高，垂直長度等於寬。 */
+VIZION_EXPORT int VIZION_CALL vizion_gray_projections(
+    const uint8_t* gray, const uint8_t* mask, const uint8_t* domain,
+    int width, int height, double* hor, double* vert);
+
+/* Harris 角點。rows 傳 NULL 時只回傳個數。 */
+VIZION_EXPORT int VIZION_CALL vizion_points_harris(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double sigma, double threshold, double alpha, int subpixel,
+    double* rows, double* columns, int capacity, int* written);
+
+VIZION_EXPORT int VIZION_CALL vizion_feature_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);
 
 #ifdef __cplusplus

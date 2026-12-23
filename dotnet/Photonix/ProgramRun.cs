@@ -3873,6 +3873,90 @@ sealed class ProgramRun
                 Show(restored);
                 return;
             }
+            case "smallest_rectangle2":
+            {
+                Need(args, 6);
+                OrientedRectangle[] rects = Operators.SmallestRectangle2(RegionsOf(args[0]));
+                Set(args[1], rects.Select(item => item.Row).ToArray());
+                Set(args[2], rects.Select(item => item.Column).ToArray());
+                Set(args[3], rects.Select(item => item.Phi).ToArray());
+                Set(args[4], rects.Select(item => item.Length1).ToArray());
+                Set(args[5], rects.Select(item => item.Length2).ToArray());
+                return;
+            }
+            case "smallest_circle":
+            {
+                Need(args, 4);
+                EnclosingCircle[] circles = Operators.SmallestCircle(RegionsOf(args[0]));
+                Set(args[1], circles.Select(item => item.Row).ToArray());
+                Set(args[2], circles.Select(item => item.Column).ToArray());
+                Set(args[3], circles.Select(item => item.Radius).ToArray());
+                return;
+            }
+            case "gray_features":
+            {
+                Need(args, 4);
+                Set(args[3], Operators.GrayFeatures(RegionsOf(args[0]), ImageOf(args[1]), WordList(args[2])));
+                return;
+            }
+            case "region_features":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.RegionFeatures(RegionsOf(args[0]), WordList(args[1])));
+                return;
+            }
+            case "get_image_size":
+            {
+                Need(args, 3);
+                var size = Operators.GetImageSize(ImageOf(args[0]));
+                Set(args[1], (double)size.Width);
+                Set(args[2], (double)size.Height);
+                return;
+            }
+            case "get_grayval":
+            {
+                Need(args, 4);
+                bool scalar = FunctQueryIsScalar(args[1]) && FunctQueryIsScalar(args[2]);
+                GrayReadout gray = Operators.GetGrayval(ImageOf(args[0]), NumList(args[1]), NumList(args[2]), scalar);
+                if (gray.Scalar)
+                    Set(args[3], (double)gray.Values[0]);
+                else
+                    Set(args[3], gray.Values.Select(item => (double)item).ToArray());
+                return;
+            }
+            case "min_max_gray":
+            {
+                string[] filled = FillGauge(args, 5, 6, 3, "0");
+                var range = Operators.MinMaxGray(RegionsOf(filled[0]), ImageOf(filled[1]), Num(filled[2]));
+                Set(filled[3], range.Min);
+                Set(filled[4], range.Max);
+                Set(filled[5], range.Range);
+                return;
+            }
+            case "gray_histo":
+            {
+                Need(args, 4);
+                var histo = Operators.GrayHisto(RegionsOf(args[0]), ImageOf(args[1]));
+                Set(args[2], histo.Absolute.Select(item => (double)item).ToArray());
+                Set(args[3], histo.Relative);
+                return;
+            }
+            case "gray_projections":
+            {
+                string[] filled = FillGauge(args, 4, 5, 2, "'simple'");
+                var proj = Operators.GrayProjections(RegionsOf(filled[0]), ImageOf(filled[1]), Word(filled[2]));
+                Set(filled[3], proj.Hor);
+                Set(filled[4], proj.Vert);
+                return;
+            }
+            case "points_harris":
+            {
+                string[] filled = FillGauge(args, 3, 7, 2, "1", "0.05", "0.04", "'false'");
+                var peaks = Operators.PointsHarris(ImageOf(filled[0]), Num(filled[1]), Num(filled[2]), Num(filled[3]), Word(filled[4]));
+                Set(filled[5], peaks.Rows);
+                Set(filled[6], peaks.Columns);
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }
@@ -4131,6 +4215,24 @@ sealed class ProgramRun
         if (IsName(text) && Vars.TryGetValue(text, out object? value) && value is string named)
             return named;
         return text;
+    }
+
+    string[] WordList(string token)
+    {
+        string text = token.Trim();
+        if (text.Length >= 2 && text[0] == '[' && text[^1] == ']')
+        {
+            string body = text[1..^1].Trim();
+            if (body.Length == 0)
+                return Array.Empty<string>();
+            return OperatorCall.SplitCall(body).Select(Word).ToArray();
+        }
+        object value = Eval(token);
+        if (value is string word)
+            return new[] { word };
+        if (value is string[] many)
+            return many;
+        return new[] { Word(token) };
     }
 
     bool EncodeFlag(string token)

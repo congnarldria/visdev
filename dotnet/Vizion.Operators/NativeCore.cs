@@ -8362,4 +8362,228 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_polar_trans_region_inv(byte[] src, int srcWidth, int srcHeight, double row, double column, double angleStart, double angleEnd, double radiusStart, double radiusEnd, int width, int height, byte[] dst);
+
+    public static bool TrySmallestRectangle2(Region region, out OrientedRectangle rectangle, out bool found)
+    {
+        rectangle = default;
+        found = false;
+        if (!IsLoaded || !UseNative || region == null)
+            return false;
+        try
+        {
+            int hit = 0;
+            double row = 0, column = 0, phi = 0, length1 = 0, length2 = 0;
+            if (vizion_smallest_rectangle2(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, ref row, ref column, ref phi, ref length1, ref length2, ref hit) != 0)
+                return false;
+            found = hit != 0;
+            rectangle = new OrientedRectangle(row, column, phi, length1, length2);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TrySmallestCircle(Region region, out EnclosingCircle circle, out bool found)
+    {
+        circle = default;
+        found = false;
+        if (!IsLoaded || !UseNative || region == null)
+            return false;
+        try
+        {
+            int hit = 0;
+            double row = 0, column = 0, radius = 0;
+            if (vizion_smallest_circle(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, ref row, ref column, ref radius, ref hit) != 0)
+                return false;
+            found = hit != 0;
+            circle = new EnclosingCircle(row, column, radius);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryRegionFeatures(Region region, out double[] values)
+    {
+        values = new double[33];
+        if (!IsLoaded || !UseNative || region == null)
+            return false;
+        try
+        {
+            return vizion_region_features(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, values) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryGrayFeatures(byte[] gray, Region region, int feature, out double value)
+    {
+        value = 0;
+        if (!IsLoaded || !UseNative || gray == null || region == null)
+            return false;
+        try
+        {
+            return vizion_gray_features(gray, region.Width, region.Height, region.Rows, region.Columns, region.Lengths, region.Rows.Length, feature, ref value) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryGetImageSize(int width, int height, out int outWidth, out int outHeight)
+    {
+        outWidth = 0;
+        outHeight = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int w = 0, h = 0;
+            if (vizion_get_image_size(width, height, ref w, ref h) != 0)
+                return false;
+            outWidth = w;
+            outHeight = h;
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryGetGrayval(ImageBuffer image, double[] rows, double[] columns, out int[] values, out int bad)
+    {
+        values = Array.Empty<int>();
+        bad = 0;
+        if (!IsLoaded || !UseNative || image == null || rows == null || columns == null)
+            return false;
+        if (image.Channels != 1 && image.Channels != 3)
+            return false;
+        try
+        {
+            int written = 0;
+            int need = image.Channels == 1 ? rows.Length : rows.Length * 3;
+            var buffer = new int[Math.Max(1, need)];
+            int code = vizion_get_grayval(image.Pixels, image.Width, image.Height, image.Channels, rows, columns, rows.Length, buffer, buffer.Length, ref written);
+            if (code == -2)
+            {
+                bad = 2;
+                return false;
+            }
+            if (code != 0)
+                return false;
+            values = new int[written];
+            Array.Copy(buffer, values, written);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryMinMaxGray(byte[] gray, byte[] mask, byte[]? domain, int width, int height, double percent, out double minimum, out double maximum, out double range, out int bad)
+    {
+        minimum = maximum = range = 0;
+        bad = 0;
+        if (!IsLoaded || !UseNative || gray == null || mask == null)
+            return false;
+        try
+        {
+            double min = 0, max = 0, span = 0;
+            int code = vizion_min_max_gray(gray, mask, domain, width, height, percent, ref min, ref max, ref span);
+            if (code == -2)
+            {
+                bad = 2;
+                return false;
+            }
+            if (code != 0)
+                return false;
+            minimum = min;
+            maximum = max;
+            range = span;
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryGrayHisto(byte[] gray, byte[] mask, byte[]? domain, int width, int height, out int[] absolute, out double[] relative)
+    {
+        absolute = new int[256];
+        relative = new double[256];
+        if (!IsLoaded || !UseNative || gray == null || mask == null)
+            return false;
+        try
+        {
+            return vizion_gray_histo(gray, mask, domain, width, height, absolute, relative) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryGrayProjections(byte[] gray, byte[] mask, byte[]? domain, int width, int height, out double[] hor, out double[] vert)
+    {
+        hor = new double[height];
+        vert = new double[width];
+        if (!IsLoaded || !UseNative || gray == null || mask == null)
+            return false;
+        try
+        {
+            return vizion_gray_projections(gray, mask, domain, width, height, hor, vert) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryPointsHarris(byte[] gray, byte[]? domain, int width, int height, double sigma, double threshold, double alpha, bool subpixel, out double[] rows, out double[] columns)
+    {
+        rows = Array.Empty<double>();
+        columns = Array.Empty<double>();
+        if (!IsLoaded || !UseNative || gray == null)
+            return false;
+        try
+        {
+            int written = 0;
+            if (vizion_points_harris(gray, domain, width, height, sigma, threshold, alpha, subpixel ? 1 : 0, null, null, 0, ref written) != 0)
+                return false;
+            rows = new double[Math.Max(1, written)];
+            columns = new double[Math.Max(1, written)];
+            if (vizion_points_harris(gray, domain, width, height, sigma, threshold, alpha, subpixel ? 1 : 0, rows, columns, rows.Length, ref written) != 0)
+                return false;
+            if (written != rows.Length)
+            {
+                Array.Resize(ref rows, written);
+                Array.Resize(ref columns, written);
+            }
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_smallest_rectangle2(int[] rows, int[] columns, int[] lengths, int count, int width, int height, ref double row, ref double column, ref double phi, ref double length1, ref double length2, ref int found);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_smallest_circle(int[] rows, int[] columns, int[] lengths, int count, int width, int height, ref double row, ref double column, ref double radius, ref int found);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_features(int[] rows, int[] columns, int[] lengths, int count, int width, int height, double[] out33);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gray_features(byte[] gray, int width, int height, int[] rows, int[] columns, int[] lengths, int count, int feature, ref double value);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_get_image_size(int width, int height, ref int outWidth, ref int outHeight);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_get_grayval(byte[] pixels, int width, int height, int channels, double[] rows, double[] columns, int count, int[] values, int capacity, ref int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_min_max_gray(byte[] gray, byte[] mask, byte[]? domain, int width, int height, double percent, ref double minimum, ref double maximum, ref double range);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gray_histo(byte[] gray, byte[] mask, byte[]? domain, int width, int height, int[] absolute, double[] relative);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gray_projections(byte[] gray, byte[] mask, byte[]? domain, int width, int height, double[] hor, double[] vert);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_points_harris(byte[] gray, byte[]? domain, int width, int height, double sigma, double threshold, double alpha, int subpixel, double[]? rows, double[]? columns, int capacity, ref int written);
 }

@@ -7690,8 +7690,9 @@ static void CompareGauge()
     double batch61 = CompareBatch61();
     double batch62 = CompareBatch62();
     double batch63 = CompareBatch63();
+    double batch64 = CompareBatch64();
 
-    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63);
+    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
 }
@@ -8510,6 +8511,158 @@ static double Hom3Diff(double[] left, double[] right)
 {
     double worst = 0;
     for (int i = 0; i < 12; i++)
+        worst = Math.Max(worst, ProfileDiff(left[i], right[i]));
+    return worst;
+}
+
+static double CompareBatch64()
+{
+    var canvas = ImageBuffer.Gray(20, 20, new byte[400]);
+    Region square = Operators.Rectangle(canvas, 4, 4, 7, 7);
+    OrientedRectangle[] rects = Operators.SmallestRectangle2(square);
+    if (rects.Length != 1)
+        throw new InvalidOperationException("正方形應有一個旋轉矩形");
+    ExpectGaugeNear("正方形中心列", rects[0].Row, 5.5, 1e-12);
+    ExpectGaugeNear("正方形中心行", rects[0].Column, 5.5, 1e-12);
+    ExpectGaugeNear("正方形 Phi", rects[0].Phi, -Math.PI / 2, 1e-12);
+    ExpectGaugeNear("正方形 Length1", rects[0].Length1, 1.5, 1e-12);
+    ExpectGaugeNear("正方形 Length2", rects[0].Length2, 1.5, 1e-12);
+    Region empty = new(20, 20, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    if (Operators.SmallestRectangle2(empty).Length != 0 || Operators.SmallestCircle(empty).Length != 0)
+        throw new InvalidOperationException("空區域不應有外接矩形或圓");
+    Region pixel = Operators.Rectangle(canvas, 3, 4, 3, 4);
+    OrientedRectangle[] pixRect = Operators.SmallestRectangle2(pixel);
+    ExpectGaugeNear("單像素 Length1", pixRect[0].Length1, 0, 0);
+    EnclosingCircle[] pixCircle = Operators.SmallestCircle(pixel);
+    ExpectGaugeNear("單像素半徑", pixCircle[0].Radius, 9.999999747378752e-05, 0);
+    EnclosingCircle[] squareCircle = Operators.SmallestCircle(square);
+    ExpectGaugeNear("正方形半徑", squareCircle[0].Radius, 2.12142014503479, 1e-12);
+    Region hole = Operators.Difference(Operators.Rectangle(canvas, 2, 2, 17, 17), Operators.Rectangle(canvas, 6, 6, 11, 11));
+    double[] holeFeat = Operators.RegionFeatures(new[] { hole }, new[] { "holes_num", "area_holes", "euler_number", "area" });
+    ExpectGaugeNear("洞數", holeFeat[0], 1, 0);
+    ExpectGaugeNear("洞面積", holeFeat[1], 47, 0);
+    ExpectGaugeNear("尤拉數", holeFeat[2], 0, 0);
+    ExpectGaugeNear("含洞面積", holeFeat[3], 220, 0);
+    ExpectGaugeThrow(() => Operators.RegionFeatures(square, "no_such"), "不支援的特徵");
+    if (Operators.RegionFeatures(square, Array.Empty<string>()).Length != 0)
+        throw new InvalidOperationException("空的區域特徵串應回傳空結果");
+    ExpectGaugeThrow(() => Operators.GrayFeatures(new[] { square }, canvas, Array.Empty<string>()), "Features 不能是空的");
+    var ramp = new byte[64];
+    for (int i = 0; i < 64; i++)
+        ramp[i] = (byte)i;
+    var rampImage = ImageBuffer.Gray(8, 8, ramp);
+    Region rampArea = Operators.Rectangle(rampImage, 2, 1, 5, 6);
+    double[] grayFeat = Operators.GrayFeatures(rampArea, rampImage, new[] { "gray_min", "gray_max", "gray_mean", "gray_deviation", "gray_median" });
+    ExpectGaugeNear("灰階最小", grayFeat[0], 17, 0);
+    ExpectGaugeNear("灰階最大", grayFeat[1], 46, 0);
+    ExpectGaugeNear("灰階平均", grayFeat[2], 31.5, 0);
+    ExpectGaugeNear("灰階中位", grayFeat[4], 31.5, 0);
+    var size = Operators.GetImageSize(rampImage);
+    if (size.Width != 8 || size.Height != 8)
+        throw new InvalidOperationException("影像寬高不對");
+    GrayReadout one = Operators.GetGrayval(rampImage, new[] { 1.5 }, new[] { 1.5 }, true);
+    if (!one.Scalar || one.Values[0] != 18)
+        throw new InvalidOperationException("銀行家捨入後的灰階不對");
+    ExpectGaugeThrow(() => Operators.GetGrayval(rampImage, new[] { -0.6 }, new[] { 0.0 }), "座標超出影像");
+    var colorPixels = new byte[4 * 4 * 3];
+    for (int i = 0; i < 16; i++)
+    {
+        colorPixels[i * 3] = 10;
+        colorPixels[i * 3 + 1] = 20;
+        colorPixels[i * 3 + 2] = 30;
+    }
+    GrayReadout color = Operators.GetGrayval(ImageBuffer.Bgr(4, 4, colorPixels), new[] { 1.0 }, new[] { 2.0 }, true);
+    if (color.Values.Length != 3 || color.Values[0] != 30 || color.Values[1] != 20 || color.Values[2] != 10)
+        throw new InvalidOperationException("彩色灰階應是紅、綠、藍");
+    var span = Operators.MinMaxGray(rampArea, rampImage, 0);
+    ExpectGaugeNear("最小灰階", span.Min, 17, 0);
+    ExpectGaugeNear("最大灰階", span.Max, 46, 0);
+    var clipped = Operators.MinMaxGray(rampArea, rampImage, 50);
+    ExpectGaugeNear("Percent 50 最小", clipped.Min, 24.25, 1e-12);
+    ExpectGaugeNear("Percent 50 最大", clipped.Max, 38.75, 1e-12);
+    ExpectGaugeThrow(() => Operators.MinMaxGray(empty, canvas, 0), "區域是空的");
+    var histo = Operators.GrayHisto(rampArea, rampImage);
+    if (histo.Absolute[17] != 1 || histo.Absolute[46] != 1 || Math.Abs(histo.Relative[17] - 1.0 / 24.0) > 1e-15)
+        throw new InvalidOperationException("直方圖格子不對");
+    var emptyHisto = Operators.GrayHisto(new Region(8, 8, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>()), rampImage);
+    if (emptyHisto.Absolute.Sum() != 0 || emptyHisto.Relative.Any(item => item != 0))
+        throw new InvalidOperationException("空區域直方圖應是全 0");
+    var proj = Operators.GrayProjections(rampArea, rampImage, "simple");
+    ExpectGaugeNear("水平投影第 2 列", proj.Hor[2], 17 + 18 + 19 + 20 + 21 + 22, 0);
+    ExpectGaugeThrow(() => Operators.GrayProjections(rampArea, rampImage, "sum"), "simple");
+    var harrisImageBytes = new byte[40 * 40];
+    for (int y = 10; y < 30; y++)
+        for (int x = 10; x < 30; x++)
+            harrisImageBytes[y * 40 + x] = 200;
+    var harrisImage = ImageBuffer.Gray(40, 40, harrisImageBytes);
+    var peaks = Operators.PointsHarris(harrisImage, 1, 0.05, 0.04, "false");
+    if (peaks.Rows.Length != 4)
+        throw new InvalidOperationException($"正方形應有 4 個 Harris 角點，得到 {peaks.Rows.Length}");
+    var sub = Operators.PointsHarris(harrisImage, 1, 0.05, 0.04, "true");
+    if (sub.Rows.Length != 4)
+        throw new InvalidOperationException("亞像素 Harris 角點數不對");
+    ExpectGaugeThrow(() => Operators.PointsHarris(harrisImage, 0, 0.05, 0.04, "false"), "Sigma");
+    ExpectGaugeThrow(() => Operators.PointsHarris(harrisImage, 1, 0.05, 0.04, "maybe"), "SubPixel");
+
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    OrientedRectangle[] managedRect = Operators.SmallestRectangle2(square);
+    EnclosingCircle[] managedCircle = Operators.SmallestCircle(square);
+    double[] managedFeat = Operators.RegionFeatures(hole, Operators.RegionFeatureNames);
+    double[] managedGray = Operators.GrayFeatures(rampArea, rampImage, Operators.GrayFeatureNames);
+    var managedSpan = Operators.MinMaxGray(rampArea, rampImage, 50);
+    var managedHisto = Operators.GrayHisto(rampArea, rampImage);
+    var managedProj = Operators.GrayProjections(rampArea, rampImage, "simple");
+    var managedPeaks = Operators.PointsHarris(harrisImage, 1, 0.05, 0.04, "true");
+    GrayReadout managedGrayval = Operators.GetGrayval(rampImage, new[] { 1.5, 2.5 }, new[] { 1.5, 2.4 }, false);
+    NativeCore.UseNative = true;
+    OrientedRectangle[] nativeRect = Operators.SmallestRectangle2(square);
+    EnclosingCircle[] nativeCircle = Operators.SmallestCircle(square);
+    double[] nativeFeat = Operators.RegionFeatures(hole, Operators.RegionFeatureNames);
+    double[] nativeGray = Operators.GrayFeatures(rampArea, rampImage, Operators.GrayFeatureNames);
+    var nativeSpan = Operators.MinMaxGray(rampArea, rampImage, 50);
+    var nativeHisto = Operators.GrayHisto(rampArea, rampImage);
+    var nativeProj = Operators.GrayProjections(rampArea, rampImage, "simple");
+    var nativePeaks = Operators.PointsHarris(harrisImage, 1, 0.05, 0.04, "true");
+    GrayReadout nativeGrayval = Operators.GetGrayval(rampImage, new[] { 1.5, 2.5 }, new[] { 1.5, 2.4 }, false);
+    NativeCore.UseNative = previous;
+
+    double worst = 0;
+    worst = Math.Max(worst, ProfileDiff(nativeRect[0].Row, managedRect[0].Row));
+    worst = Math.Max(worst, ProfileDiff(nativeRect[0].Column, managedRect[0].Column));
+    worst = Math.Max(worst, ProfileDiff(nativeRect[0].Phi, managedRect[0].Phi));
+    worst = Math.Max(worst, ProfileDiff(nativeRect[0].Length1, managedRect[0].Length1));
+    worst = Math.Max(worst, ProfileDiff(nativeRect[0].Length2, managedRect[0].Length2));
+    worst = Math.Max(worst, ProfileDiff(nativeCircle[0].Row, managedCircle[0].Row));
+    worst = Math.Max(worst, ProfileDiff(nativeCircle[0].Column, managedCircle[0].Column));
+    worst = Math.Max(worst, ProfileDiff(nativeCircle[0].Radius, managedCircle[0].Radius));
+    worst = Math.Max(worst, FeatureDiff(nativeFeat, managedFeat));
+    worst = Math.Max(worst, FeatureDiff(nativeGray, managedGray));
+    worst = Math.Max(worst, ProfileDiff(nativeSpan.Min, managedSpan.Min));
+    worst = Math.Max(worst, ProfileDiff(nativeSpan.Max, managedSpan.Max));
+    for (int i = 0; i < 256; i++)
+    {
+        worst = Math.Max(worst, Math.Abs(nativeHisto.Absolute[i] - managedHisto.Absolute[i]));
+        worst = Math.Max(worst, ProfileDiff(nativeHisto.Relative[i], managedHisto.Relative[i]));
+    }
+    worst = Math.Max(worst, FeatureDiff(nativeProj.Hor, managedProj.Hor));
+    worst = Math.Max(worst, FeatureDiff(nativeProj.Vert, managedProj.Vert));
+    worst = Math.Max(worst, FeatureDiff(nativePeaks.Rows, managedPeaks.Rows));
+    worst = Math.Max(worst, FeatureDiff(nativePeaks.Columns, managedPeaks.Columns));
+    for (int i = 0; i < nativeGrayval.Values.Length; i++)
+        worst = Math.Max(worst, Math.Abs(nativeGrayval.Values[i] - managedGrayval.Values[i]));
+    if (worst > 0)
+        throw new InvalidOperationException($"第 64 批原生與 C# 差 {worst}");
+    Console.WriteLine($"第 64 批原生與 C# 最大差 {worst:0.0e+0}");
+    return worst;
+}
+
+static double FeatureDiff(double[] left, double[] right)
+{
+    if (left.Length != right.Length)
+        throw new InvalidOperationException("原生與 C# 的特徵長度不同");
+    double worst = 0;
+    for (int i = 0; i < left.Length; i++)
         worst = Math.Max(worst, ProfileDiff(left[i], right[i]));
     return worst;
 }
