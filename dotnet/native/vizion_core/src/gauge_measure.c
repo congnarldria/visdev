@@ -6,7 +6,8 @@
 #include <string.h>
 
 /* 剖面取樣在沒有定義域時可走既有 SSE2／AVX2；峰值、擬合與距離因分支與精度固定走純量。
-   本檔後面的線段、輪廓、角度與交點也是小量幾何或區域行程，分支多，維持純量。 */
+   本檔後面的線段、輪廓、角度與交點也是小量幾何或區域行程，分支多，維持純量。
+   measure_pos 的剖面要依內插、定義域與寬度平均逐點決定，同樣維持純量。 */
 
 void vizion_sample_line_scalar(const uint8_t* gray, int width, int height, double x0, double y0, double dx, double dy, const double* ts, int count, double* values);
 void vizion_sample_line_sse2(const uint8_t* gray, int width, int height, double x0, double y0, double dx, double dy, const double* ts, int count, double* values);
@@ -1587,6 +1588,620 @@ int vizion_line_orientation(double row1, double column1, double row2, double col
     return 0;
 }
 
+/* 直線中點、長度與有向角。兩點重合時失敗。 */
+int vizion_line_position(
+    double row1, double column1, double row2, double column2,
+    double* row_center, double* column_center, double* length, double* phi)
+{
+    double drow = row2 - row1;
+    double dcol = column2 - column1;
+    if (!row_center || !column_center || !length || !phi)
+        return -1;
+    if (fabs(drow) < 1e-12 && fabs(dcol) < 1e-12)
+        return -1;
+    *row_center = (row1 + row2) / 2.0;
+    *column_center = (column1 + column2) / 2.0;
+    *length = hypot(drow, dcol);
+    *phi = atan2(drow, dcol);
+    return 0;
+}
+
+/* 點是否落在線段上。投影稍出端點時，距離不超過 1e-4 仍算在線段上。 */
+static int gauge_on_segment(double row, double column, double row1, double column1, double row2, double column2)
+{
+    double drow = row2 - row1;
+    double dcol = column2 - column1;
+    double length2 = drow * drow + dcol * dcol;
+    double scale = 0.0;
+    double foot_row = row1;
+    double foot_col = column1;
+    if (length2 >= 1e-12)
+        scale = ((row - row1) * drow + (column - column1) * dcol) / length2;
+    if (scale < -1e-6 || scale > 1.0 + 1e-6)
+        return 0;
+    if (scale < 0.0)
+        return hypot(row - row1, column - column1) <= 1e-4;
+    if (scale > 1.0)
+        return hypot(row - row2, column - column2) <= 1e-4;
+    foot_row = row1 + scale * drow;
+    foot_col = column1 + scale * dcol;
+    return hypot(row - foot_row, column - foot_col) <= 1e-4;
+}
+
+/* 兩條線段的交點。沒有交點時座標與旗標都是 0。 */
+int vizion_intersection_segments(
+    double row1, double column1, double row2, double column2,
+    double row3, double column3, double row4, double column4,
+    double* row, double* column, int* overlapping)
+{
+    double drow1 = row2 - row1;
+    double dcol1 = column2 - column1;
+    double drow2 = row4 - row3;
+    double dcol2 = column4 - column3;
+    double den = drow1 * dcol2 - dcol1 * drow2;
+    if (!row || !column || !overlapping)
+        return -1;
+    if (fabs(den) >= 1e-9) {
+        double t = ((row3 - row1) * dcol2 - (column3 - column1) * drow2) / den;
+        double u = ((row3 - row1) * dcol1 - (column3 - column1) * drow1) / den;
+        if (t >= -1e-6 && t <= 1.0 + 1e-6 && u >= -1e-6 && u <= 1.0 + 1e-6) {
+            *row = row1 + t * drow1;
+            *column = column1 + t * dcol1;
+            *overlapping = 1;
+            return 0;
+        }
+        *row = 0.0;
+        *column = 0.0;
+        *overlapping = 0;
+        return 0;
+    }
+    if (gauge_on_segment(row1, column1, row3, column3, row4, column4)) {
+        *row = row1;
+        *column = column1;
+        *overlapping = 1;
+        return 0;
+    }
+    if (gauge_on_segment(row2, column2, row3, column3, row4, column4)) {
+        *row = row2;
+        *column = column2;
+        *overlapping = 1;
+        return 0;
+    }
+    if (gauge_on_segment(row3, column3, row1, column1, row2, column2)) {
+        *row = row3;
+        *column = column3;
+        *overlapping = 1;
+        return 0;
+    }
+    if (gauge_on_segment(row4, column4, row1, column1, row2, column2)) {
+        *row = row4;
+        *column = column4;
+        *overlapping = 1;
+        return 0;
+    }
+    *row = 0.0;
+    *column = 0.0;
+    *overlapping = 0;
+    return 0;
+}
+
+/* 兩條無限長直線的交點。平行時旗標是 0，兩點重合時失敗。 */
+int vizion_intersection_lines(
+    double row1, double column1, double row2, double column2,
+    double row3, double column3, double row4, double column4,
+    double* row, double* column, int* overlapping)
+{
+    double drow1 = row2 - row1;
+    double dcol1 = column2 - column1;
+    double drow2 = row4 - row3;
+    double dcol2 = column4 - column3;
+    double den;
+    double along;
+    if (!row || !column || !overlapping)
+        return -1;
+    if (hypot(drow1, dcol1) < 1e-9 || hypot(drow2, dcol2) < 1e-9)
+        return -1;
+    den = drow1 * dcol2 - dcol1 * drow2;
+    if (fabs(den) < 1e-9) {
+        *row = 0.0;
+        *column = 0.0;
+        *overlapping = 0;
+        return 0;
+    }
+    along = ((row3 - row1) * dcol2 - (column3 - column1) * drow2) / den;
+    *row = row1 + along * drow1;
+    *column = column1 + along * dcol1;
+    *overlapping = 1;
+    return 0;
+}
+
+/* 線段和無限長直線的交點。交點不在線段上或平行時旗標是 0。 */
+int vizion_intersection_segment_line(
+    double row1, double column1, double row2, double column2,
+    double row3, double column3, double row4, double column4,
+    double* row, double* column, int* overlapping)
+{
+    double drow1 = row2 - row1;
+    double dcol1 = column2 - column1;
+    double drow2 = row4 - row3;
+    double dcol2 = column4 - column3;
+    double den;
+    double along;
+    if (!row || !column || !overlapping)
+        return -1;
+    if (hypot(drow1, dcol1) < 1e-9 || hypot(drow2, dcol2) < 1e-9)
+        return -1;
+    den = drow1 * dcol2 - dcol1 * drow2;
+    if (fabs(den) < 1e-9) {
+        *row = 0.0;
+        *column = 0.0;
+        *overlapping = 0;
+        return 0;
+    }
+    along = ((row3 - row1) * dcol2 - (column3 - column1) * drow2) / den;
+    if (along < -1e-9 || along > 1.0 + 1e-9) {
+        *row = 0.0;
+        *column = 0.0;
+        *overlapping = 0;
+        return 0;
+    }
+    *row = row1 + along * drow1;
+    *column = column1 + along * dcol1;
+    *overlapping = 1;
+    return 0;
+}
+
+/* 直線與圓的交點參數。相切只留一個根。 */
+static int gauge_circle_hits(
+    double row1, double column1, double row2, double column2,
+    double center_row, double center_col, double radius,
+    double* times, double* rows, double* columns, int* count)
+{
+    double drow = row2 - row1;
+    double dcol = column2 - column1;
+    double quad_a = drow * drow + dcol * dcol;
+    double rel_row = row1 - center_row;
+    double rel_col = column1 - center_col;
+    double quad_b;
+    double quad_c;
+    double disc;
+    double root;
+    if (radius < 0.0)
+        return -1;
+    if (quad_a < 1e-12)
+        return -1;
+    quad_b = 2.0 * (rel_row * drow + rel_col * dcol);
+    quad_c = rel_row * rel_row + rel_col * rel_col - radius * radius;
+    disc = quad_b * quad_b - 4.0 * quad_a * quad_c;
+    *count = 0;
+    if (disc < -1e-6)
+        return 0;
+    if (disc < 0.0)
+        disc = 0.0;
+    root = sqrt(disc);
+    times[0] = (-quad_b - root) / (2.0 * quad_a);
+    rows[0] = row1 + times[0] * drow;
+    columns[0] = column1 + times[0] * dcol;
+    *count = 1;
+    if (root > 1e-6) {
+        times[1] = (-quad_b + root) / (2.0 * quad_a);
+        rows[1] = row1 + times[1] * drow;
+        columns[1] = column1 + times[1] * dcol;
+        *count = 2;
+    }
+    return 0;
+}
+
+/* 無限長直線和圓的交點。沒有交點時個數是 0。 */
+int vizion_intersection_line_circle(
+    double row1, double column1, double row2, double column2,
+    double center_row, double center_col, double radius,
+    double* rows, double* columns, int capacity, int* written)
+{
+    double times[2];
+    double hit_rows[2];
+    double hit_cols[2];
+    int count = 0;
+    int index;
+    if (!written)
+        return -1;
+    if (gauge_circle_hits(row1, column1, row2, column2, center_row, center_col, radius, times, hit_rows, hit_cols, &count) != 0)
+        return -1;
+    *written = count;
+    if (count > capacity)
+        return -2;
+    if (count > 0 && (!rows || !columns))
+        return -1;
+    for (index = 0; index < count; index++) {
+        rows[index] = hit_rows[index];
+        columns[index] = hit_cols[index];
+    }
+    return 0;
+}
+
+/* 線段到無限長直線的距離。線段穿過直線時是 0。 */
+int vizion_distance_sl(
+    double row1, double column1, double row2, double column2,
+    double row3, double column3, double row4, double column4, double* distance)
+{
+    double drow = row4 - row3;
+    double dcol = column4 - column3;
+    double length = hypot(drow, dcol);
+    double side1;
+    double side2;
+    if (!distance)
+        return -1;
+    if (length < 1e-12)
+        return -1;
+    side1 = (drow * (column1 - column3) - dcol * (row1 - row3)) / length;
+    side2 = (drow * (column2 - column3) - dcol * (row2 - row3)) / length;
+    if (side1 * side2 <= 0.0)
+        *distance = 0.0;
+    else
+        *distance = fabs(side1) < fabs(side2) ? fabs(side1) : fabs(side2);
+    return 0;
+}
+
+/* 兩個圓的交點。重合失敗，相切一個點，相離或內含沒有點。 */
+int vizion_intersection_circles(
+    double row1, double column1, double radius1,
+    double row2, double column2, double radius2,
+    double* rows, double* columns, int capacity, int* written)
+{
+    double drow = row2 - row1;
+    double dcol = column2 - column1;
+    double dist = hypot(drow, dcol);
+    double along;
+    double height;
+    double mid_row;
+    double mid_col;
+    double off_row;
+    double off_col;
+    if (!written)
+        return -1;
+    if (radius1 < 0.0 || radius2 < 0.0)
+        return -1;
+    if (dist < 1e-9) {
+        if (fabs(radius1 - radius2) < 1e-6)
+            return -1;
+        *written = 0;
+        return 0;
+    }
+    if (dist > radius1 + radius2 + 1e-6 || dist < fabs(radius1 - radius2) - 1e-6) {
+        *written = 0;
+        return 0;
+    }
+    along = (radius1 * radius1 - radius2 * radius2 + dist * dist) / (2.0 * dist);
+    height = sqrt(fmax(radius1 * radius1 - along * along, 0.0));
+    mid_row = row1 + along * drow / dist;
+    mid_col = column1 + along * dcol / dist;
+    if (height < 1e-6) {
+        *written = 1;
+        if (capacity < 1)
+            return -2;
+        if (!rows || !columns)
+            return -1;
+        rows[0] = mid_row;
+        columns[0] = mid_col;
+        return 0;
+    }
+    *written = 2;
+    if (capacity < 2)
+        return -2;
+    if (!rows || !columns)
+        return -1;
+    off_row = -height * dcol / dist;
+    off_col = height * drow / dist;
+    rows[0] = mid_row + off_row;
+    columns[0] = mid_col + off_col;
+    rows[1] = mid_row - off_row;
+    columns[1] = mid_col - off_col;
+    return 0;
+}
+
+/* 線段和圓的交點。只保留參數落在線段上的根。 */
+int vizion_intersection_segment_circle(
+    double row1, double column1, double row2, double column2,
+    double center_row, double center_col, double radius,
+    double* rows, double* columns, int capacity, int* written)
+{
+    double times[2];
+    double hit_rows[2];
+    double hit_cols[2];
+    int count = 0;
+    int kept = 0;
+    int index;
+    if (!written)
+        return -1;
+    if (gauge_circle_hits(row1, column1, row2, column2, center_row, center_col, radius, times, hit_rows, hit_cols, &count) != 0)
+        return -1;
+    for (index = 0; index < count; index++) {
+        if (times[index] >= -1e-6 && times[index] <= 1.0 + 1e-6)
+            kept++;
+    }
+    *written = kept;
+    if (kept > capacity)
+        return -2;
+    if (kept > 0 && (!rows || !columns))
+        return -1;
+    kept = 0;
+    for (index = 0; index < count; index++) {
+        if (times[index] < -1e-6 || times[index] > 1.0 + 1e-6)
+            continue;
+        rows[kept] = hit_rows[index];
+        columns[kept] = hit_cols[index];
+        kept++;
+    }
+    return 0;
+}
+
+/* Keys 三次核，a = -0.5。 */
+static double gauge_cubic(double offset)
+{
+    double span = fabs(offset);
+    double square = span * span;
+    double cube = square * span;
+    if (span <= 1.0)
+        return 1.5 * cube - 2.5 * square + 1.0;
+    if (span < 2.0)
+        return -0.5 * cube + 2.5 * square - 4.0 * span + 2.0;
+    return 0.0;
+}
+
+/* 量測矩形的單點取樣。0 最近鄰、1 雙線性、2 三次。影像外回傳 NaN。 */
+static double gauge_measure_sample(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double column, double row, int interpolation)
+{
+    int row_offset;
+    int col_offset;
+    int row0;
+    int col0;
+    double total = 0.0;
+    if (interpolation == 0) {
+        column = (double)gauge_round_even(column);
+        row = (double)gauge_round_even(row);
+    }
+    if (interpolation != 2)
+        return gauge_sample(gray, domain, width, height, column, row);
+    if (column < 0.0 || row < 0.0 || column > (double)width - 1.0 || row > (double)height - 1.0)
+        return nan("");
+    if (domain) {
+        int ix = gauge_round_even(column);
+        int iy = gauge_round_even(row);
+        if (ix < 0)
+            ix = 0;
+        if (iy < 0)
+            iy = 0;
+        if (ix > width - 1)
+            ix = width - 1;
+        if (iy > height - 1)
+            iy = height - 1;
+        if (domain[iy * width + ix] <= 0)
+            return nan("");
+    }
+    row0 = (int)floor(row);
+    col0 = (int)floor(column);
+    for (row_offset = -1; row_offset <= 2; row_offset++) {
+        int raw_row = row0 + row_offset;
+        int iy = raw_row < 0 ? 0 : (raw_row > height - 1 ? height - 1 : raw_row);
+        double row_weight = gauge_cubic((double)row_offset - (row - (double)row0));
+        for (col_offset = -1; col_offset <= 2; col_offset++) {
+            int raw_col = col0 + col_offset;
+            int ix = raw_col < 0 ? 0 : (raw_col > width - 1 ? width - 1 : raw_col);
+            double col_weight = gauge_cubic((double)col_offset - (column - (double)col0));
+            total += (double)gray[iy * width + ix] * row_weight * col_weight;
+        }
+    }
+    return total;
+}
+
+/* 在三列相同的浮點剖面上做雙線性取樣，對齊 Python 把剖面再交給 _locate。 */
+static double gauge_profile_sample(const double* band, int count, double x, double y)
+{
+    int x0;
+    int y0;
+    int x1;
+    int y1;
+    double dx;
+    double dy;
+    double top;
+    double bottom;
+    if (x < 0.0 || y < 0.0 || x > (double)count - 1.0 || y > 2.0)
+        return nan("");
+    x0 = (int)floor(x);
+    y0 = (int)floor(y);
+    x1 = x0 + 1 < count ? x0 + 1 : count - 1;
+    y1 = y0 + 1 < 3 ? y0 + 1 : 2;
+    dx = x - (double)x0;
+    dy = y - (double)y0;
+    top = band[y0 * count + x0] * (1.0 - dx) + band[y0 * count + x1] * dx;
+    bottom = band[y1 * count + x0] * (1.0 - dx) + band[y1 * count + x1] * dx;
+    return top * (1.0 - dy) + bottom * dy;
+}
+
+/* 沿量測矩形找邊緣。剖面先在 Length2 寬度裡平均，再做次像素定位。 */
+int vizion_measure_pos(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row, double column, double phi, double length1, double length2, int interpolation,
+    double sigma, double threshold, int transition, int select,
+    double* out_rows, double* out_columns, double* out_amps, double* out_dists,
+    int capacity, int* written)
+{
+    double sine = sin(phi);
+    double cosine = cos(phi);
+    double row1 = row - length1 * sine;
+    double col1 = column - length1 * cosine;
+    double row2 = row + length1 * sine;
+    double col2 = column + length1 * cosine;
+    double real = hypot(col2 - col1, row2 - row1);
+    double dx;
+    double dy;
+    double normal_col;
+    double normal_row;
+    int half;
+    int count;
+    int index;
+    int locate_count;
+    int found = 0;
+    int chosen = 0;
+    double* profile = 0;
+    double* band = 0;
+    double* ts = 0;
+    double* xs = 0;
+    double* values = 0;
+    double* grad = 0;
+    GaugeHit* hits = 0;
+    GaugeHit* picked = 0;
+    double scale;
+    double spacing;
+    if (!written || !gray || width < 2 || height < 2 || interpolation < 0 || interpolation > 2)
+        return -1;
+    if (transition < 0 || transition > 2 || select < 0 || select > 3 || capacity < 0)
+        return -1;
+    *written = 0;
+    if (real < 1.5)
+        return 0;
+    count = (int)(real / 0.5) + 1;
+    half = gauge_round_even(length2);
+    if (half < 0)
+        half = 0;
+    dx = (col2 - col1) / real;
+    dy = (row2 - row1) / real;
+    normal_col = -dy;
+    normal_row = dx;
+    profile = (double*)malloc((size_t)count * sizeof(double));
+    band = (double*)malloc((size_t)count * 3u * sizeof(double));
+    if (!profile || !band)
+        goto fail;
+    for (index = 0; index < count; index++) {
+        double distance = real * (double)index / (double)(count - 1);
+        double sample_col = col1 + dx * distance;
+        double sample_row = row1 + dy * distance;
+        double sum = 0.0;
+        int finite = 0;
+        int offset;
+        for (offset = -half; offset <= half; offset++) {
+            double value = gauge_measure_sample(
+                gray, domain, width, height,
+                sample_col + normal_col * (double)offset,
+                sample_row + normal_row * (double)offset,
+                interpolation);
+            if (isfinite(value)) {
+                sum += value;
+                finite++;
+            }
+        }
+        profile[index] = finite ? sum / (double)finite : nan("");
+        band[index] = profile[index];
+        band[count + index] = profile[index];
+        band[2 * count + index] = profile[index];
+    }
+    locate_count = (int)(((double)count - 1.0) / 0.5) + 1;
+    ts = (double*)malloc((size_t)locate_count * sizeof(double));
+    xs = (double*)malloc((size_t)locate_count * sizeof(double));
+    values = (double*)malloc((size_t)locate_count * sizeof(double));
+    grad = (double*)malloc((size_t)locate_count * sizeof(double));
+    hits = (GaugeHit*)malloc((size_t)locate_count * sizeof(GaugeHit));
+    picked = (GaugeHit*)malloc((size_t)locate_count * sizeof(GaugeHit));
+    if (!ts || !xs || !values || !grad || !hits || !picked)
+        goto fail;
+    for (index = 0; index < locate_count; index++) {
+        ts[index] = ((double)count - 1.0) * (double)index / (double)(locate_count - 1);
+        xs[index] = ts[index];
+        values[index] = gauge_profile_sample(band, count, xs[index], 1.0);
+        grad[index] = nan("");
+    }
+    spacing = ts[1] - ts[0];
+    if (gauge_smooth(values, locate_count, sigma, 0.5) != 0)
+        goto fail;
+    for (index = 1; index < locate_count - 1; index++) {
+        if (isfinite(values[index - 1]) && isfinite(values[index + 1]))
+            grad[index] = (values[index + 1] - values[index - 1]) / (2.0 * 0.5);
+    }
+    for (index = 2; index < locate_count - 2; index++) {
+        double left = grad[index - 1];
+        double mid = grad[index];
+        double right = grad[index + 1];
+        int positive;
+        int negative;
+        double denom;
+        double delta;
+        double at;
+        int i0;
+        int i1;
+        double frac;
+        if (!isfinite(left) || !isfinite(mid) || !isfinite(right))
+            continue;
+        positive = mid >= threshold && mid >= left && mid > right;
+        negative = mid <= -threshold && mid <= left && mid < right;
+        if (transition == 1 && !positive)
+            continue;
+        if (transition == 2 && !negative)
+            continue;
+        if (transition == 0 && !(positive || negative))
+            continue;
+        denom = left - 2.0 * mid + right;
+        delta = fabs(denom) < 1e-9 ? 0.0 : 0.5 * (left - right) / denom;
+        if (delta < -1.0)
+            delta = -1.0;
+        if (delta > 1.0)
+            delta = 1.0;
+        at = index + delta;
+        i0 = (int)floor(at);
+        i1 = i0 + 1 < locate_count ? i0 + 1 : locate_count - 1;
+        frac = at - i0;
+        hits[found].column = xs[i0] * (1.0 - frac) + xs[i1] * frac;
+        hits[found].row = 1.0;
+        hits[found].amplitude = mid;
+        hits[found].distance = at * spacing;
+        found++;
+    }
+    if (gauge_pick(hits, found, select, picked, &chosen) != 0)
+        goto fail;
+    scale = real / (double)(count - 1 > 0 ? count - 1 : 1);
+    *written = chosen;
+    if (chosen > capacity) {
+        free(profile);
+        free(band);
+        free(ts);
+        free(xs);
+        free(values);
+        free(grad);
+        free(hits);
+        free(picked);
+        return -2;
+    }
+    if (chosen > 0 && (!out_rows || !out_columns || !out_amps || !out_dists))
+        goto fail;
+    for (index = 0; index < chosen; index++) {
+        double distance = picked[index].distance * scale;
+        out_rows[index] = row1 + dy * distance;
+        out_columns[index] = col1 + dx * distance;
+        out_amps[index] = picked[index].amplitude;
+        out_dists[index] = index == 0 ? distance : distance - picked[index - 1].distance * scale;
+    }
+    free(profile);
+    free(band);
+    free(ts);
+    free(xs);
+    free(values);
+    free(grad);
+    free(hits);
+    free(picked);
+    return 0;
+fail:
+    free(profile);
+    free(band);
+    free(ts);
+    free(xs);
+    free(values);
+    free(grad);
+    free(hits);
+    free(picked);
+    return -1;
+}
+
 /* 核對距離公式與合成階躍上的點量規。 */
 int vizion_gauge_selftest(void)
 {
@@ -1666,6 +2281,50 @@ int vizion_gauge_selftest(void)
             return 25;
         if (vizion_angle_lx(1, 1, 1, 1, &angle) == 0)
             return 26;
+        {
+            double center_row = 0.0;
+            double center_col = 0.0;
+            double length = 0.0;
+            double phi = 0.0;
+            int overlapping = 0;
+            double hit_rows[2];
+            double hit_cols[2];
+            int written_hits = 0;
+            uint8_t step[40 * 80];
+            double edge_row[4];
+            double edge_col[4];
+            double edge_amp[4];
+            double edge_dist[4];
+            int edge_count = 0;
+            int pixel;
+            if (vizion_line_position(0, 0, 0, 10, &center_row, &center_col, &length, &phi) != 0 || fabs(center_col - 5.0) > 1e-12 || fabs(length - 10.0) > 1e-12 || fabs(phi) > 1e-12)
+                return 27;
+            if (vizion_intersection_segments(0, 0, 10, 10, 0, 10, 10, 0, &hit_row, &hit_col, &overlapping) != 0 || overlapping != 1 || fabs(hit_row - 5.0) > 1e-12)
+                return 28;
+            if (vizion_intersection_lines(0, 0, 0, 10, 2, 0, 2, 10, &hit_row, &hit_col, &overlapping) != 0 || overlapping != 0)
+                return 29;
+            if (vizion_intersection_segment_line(10, 0, 10, 40, 0, 20, 40, 20, &hit_row, &hit_col, &overlapping) != 0 || overlapping != 1 || fabs(hit_col - 20.0) > 1e-12)
+                return 30;
+            if (vizion_intersection_line_circle(0, -10, 0, 10, 0, 0, 5, hit_rows, hit_cols, 2, &written_hits) != 0 || written_hits != 2 || fabs(hit_cols[0] + 5.0) > 1e-12)
+                return 31;
+            if (vizion_distance_sl(0, 0, 0, 10, 5, 0, 5, 20, &distance) != 0 || fabs(distance - 5.0) > 1e-12)
+                return 32;
+            if (vizion_intersection_circles(0, 0, 5, 0, 6, 5, hit_rows, hit_cols, 2, &written_hits) != 0 || written_hits != 2 || fabs(hit_rows[0] + 4.0) > 1e-12)
+                return 33;
+            if (vizion_intersection_circles(0, 0, 5, 0, 0, 5, hit_rows, hit_cols, 2, &written_hits) == 0)
+                return 34;
+            if (vizion_intersection_segment_circle(0, 0, 0, 10, 0, 0, 5, hit_rows, hit_cols, 2, &written_hits) != 0 || written_hits != 1 || fabs(hit_cols[0] - 5.0) > 1e-12)
+                return 35;
+            memset(step, 20, sizeof(step));
+            for (pixel = 0; pixel < 40 * 80; pixel++) {
+                if (pixel % 80 >= 40)
+                    step[pixel] = 200;
+            }
+            if (vizion_measure_pos(step, 0, 80, 40, 20, 40, 0, 20, 1, 1, 1, 8, 0, 0, edge_row, edge_col, edge_amp, edge_dist, 4, &edge_count) != 0 || edge_count != 1)
+                return 36;
+            if (fabs(edge_row[0] - 20.0) > 1e-9 || fabs(edge_col[0] - 39.5) > 1e-9 || fabs(edge_dist[0] - 19.5) > 1e-9)
+                return 37;
+        }
     }
     return 0;
 }

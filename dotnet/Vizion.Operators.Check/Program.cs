@@ -7335,6 +7335,134 @@ static void CompareGauge()
     ExpectGaugeNear("無向朝上", Operators.LineOrientation(10, 0, 0, 0), -Math.PI / 2, 1e-12);
     ExpectGaugeThrow(() => Operators.LineOrientation(1, 1, 1, 1), "重合");
 
+    var placed = Operators.LinePosition(0, 0, 0, 10);
+    ExpectGaugeNear("直線中點列", placed.RowCenter, 0, 1e-12);
+    ExpectGaugeNear("直線中點行", placed.ColumnCenter, 5, 1e-12);
+    ExpectGaugeNear("直線長度", placed.Length, 10, 1e-12);
+    ExpectGaugeNear("直線方向", placed.Phi, 0, 1e-12);
+    ExpectGaugeThrow(() => Operators.LinePosition(1, 1, 1, 1), "重合");
+    if (!double.IsNaN(Operators.LinePosition(double.NaN, 0, 0, 10).Length))
+        throw new InvalidOperationException("NaN 端點的直線長度應是 NaN");
+
+    var crossed = Operators.IntersectionSegments(0, 0, 10, 10, 0, 10, 10, 0);
+    ExpectGaugeNear("線段交點列", crossed.Row, 5, 1e-12);
+    ExpectGaugeNear("線段交點行", crossed.Column, 5, 1e-12);
+    if (crossed.Overlapping != 1)
+        throw new InvalidOperationException("交叉線段應相交");
+    var missed = Operators.IntersectionSegments(0, 0, 0, 10, 5, 0, 5, 10);
+    if (missed.Overlapping != 0 || missed.Row != 0 || missed.Column != 0)
+        throw new InvalidOperationException("不相交線段應回傳 0");
+    var touched = Operators.IntersectionSegments(0, 0, 0, 10, 0, 10, 5, 10);
+    if (touched.Overlapping != 1 || Math.Abs(touched.Column - 10) > 1e-12)
+        throw new InvalidOperationException($"端點相碰應相交，得到 {touched.Row},{touched.Column},{touched.Overlapping}");
+    var overlap = Operators.IntersectionSegments(0, 0, 0, 10, 0, 5, 0, 15);
+    if (overlap.Overlapping != 1 || Math.Abs(overlap.Column - 10) > 1e-12)
+        throw new InvalidOperationException($"共線重疊應回傳第一條線段落在第二條上的端點，得到 {overlap.Column}");
+    var gap = Operators.IntersectionSegments(0, 0, 0, 10, 0, 12, 0, 20);
+    if (gap.Overlapping != 0)
+        throw new InvalidOperationException("共線空隙不應相交");
+    var collapsedSeg = Operators.IntersectionSegments(1, 1, 1, 1, 0, 0, 0, 10);
+    if (collapsedSeg.Overlapping != 0)
+        throw new InvalidOperationException("退化線段不在另一條上時不應相交");
+
+    var linesHit = Operators.IntersectionLines(0, 0, 0, 80, 0, 20, 40, 20);
+    ExpectGaugeNear("直線交點列", linesHit.Row, 0, 1e-12);
+    ExpectGaugeNear("直線交點行", linesHit.Column, 20, 1e-12);
+    if (linesHit.Overlapping != 1)
+        throw new InvalidOperationException("相交直線應有交點");
+    var parallel = Operators.IntersectionLines(0, 0, 0, 10, 2, 0, 2, 10);
+    if (parallel.Overlapping != 0 || parallel.Row != 0 || parallel.Column != 0)
+        throw new InvalidOperationException("平行直線應回傳 0");
+    ExpectGaugeThrow(() => Operators.IntersectionLines(0, 0, 0, 0, 0, 0, 10, 0), "重疊");
+
+    var onSegment = Operators.IntersectionSegmentLine(10, 0, 10, 40, 0, 20, 40, 20);
+    ExpectGaugeNear("線段與直線交點列", onSegment.Row, 10, 1e-12);
+    ExpectGaugeNear("線段與直線交點行", onSegment.Column, 20, 1e-12);
+    var outside = Operators.IntersectionSegmentLine(10, 0, 10, 10, 0, 20, 40, 20);
+    if (outside.Overlapping != 0)
+        throw new InvalidOperationException("交點在線段外應回傳 0");
+
+    var through = Operators.IntersectionLineCircle(0, -10, 0, 10, 0, 0, 5);
+    if (through.Rows.Length != 2 || Math.Abs(through.Columns[0] + 5) > 1e-12 || Math.Abs(through.Columns[1] - 5) > 1e-12)
+        throw new InvalidOperationException("直線貫穿圓應有兩個交點");
+    var tangent = Operators.IntersectionLineCircle(5, -10, 5, 10, 0, 0, 5);
+    if (tangent.Rows.Length != 1 || Math.Abs(tangent.Rows[0] - 5) > 1e-12 || Math.Abs(tangent.Columns[0]) > 1e-12)
+        throw new InvalidOperationException("直線與圓相切應只有一個交點");
+    if (Operators.IntersectionLineCircle(8, -10, 8, 10, 0, 0, 5).Rows.Length != 0)
+        throw new InvalidOperationException("直線與圓相離應沒有交點");
+    ExpectGaugeThrow(() => Operators.IntersectionLineCircle(0, -10, 0, 10, 0, 0, -5), "負");
+    var zeroCircle = Operators.IntersectionLineCircle(0, -10, 0, 10, 0, 0, 0);
+    if (zeroCircle.Rows.Length != 1 || Math.Abs(zeroCircle.Rows[0]) > 1e-12 || Math.Abs(zeroCircle.Columns[0]) > 1e-12)
+        throw new InvalidOperationException("零半徑應在圓心相交");
+    ExpectGaugeThrow(() => Operators.IntersectionLineCircle(0, 0, 0, 0, 0, 0, 5), "重合");
+
+    ExpectGaugeNear("平行線段到直線", Operators.DistanceSl(0, 0, 0, 10, 5, 0, 5, 20), 5, 1e-12);
+    ExpectGaugeNear("線段穿過直線", Operators.DistanceSl(0, 0, 10, 10, 0, 10, 10, 0), 0, 1e-12);
+    ExpectGaugeNear("端點落在直線上", Operators.DistanceSl(0, 0, 0, 10, 0, 0, 5, 0), 0, 1e-12);
+    ExpectGaugeThrow(() => Operators.DistanceSl(0, 0, 0, 10, 1, 1, 1, 1), "重合");
+
+    var twoCircles = Operators.IntersectionCircles(0, 0, 5, 0, 6, 5);
+    if (twoCircles.Rows.Length != 2 || Math.Abs(twoCircles.Rows[0] + 4) > 1e-12 || Math.Abs(twoCircles.Rows[1] - 4) > 1e-12 || Math.Abs(twoCircles.Columns[0] - 3) > 1e-12)
+        throw new InvalidOperationException("兩圓相交的交點順序不對");
+    var outerTouch = Operators.IntersectionCircles(0, 0, 5, 0, 10, 5);
+    if (outerTouch.Rows.Length != 1 || Math.Abs(outerTouch.Columns[0] - 5) > 1e-12)
+        throw new InvalidOperationException("兩圓外切應只有一個交點");
+    var innerTouch = Operators.IntersectionCircles(0, 0, 5, 0, 2, 3);
+    if (innerTouch.Rows.Length != 1 || Math.Abs(innerTouch.Columns[0] - 5) > 1e-12)
+        throw new InvalidOperationException("兩圓內切應只有一個交點");
+    if (Operators.IntersectionCircles(0, 0, 5, 0, 20, 5).Rows.Length != 0)
+        throw new InvalidOperationException("兩圓外離應沒有交點");
+    if (Operators.IntersectionCircles(0, 0, 5, 0, 1, 1).Rows.Length != 0)
+        throw new InvalidOperationException("兩圓內含應沒有交點");
+    if (Operators.IntersectionCircles(0, 0, 5, 0, 0, 3).Rows.Length != 0)
+        throw new InvalidOperationException("同心不同半徑應沒有交點");
+    ExpectGaugeThrow(() => Operators.IntersectionCircles(0, 0, 5, 0, 0, 5), "重合");
+    ExpectGaugeThrow(() => Operators.IntersectionCircles(0, 0, -5, 0, 6, 5), "負");
+
+    var half = Operators.IntersectionSegmentCircle(0, 0, 0, 10, 0, 0, 5);
+    if (half.Rows.Length != 1 || Math.Abs(half.Columns[0] - 5) > 1e-12)
+        throw new InvalidOperationException("半條線段應只留下線段上的交點");
+    if (Operators.IntersectionSegmentCircle(0, 8, 0, 10, 0, 0, 5).Rows.Length != 0)
+        throw new InvalidOperationException("線段沒碰到圓時應沒有交點");
+
+    ExpectGaugeThrow(() => Operators.GenMeasureRectangle2(20, 40, 0, 0.5, 1, 80, 40, "bilinear"), "Length1");
+    ExpectGaugeThrow(() => Operators.GenMeasureRectangle2(20, 40, 0, 20, -1, 80, 40, "bilinear"), "Length2");
+    ExpectGaugeThrow(() => Operators.GenMeasureRectangle2(20, 40, 0, 20, 1, 1, 40, "bilinear"), "Width");
+    ExpectGaugeThrow(() => Operators.GenMeasureRectangle2(20, 40, 0, 20, 1, 80, 40, "lanczos"), "Interpolation");
+
+    var step40 = new byte[40 * 80];
+    Array.Fill(step40, (byte)20);
+    for (int row = 0; row < 40; row++)
+        for (int col = 40; col < 80; col++)
+            step40[row * 80 + col] = 200;
+    var measureImage = ImageBuffer.Gray(80, 40, step40);
+    var bilinearHandle = Operators.GenMeasureRectangle2(20, 40, 0, 20, 1, 80, 40, "bilinear");
+    var bilinearEdge = Operators.MeasurePos(measureImage, bilinearHandle, 1, 8, "all", "all");
+    if (bilinearEdge.Rows.Length != 1)
+        throw new InvalidOperationException($"雙線性量測應找到 1 個邊緣，得到 {bilinearEdge.Rows.Length}");
+    ExpectGaugeNear("雙線性邊緣列", bilinearEdge.Rows[0], 20, 1e-9);
+    ExpectGaugeNear("雙線性邊緣行", bilinearEdge.Columns[0], 39.5, 1e-9);
+    ExpectGaugeNear("雙線性梯度", bilinearEdge.Amplitudes[0], 60.58901368348842, 1e-9);
+    ExpectGaugeNear("雙線性距離", bilinearEdge.Distances[0], 19.5, 1e-9);
+    var nearestHandle = Operators.GenMeasureRectangle2(20, 40, 0, 20, 0, 80, 40, "nearest_neighbor");
+    var nearestEdge = Operators.MeasurePos(measureImage, nearestHandle, 1, 8, "all", "all");
+    ExpectGaugeNear("最近鄰邊緣行", nearestEdge.Columns[0], 39.25, 1e-9);
+    ExpectGaugeNear("最近鄰梯度", nearestEdge.Amplitudes[0], 67.65997505156498, 1e-9);
+    var bicubicHandle = Operators.GenMeasureRectangle2(20, 40, 0, 20, 1, 80, 40, "bicubic");
+    var bicubicEdge = Operators.MeasurePos(measureImage, bicubicHandle, 1, 8, "all", "all");
+    ExpectGaugeNear("三次邊緣行", bicubicEdge.Columns[0], 39.5, 1e-9);
+    ExpectGaugeNear("三次梯度", bicubicEdge.Amplitudes[0], 63.18771075127178, 1e-9);
+    if (Operators.MeasurePos(measureImage, bilinearHandle, 1, 8, "negative", "all").Rows.Length != 0)
+        throw new InvalidOperationException("負向邊緣不該出現在由暗到亮的階躍上");
+    var outsideHandle = Operators.GenMeasureRectangle2(20, -30, 0, 10, 1, 80, 40, "bilinear");
+    if (Operators.MeasurePos(measureImage, outsideHandle, 1, 8, "all", "all").Rows.Length != 0)
+        throw new InvalidOperationException("量測矩形在影像外應找不到邊緣");
+    var wrongSize = ImageBuffer.Gray(40, 20, new byte[40 * 20]);
+    ExpectGaugeThrow(() => Operators.MeasurePos(wrongSize, bilinearHandle, 1, 8, "all", "all"), "影像是");
+    Operators.CloseMeasure(bilinearHandle);
+    ExpectGaugeThrow(() => Operators.MeasurePos(measureImage, bilinearHandle, 1, 8, "all", "all"), "close_measure");
+    ExpectGaugeThrow(() => Operators.MeasurePos(measureImage, null!, 1, 8, "all", "all"), "MeasureHandle");
+
     double nativeManaged = CompareGaugeNativeManaged(image, stepImage, near);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
@@ -7366,6 +7494,24 @@ static double CompareGaugeNativeManaged(ImageBuffer image, ImageBuffer stepImage
     var managedHit = Operators.IntersectionLl(0, 10, 50, 10, 20, 0, 20, 40);
     double managedLx = Operators.AngleLx(0, 10, 0, 0);
     double managedPhi = Operators.LineOrientation(0, 0, 10, 10);
+    var managedPlace = Operators.LinePosition(0, 0, 0, 10);
+    var managedCross = Operators.IntersectionSegments(0, 0, 10, 10, 0, 10, 10, 0);
+    var managedLines = Operators.IntersectionLines(0, 0, 0, 80, 0, 20, 40, 20);
+    var managedSegLine = Operators.IntersectionSegmentLine(10, 0, 10, 40, 0, 20, 40, 20);
+    var managedLineCircle = Operators.IntersectionLineCircle(0, -10, 0, 10, 0, 0, 5);
+    double managedSl = Operators.DistanceSl(0, 0, 0, 10, 5, 0, 5, 20);
+    var managedCircles = Operators.IntersectionCircles(0, 0, 5, 0, 6, 5);
+    var managedSegCircle = Operators.IntersectionSegmentCircle(0, 0, 0, 10, 0, 0, 5);
+    var managedStep40 = new byte[40 * 80];
+    Array.Fill(managedStep40, (byte)20);
+    for (int row = 0; row < 40; row++)
+        for (int col = 40; col < 80; col++)
+            managedStep40[row * 80 + col] = 200;
+    var managedMeasureImage = ImageBuffer.Gray(80, 40, managedStep40);
+    var managedHandle = Operators.GenMeasureRectangle2(20, 40, 0, 20, 1, 80, 40, "bilinear");
+    var managedPos = Operators.MeasurePos(managedMeasureImage, managedHandle, 1, 8, "all", "all");
+    var managedNearest = Operators.MeasurePos(managedMeasureImage, Operators.GenMeasureRectangle2(20, 40, 0, 20, 0, 80, 40, "nearest_neighbor"), 1, 8, "all", "all");
+    var managedBicubic = Operators.MeasurePos(managedMeasureImage, Operators.GenMeasureRectangle2(20, 40, 0, 20, 1, 80, 40, "bicubic"), 1, 8, "all", "all");
     NativeCore.UseNative = true;
     var nativePoint = Operators.GaugePoint(image, 110, 80, 110, 220, 1, 8, "all", "first");
     var nativeLine = Operators.GaugeLine(image, 200, 380, 200, 480, 12);
@@ -7388,6 +7534,18 @@ static double CompareGaugeNativeManaged(ImageBuffer image, ImageBuffer stepImage
     var nativeHit = Operators.IntersectionLl(0, 10, 50, 10, 20, 0, 20, 40);
     double nativeLx = Operators.AngleLx(0, 10, 0, 0);
     double nativePhi = Operators.LineOrientation(0, 0, 10, 10);
+    var nativePlace = Operators.LinePosition(0, 0, 0, 10);
+    var nativeCross = Operators.IntersectionSegments(0, 0, 10, 10, 0, 10, 10, 0);
+    var nativeLines = Operators.IntersectionLines(0, 0, 0, 80, 0, 20, 40, 20);
+    var nativeSegLine = Operators.IntersectionSegmentLine(10, 0, 10, 40, 0, 20, 40, 20);
+    var nativeLineCircle = Operators.IntersectionLineCircle(0, -10, 0, 10, 0, 0, 5);
+    double nativeSl = Operators.DistanceSl(0, 0, 0, 10, 5, 0, 5, 20);
+    var nativeCircles = Operators.IntersectionCircles(0, 0, 5, 0, 6, 5);
+    var nativeSegCircle = Operators.IntersectionSegmentCircle(0, 0, 0, 10, 0, 0, 5);
+    var nativeHandle = Operators.GenMeasureRectangle2(20, 40, 0, 20, 1, 80, 40, "bilinear");
+    var nativePos = Operators.MeasurePos(managedMeasureImage, nativeHandle, 1, 8, "all", "all");
+    var nativeNearest = Operators.MeasurePos(managedMeasureImage, Operators.GenMeasureRectangle2(20, 40, 0, 20, 0, 80, 40, "nearest_neighbor"), 1, 8, "all", "all");
+    var nativeBicubic = Operators.MeasurePos(managedMeasureImage, Operators.GenMeasureRectangle2(20, 40, 0, 20, 1, 80, 40, "bicubic"), 1, 8, "all", "all");
     NativeCore.UseNative = previous;
     double worst = 0;
     worst = Math.Max(worst, Math.Abs(nativePoint.Hits[0].Column - managedPoint.Hits[0].Column));
@@ -7418,6 +7576,27 @@ static double CompareGaugeNativeManaged(ImageBuffer image, ImageBuffer stepImage
     worst = Math.Max(worst, Math.Abs(nativeHit.Column - managedHit.Column));
     worst = Math.Max(worst, Math.Abs(nativeLx - managedLx));
     worst = Math.Max(worst, Math.Abs(nativePhi - managedPhi));
+    worst = Math.Max(worst, Math.Abs(nativePlace.RowCenter - managedPlace.RowCenter));
+    worst = Math.Max(worst, Math.Abs(nativePlace.Length - managedPlace.Length));
+    worst = Math.Max(worst, Math.Abs(nativePlace.Phi - managedPlace.Phi));
+    worst = Math.Max(worst, Math.Abs(nativeCross.Row - managedCross.Row));
+    worst = Math.Max(worst, Math.Abs(nativeCross.Column - managedCross.Column));
+    worst = Math.Max(worst, Math.Abs(nativeLines.Column - managedLines.Column));
+    worst = Math.Max(worst, Math.Abs(nativeSegLine.Column - managedSegLine.Column));
+    worst = Math.Max(worst, Math.Abs(nativeLineCircle.Columns[0] - managedLineCircle.Columns[0]));
+    worst = Math.Max(worst, Math.Abs(nativeLineCircle.Columns[1] - managedLineCircle.Columns[1]));
+    worst = Math.Max(worst, Math.Abs(nativeSl - managedSl));
+    worst = Math.Max(worst, Math.Abs(nativeCircles.Rows[0] - managedCircles.Rows[0]));
+    worst = Math.Max(worst, Math.Abs(nativeCircles.Rows[1] - managedCircles.Rows[1]));
+    worst = Math.Max(worst, Math.Abs(nativeSegCircle.Columns[0] - managedSegCircle.Columns[0]));
+    if (nativePos.Rows.Length != managedPos.Rows.Length || nativeNearest.Rows.Length != managedNearest.Rows.Length || nativeBicubic.Rows.Length != managedBicubic.Rows.Length)
+        throw new InvalidOperationException("原生與 C# 的 measure_pos 邊緣數不同");
+    worst = Math.Max(worst, Math.Abs(nativePos.Columns[0] - managedPos.Columns[0]));
+    worst = Math.Max(worst, Math.Abs(nativePos.Amplitudes[0] - managedPos.Amplitudes[0]));
+    worst = Math.Max(worst, Math.Abs(nativeNearest.Columns[0] - managedNearest.Columns[0]));
+    worst = Math.Max(worst, Math.Abs(nativeNearest.Amplitudes[0] - managedNearest.Amplitudes[0]));
+    worst = Math.Max(worst, Math.Abs(nativeBicubic.Columns[0] - managedBicubic.Columns[0]));
+    worst = Math.Max(worst, Math.Abs(nativeBicubic.Amplitudes[0] - managedBicubic.Amplitudes[0]));
     if (nativeLine.Used != managedLine.Used || nativeCircle.Used != managedCircle.Used || nativeRect.Used != managedRect.Used || nativeWedge.Used != managedWedge.Used || nativePoly.Used != managedPoly.Used)
         throw new InvalidOperationException("原生與 C# 的擬合點數不同");
     if (worst > 1e-8)

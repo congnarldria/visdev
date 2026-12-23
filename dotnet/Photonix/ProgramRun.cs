@@ -3086,6 +3086,87 @@ sealed class ProgramRun
                 Need(args, 5);
                 Set(args[4], Operators.LineOrientation(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3])));
                 return;
+            case "line_position":
+            {
+                Need(args, 8);
+                var placed = Operators.LinePosition(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3]));
+                Set(args[4], placed.RowCenter);
+                Set(args[5], placed.ColumnCenter);
+                Set(args[6], placed.Length);
+                Set(args[7], placed.Phi);
+                return;
+            }
+            case "intersection_segments":
+            {
+                Need(args, 11);
+                var hit = Operators.IntersectionSegments(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]), Num(args[6]), Num(args[7]));
+                Set(args[8], hit.Row);
+                Set(args[9], hit.Column);
+                Set(args[10], (double)hit.Overlapping);
+                return;
+            }
+            case "intersection_lines":
+            {
+                Need(args, 11);
+                var hit = Operators.IntersectionLines(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]), Num(args[6]), Num(args[7]));
+                Set(args[8], hit.Row);
+                Set(args[9], hit.Column);
+                Set(args[10], (double)hit.Overlapping);
+                return;
+            }
+            case "intersection_segment_line":
+            {
+                Need(args, 11);
+                var hit = Operators.IntersectionSegmentLine(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]), Num(args[6]), Num(args[7]));
+                Set(args[8], hit.Row);
+                Set(args[9], hit.Column);
+                Set(args[10], (double)hit.Overlapping);
+                return;
+            }
+            case "intersection_line_circle":
+            {
+                Need(args, 9);
+                var hits = Operators.IntersectionLineCircle(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]), Num(args[6]));
+                Set(args[7], hits.Rows);
+                Set(args[8], hits.Columns);
+                return;
+            }
+            case "distance_sl":
+                Need(args, 9);
+                Set(args[8], Operators.DistanceSl(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]), Num(args[6]), Num(args[7])));
+                return;
+            case "intersection_circles":
+            {
+                Need(args, 8);
+                var hits = Operators.IntersectionCircles(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]));
+                Set(args[6], hits.Rows);
+                Set(args[7], hits.Columns);
+                return;
+            }
+            case "intersection_segment_circle":
+            {
+                Need(args, 9);
+                var hits = Operators.IntersectionSegmentCircle(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]), Num(args[6]));
+                Set(args[7], hits.Rows);
+                Set(args[8], hits.Columns);
+                return;
+            }
+            case "gen_measure_rectangle2":
+            {
+                Need(args, 9);
+                Set(args[8], Operators.GenMeasureRectangle2(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), (int)Math.Round(Num(args[5]), MidpointRounding.ToEven), (int)Math.Round(Num(args[6]), MidpointRounding.ToEven), Word(args[7])));
+                return;
+            }
+            case "measure_pos":
+            {
+                Need(args, 10);
+                var edges = Operators.MeasurePos(ImageOf(args[0]), MeasureOf(args[1]), Num(args[2]), Num(args[3]), Word(args[4]), Word(args[5]));
+                Set(args[6], edges.Rows);
+                Set(args[7], edges.Columns);
+                Set(args[8], edges.Amplitudes);
+                Set(args[9], edges.Distances);
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }
@@ -3181,6 +3262,13 @@ sealed class ProgramRun
         if (Eval(token) is ImageBuffer image)
             return image;
         throw new InvalidOperationException(token + " 必須是影像");
+    }
+
+    MeasureRectangle2 MeasureOf(string token)
+    {
+        if (Eval(token) is MeasureRectangle2 handle)
+            return handle;
+        throw new InvalidOperationException(token + " 必須是 gen_measure_rectangle2 建立的量測矩形");
     }
 
     ComplexBuffer ComplexOf(string token)

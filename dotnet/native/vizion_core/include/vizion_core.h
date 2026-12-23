@@ -1603,6 +1603,60 @@ VIZION_EXPORT int VIZION_CALL vizion_angle_lx(double row1, double column1, doubl
 /* 無向直線的方向，弳度。 */
 VIZION_EXPORT int VIZION_CALL vizion_line_orientation(double row1, double column1, double row2, double column2, double* phi);
 
+/* 直線中點、長度與有向角。 */
+VIZION_EXPORT int VIZION_CALL vizion_line_position(
+    double row1, double column1, double row2, double column2,
+    double* row_center, double* column_center, double* length, double* phi);
+
+/* 兩條線段的交點。overlapping 為 1 表示有交點。 */
+VIZION_EXPORT int VIZION_CALL vizion_intersection_segments(
+    double row1, double column1, double row2, double column2,
+    double row3, double column3, double row4, double column4,
+    double* row, double* column, int* overlapping);
+
+/* 兩條無限長直線的交點。平行時 overlapping 為 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_intersection_lines(
+    double row1, double column1, double row2, double column2,
+    double row3, double column3, double row4, double column4,
+    double* row, double* column, int* overlapping);
+
+/* 線段和無限長直線的交點。 */
+VIZION_EXPORT int VIZION_CALL vizion_intersection_segment_line(
+    double row1, double column1, double row2, double column2,
+    double row3, double column3, double row4, double column4,
+    double* row, double* column, int* overlapping);
+
+/* 無限長直線和圓的交點。 */
+VIZION_EXPORT int VIZION_CALL vizion_intersection_line_circle(
+    double row1, double column1, double row2, double column2,
+    double center_row, double center_col, double radius,
+    double* rows, double* columns, int capacity, int* written);
+
+/* 線段到無限長直線的距離。 */
+VIZION_EXPORT int VIZION_CALL vizion_distance_sl(
+    double row1, double column1, double row2, double column2,
+    double row3, double column3, double row4, double column4, double* distance);
+
+/* 兩個圓的交點。 */
+VIZION_EXPORT int VIZION_CALL vizion_intersection_circles(
+    double row1, double column1, double radius1,
+    double row2, double column2, double radius2,
+    double* rows, double* columns, int capacity, int* written);
+
+/* 線段和圓的交點。 */
+VIZION_EXPORT int VIZION_CALL vizion_intersection_segment_circle(
+    double row1, double column1, double row2, double column2,
+    double center_row, double center_col, double radius,
+    double* rows, double* columns, int capacity, int* written);
+
+/* 沿量測矩形找邊緣。interpolation 0 最近鄰、1 雙線性、2 三次。 */
+VIZION_EXPORT int VIZION_CALL vizion_measure_pos(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row, double column, double phi, double length1, double length2, int interpolation,
+    double sigma, double threshold, int transition, int select,
+    double* out_rows, double* out_columns, double* out_amps, double* out_dists,
+    int capacity, int* written);
+
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);
 
 #ifdef __cplusplus

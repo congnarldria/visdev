@@ -6440,6 +6440,173 @@ public static class NativeCore
         catch (EntryPointNotFoundException) { return false; }
     }
 
+    public static bool TryLinePosition(double row1, double column1, double row2, double column2, out LinePositionResult result)
+    {
+        result = default;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            if (vizion_line_position(row1, column1, row2, column2, out double row, out double column, out double length, out double phi) != 0)
+                return false;
+            result = new LinePositionResult(row, column, length, phi);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryIntersectionSegments(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4, out IntersectionHit hit)
+    {
+        hit = default;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            if (vizion_intersection_segments(row1, column1, row2, column2, row3, column3, row4, column4, out double row, out double column, out int overlapping) != 0)
+                return false;
+            hit = new IntersectionHit(row, column, overlapping);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryIntersectionLines(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4, out IntersectionHit hit)
+    {
+        hit = default;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            if (vizion_intersection_lines(row1, column1, row2, column2, row3, column3, row4, column4, out double row, out double column, out int overlapping) != 0)
+                return false;
+            hit = new IntersectionHit(row, column, overlapping);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryIntersectionSegmentLine(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4, out IntersectionHit hit)
+    {
+        hit = default;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            if (vizion_intersection_segment_line(row1, column1, row2, column2, row3, column3, row4, column4, out double row, out double column, out int overlapping) != 0)
+                return false;
+            hit = new IntersectionHit(row, column, overlapping);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryIntersectionLineCircle(double row1, double column1, double row2, double column2, double row, double column, double radius, out IntersectionPoints hits)
+    {
+        hits = new IntersectionPoints(Array.Empty<double>(), Array.Empty<double>());
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            var rows = new double[2];
+            var columns = new double[2];
+            int code = vizion_intersection_line_circle(row1, column1, row2, column2, row, column, radius, rows, columns, 2, out int written);
+            if (code != 0 || written < 0 || written > 2)
+                return false;
+            hits = SliceHits(rows, columns, written);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryDistanceSl(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4, out double distance)
+    {
+        distance = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try { return vizion_distance_sl(row1, column1, row2, column2, row3, column3, row4, column4, out distance) == 0; }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryIntersectionCircles(double row1, double column1, double radius1, double row2, double column2, double radius2, out IntersectionPoints hits)
+    {
+        hits = new IntersectionPoints(Array.Empty<double>(), Array.Empty<double>());
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            var rows = new double[2];
+            var columns = new double[2];
+            int code = vizion_intersection_circles(row1, column1, radius1, row2, column2, radius2, rows, columns, 2, out int written);
+            if (code != 0 || written < 0 || written > 2)
+                return false;
+            hits = SliceHits(rows, columns, written);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryIntersectionSegmentCircle(double row1, double column1, double row2, double column2, double row, double column, double radius, out IntersectionPoints hits)
+    {
+        hits = new IntersectionPoints(Array.Empty<double>(), Array.Empty<double>());
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            var rows = new double[2];
+            var columns = new double[2];
+            int code = vizion_intersection_segment_circle(row1, column1, row2, column2, row, column, radius, rows, columns, 2, out int written);
+            if (code != 0 || written < 0 || written > 2)
+                return false;
+            hits = SliceHits(rows, columns, written);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryMeasurePos(byte[] gray, byte[]? domain, int width, int height, MeasureRectangle2 handle, int interpolation, double sigma, double threshold, int transition, int select, out MeasurePosResult result)
+    {
+        result = new MeasurePosResult(Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>());
+        if (!IsLoaded || !UseNative || gray == null || handle == null || width < 2 || height < 2)
+            return false;
+        try
+        {
+            int probe = vizion_measure_pos(gray, domain, width, height, handle.Row, handle.Column, handle.Phi, handle.Length1, handle.Length2, interpolation, sigma, threshold, transition, select, null, null, null, null, 0, out int count);
+            if (probe == -1 || count < 0)
+                return false;
+            if (count == 0)
+                return probe == 0;
+            if (probe != -2 && probe != 0)
+                return false;
+            var rows = new double[count];
+            var columns = new double[count];
+            var amplitudes = new double[count];
+            var distances = new double[count];
+            if (vizion_measure_pos(gray, domain, width, height, handle.Row, handle.Column, handle.Phi, handle.Length1, handle.Length2, interpolation, sigma, threshold, transition, select, rows, columns, amplitudes, distances, count, out int written) != 0 || written != count)
+                return false;
+            result = new MeasurePosResult(rows, columns, amplitudes, distances);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    static IntersectionPoints SliceHits(double[] rows, double[] columns, int written)
+    {
+        var keptRows = new double[written];
+        var keptColumns = new double[written];
+        Array.Copy(rows, keptRows, written);
+        Array.Copy(columns, keptColumns, written);
+        return new IntersectionPoints(keptRows, keptColumns);
+    }
+
     static EdgePoint[] GaugeArcPoints(double row, double column, double radius, double start, double extent, int count)
     {
         count = Math.Max(8, count);
@@ -6511,4 +6678,31 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_line_orientation(double row1, double column1, double row2, double column2, out double phi);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_line_position(double row1, double column1, double row2, double column2, out double rowCenter, out double columnCenter, out double length, out double phi);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_intersection_segments(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4, out double row, out double column, out int overlapping);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_intersection_lines(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4, out double row, out double column, out int overlapping);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_intersection_segment_line(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4, out double row, out double column, out int overlapping);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_intersection_line_circle(double row1, double column1, double row2, double column2, double centerRow, double centerCol, double radius, double[] rows, double[] columns, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_distance_sl(double row1, double column1, double row2, double column2, double row3, double column3, double row4, double column4, out double distance);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_intersection_circles(double row1, double column1, double radius1, double row2, double column2, double radius2, double[] rows, double[] columns, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_intersection_segment_circle(double row1, double column1, double row2, double column2, double centerRow, double centerCol, double radius, double[] rows, double[] columns, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_measure_pos(byte[] gray, byte[]? domain, int width, int height, double row, double column, double phi, double length1, double length2, int interpolation, double sigma, double threshold, int transition, int select, double[]? outRows, double[]? outColumns, double[]? outAmps, double[]? outDists, int capacity, out int written);
 }
