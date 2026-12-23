@@ -1176,6 +1176,65 @@ sealed class ProgramRun
                 Set(args[1], dilatedRect);
                 Image = dilatedRect;
                 return;
+            case "gray_erosion_circle":
+                Need(args, 3);
+                ImageBuffer erodedCircle = Operators.GrayErosionCircleImage(ImageOf(args[0]), IntOf(args[2]));
+                Set(args[1], erodedCircle);
+                Image = erodedCircle;
+                return;
+            case "gray_dilation_circle":
+                Need(args, 3);
+                ImageBuffer dilatedCircle = Operators.GrayDilationCircleImage(ImageOf(args[0]), IntOf(args[2]));
+                Set(args[1], dilatedCircle);
+                Image = dilatedCircle;
+                return;
+            case "gray_opening_circle":
+                Need(args, 3);
+                ImageBuffer openedCircleGray = Operators.GrayOpeningCircle(ImageOf(args[0]), IntOf(args[2]));
+                Set(args[1], openedCircleGray);
+                Image = openedCircleGray;
+                return;
+            case "gray_closing_circle":
+                Need(args, 3);
+                ImageBuffer closedCircleGray = Operators.GrayClosingCircle(ImageOf(args[0]), IntOf(args[2]));
+                Set(args[1], closedCircleGray);
+                Image = closedCircleGray;
+                return;
+            case "gray_tophat":
+                Need(args, 3);
+                ImageBuffer topHat = Operators.GrayTophat(ImageOf(args[0]), RegionOf(args[1]));
+                Set(args[2], topHat);
+                Image = topHat;
+                return;
+            case "gray_bothat":
+                Need(args, 3);
+                ImageBuffer botHat = Operators.GrayBothat(ImageOf(args[0]), RegionOf(args[1]));
+                Set(args[2], botHat);
+                Image = botHat;
+                return;
+            case "gray_skeleton":
+                Need(args, 2);
+                ImageBuffer skeleton = Operators.GraySkeleton(ImageOf(args[0]));
+                Set(args[1], skeleton);
+                Image = skeleton;
+                return;
+            case "gray_spot_white":
+                Need(args, 3);
+                ImageBuffer spotWhite = Operators.GraySpotWhite(ImageOf(args[0]), IntOf(args[2]));
+                Set(args[1], spotWhite);
+                Image = spotWhite;
+                return;
+            case "gray_spot_black":
+                Need(args, 3);
+                ImageBuffer spotBlack = Operators.GraySpotBlack(ImageOf(args[0]), IntOf(args[2]));
+                Set(args[1], spotBlack);
+                Image = spotBlack;
+                return;
+            case "spot_volume":
+                Need(args, 5);
+                double volume = Operators.SpotVolume(RegionOf(args[0]), ImageOf(args[1]), Word(args[2]), IntOf(args[3]));
+                Set(args[4], volume);
+                return;
             case "select_grayvalues_from_channels":
                 Need(args, 3);
                 var channelPick = Operators.SelectGrayvalues(ImageOf(args[0]), ImageOf(args[1]));

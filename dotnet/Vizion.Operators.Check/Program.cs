@@ -2029,6 +2029,34 @@ static void MorphNativeCheck()
     SameRegion(Operators.RankRegion(block, 3, 3, 1), Operators.DilateRectangle(block, 3, 3), "Rank 1 等於矩形膨脹");
     SameRegion(Operators.Boundary(block, "inner"), Operators.Difference(block, Operators.ErodeRectangle(block, 3, 3)), "內邊界");
     SameRegion(Operators.Boundary(block, "outer"), Operators.Difference(Operators.DilateRectangle(block, 3, 3), block), "外邊界");
+    var hatSrc = new byte[25];
+    for (int i = 0; i < hatSrc.Length; i++)
+        hatSrc[i] = 40;
+    hatSrc[12] = 90;
+    var se = new Region(5, 5, new[] { 1, 2, 3 }, new[] { 1, 1, 1 }, new[] { 3, 3, 3 });
+    var top = Operators.GrayTophat(ImageBuffer.Gray(5, 5, hatSrc), se);
+    if (top.Pixels[12] != 50 || top.Pixels[0] != 0)
+        throw new InvalidOperationException("頂帽應留下小亮點");
+    hatSrc[12] = 10;
+    var bot = Operators.GrayBothat(ImageBuffer.Gray(5, 5, hatSrc), se);
+    if (bot.Pixels[12] != 30)
+        throw new InvalidOperationException("底帽應留下小暗點");
+    hatSrc[12] = 90;
+    var white = Operators.GraySpotWhite(ImageBuffer.Gray(5, 5, hatSrc), 3);
+    if (white.Pixels[12] != 50)
+        throw new InvalidOperationException("白點應留下 50");
+    if (Math.Abs(Operators.SpotVolume(new Region(5, 5, new[] { 2 }, new[] { 2 }, new[] { 1 }), ImageBuffer.Gray(5, 5, hatSrc), "white", 3) - 50) > 1e-9)
+        throw new InvalidOperationException("亮點總量應是 50");
+    var band = new byte[25];
+    for (int row = 1; row <= 3; row++)
+        for (int column = 0; column < 5; column++)
+            band[row * 5 + column] = 9;
+    var skel = Operators.GraySkeleton(ImageBuffer.Gray(5, 5, band));
+    if (skel.Pixels[12] != 9 || skel.Pixels[7] != 0)
+        throw new InvalidOperationException("灰階骨架應留下中列");
+    var circle = Operators.GrayErosionCircleImage(ImageBuffer.Gray(5, 5, hatSrc), 1);
+    if (circle.Pixels[12] != 40)
+        throw new InvalidOperationException("圓形侵蝕應把亮點拉回周圍");
     CompareRegion(block, 4, 5, 2.5);
     CompareRank(block);
 

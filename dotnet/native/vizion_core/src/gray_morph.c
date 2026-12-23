@@ -127,48 +127,89 @@ static int vizion_ellipse_offsets(int radius, int* rows, int* cols, int capacity
     return count;
 }
 
+void vizion_ellipse_minmax_sse2(
+    const uint8_t* pad, int pad_width, uint8_t* dst, int width, int height,
+    const int* off_row, const int* off_col, int offsets, int radius, int dilate);
+void vizion_ellipse_minmax_avx2(
+    const uint8_t* pad, int pad_width, uint8_t* dst, int width, int height,
+    const int* off_row, const int* off_col, int offsets, int radius, int dilate);
+
+static uint8_t* vizion_ellipse_pad(const uint8_t* src, int width, int height, int radius, uint8_t border, int* pad_width)
+{
+    int pad_w = width + radius * 2;
+    int pad_h = height + radius * 2;
+    uint8_t* pad = (uint8_t*)malloc((size_t)pad_w * (size_t)pad_h);
+    int row;
+    if (!pad)
+        return 0;
+    memset(pad, border, (size_t)pad_w * (size_t)pad_h);
+    for (row = 0; row < height; row++)
+        memcpy(pad + ((size_t)row + (size_t)radius) * (size_t)pad_w + radius, src + (size_t)row * (size_t)width, (size_t)width);
+    *pad_width = pad_w;
+    return pad;
+}
+
+static void vizion_ellipse_minmax_scalar(
+    const uint8_t* pad, int pad_width, uint8_t* dst, int width, int height,
+    const int* off_row, const int* off_col, int offsets, int radius, int dilate)
+{
+    int index;
+    int row;
+    int col;
+    memset(dst, dilate ? 0 : 255, (size_t)width * (size_t)height);
+    for (index = 0; index < offsets; index++) {
+        int ky = off_row[index] + radius;
+        int kx = off_col[index] + radius;
+        for (row = 0; row < height; row++) {
+            const uint8_t* line = pad + ((size_t)row + (size_t)ky) * (size_t)pad_width + kx;
+            uint8_t* out = dst + (size_t)row * (size_t)width;
+            for (col = 0; col < width; col++) {
+                uint8_t sample = line[col];
+                if (dilate) {
+                    if (sample > out[col])
+                        out[col] = sample;
+                } else if (sample < out[col]) {
+                    out[col] = sample;
+                }
+            }
+        }
+    }
+}
+
+/* 圓形灰階侵蝕或膨脹。半徑 0 是單點。圖外侵蝕當 255、膨脹當 0。 */
 int vizion_gray_ellipse(const uint8_t* src, uint8_t* dst, int width, int height, int radius, int dilate)
 {
     int* off_row;
     int* off_col;
     int offsets;
     int capacity;
-    int row;
-    int col;
+    int pad_width = 0;
+    uint8_t* pad;
     uint8_t border = dilate ? 0 : 255;
+    int flags;
     if (!src || !dst || width < 1 || height < 1 || radius < 0)
         return -1;
     capacity = (radius * 2 + 1) * (radius * 2 + 1);
     off_row = (int*)malloc((size_t)capacity * sizeof(int));
     off_col = (int*)malloc((size_t)capacity * sizeof(int));
-    if (!off_row || !off_col) {
+    pad = vizion_ellipse_pad(src, width, height, radius, border, &pad_width);
+    if (!off_row || !off_col || !pad) {
         free(off_row);
         free(off_col);
+        free(pad);
         return -1;
     }
     offsets = vizion_ellipse_offsets(radius, off_row, off_col, capacity);
-    for (row = 0; row < height; row++) {
-        for (col = 0; col < width; col++) {
-            uint8_t value = border;
-            int index;
-            for (index = 0; index < offsets; index++) {
-                int sample_row = row + off_row[index];
-                int sample_col = col + off_col[index];
-                uint8_t sample = border;
-                if ((unsigned)sample_row < (unsigned)height && (unsigned)sample_col < (unsigned)width)
-                    sample = src[(size_t)sample_row * (size_t)width + sample_col];
-                if (dilate) {
-                    if (sample > value)
-                        value = sample;
-                } else if (sample < value) {
-                    value = sample;
-                }
-            }
-            dst[(size_t)row * (size_t)width + col] = value;
-        }
-    }
+    flags = vizion_cpu_flags();
+    if (flags & VIZION_CPU_SELECTED_AVX2)
+        vizion_ellipse_minmax_avx2(pad, pad_width, dst, width, height, off_row, off_col, offsets, radius, dilate);
+    else if (flags & VIZION_CPU_SELECTED_SSE2)
+        vizion_ellipse_minmax_sse2(pad, pad_width, dst, width, height, off_row, off_col, offsets, radius, dilate);
+    else
+        vizion_ellipse_minmax_scalar(pad, pad_width, dst, width, height, off_row, off_col, offsets, radius, dilate);
     free(off_row);
     free(off_col);
+    free(pad);
     return 0;
 }
 
@@ -297,12 +338,18 @@ static int vizion_gray_selftest(void)
     return 0;
 }
 
+int vizion_gray_hat_selftest(void);
+
 int vizion_morph_selftest(void)
 {
     int gray = vizion_gray_selftest();
     int region;
+    int hat;
     if (gray != 0)
         return gray;
     region = vizion_region_morph_selftest();
-    return region == 0 ? 0 : 10 + region;
+    if (region != 0)
+        return 10 + region;
+    hat = vizion_gray_hat_selftest();
+    return hat == 0 ? 0 : 40 + hat;
 }

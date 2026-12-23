@@ -62,6 +62,25 @@ VIZION_EXPORT int VIZION_CALL vizion_gray_rect(
 VIZION_EXPORT int VIZION_CALL vizion_gray_ellipse(
     const uint8_t* src, uint8_t* dst, int width, int height, int radius, int dilate);
 
+/* bothat 為 0 是頂帽，為 1 是底帽。圖外不參與最小最大。 */
+VIZION_EXPORT int VIZION_CALL vizion_gray_hat(
+    const uint8_t* src, uint8_t* dst, int width, int height, int channels,
+    const uint8_t* kernel, int kernel_height, int kernel_width, int bothat);
+
+/* 正方形頂帽或底帽。size 要是正奇數。black 非 0 是底帽。 */
+VIZION_EXPORT int VIZION_CALL vizion_gray_spot(
+    const uint8_t* src, uint8_t* dst, int width, int height, int size, int black);
+
+/* 大於 0 的像素細成骨架，灰階留在骨架上。 */
+VIZION_EXPORT int VIZION_CALL vizion_gray_skeleton(
+    const uint8_t* src, uint8_t* dst, int width, int height);
+
+/* 區域行程裡的灰階加總。domain 可為 NULL。 */
+VIZION_EXPORT int VIZION_CALL vizion_spot_volume(
+    const uint8_t* hat, int width, int height,
+    const int* rows, const int* columns, const int* lengths, int count,
+    const uint8_t* domain, double* volume);
+
 /* 區域矩形偶數寬高會加 1。out 傳 NULL 時只回傳段數。 */
 VIZION_EXPORT int VIZION_CALL vizion_region_rect(
     const int* rows, const int* columns, const int* lengths, int count,

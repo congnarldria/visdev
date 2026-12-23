@@ -145,6 +145,18 @@ public static class NativeCore
     static extern int vizion_gray_ellipse(byte[] source, byte[] destination, int width, int height, int radius, int dilate);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gray_hat(byte[] source, byte[] destination, int width, int height, int channels, byte[] kernel, int kernelHeight, int kernelWidth, int bothat);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gray_spot(byte[] source, byte[] destination, int width, int height, int size, int black);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gray_skeleton(byte[] source, byte[] destination, int width, int height);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_spot_volume(byte[] hat, int width, int height, int[] rows, int[] columns, int[] lengths, int count, byte[]? domain, out double volume);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_rect(
         int[] rows, int[] columns, int[] lengths, int count, int width, int height,
         int kernelWidth, int kernelHeight, int dilate,
@@ -1856,6 +1868,36 @@ public static class NativeCore
         try
         {
             return vizion_gray_rect(source, destination, width, height, maskHeight, maskWidth, dilate ? 1 : 0) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryGrayHat(byte[] source, byte[] destination, int width, int height, int channels, byte[] kernel, int kernelHeight, int kernelWidth, bool bothat) =>
+        IsLoaded && UseNative && channels is 1 or 3 && kernel.Length >= kernelHeight * kernelWidth
+        && Call(() => vizion_gray_hat(source, destination, width, height, channels, kernel, kernelHeight, kernelWidth, bothat ? 1 : 0));
+
+    public static bool TryGraySpot(byte[] source, byte[] destination, int width, int height, int size, bool black) =>
+        IsLoaded && UseNative && Call(() => vizion_gray_spot(source, destination, width, height, size, black ? 1 : 0));
+
+    public static bool TryGraySkeleton(byte[] source, byte[] destination, int width, int height) =>
+        IsLoaded && UseNative && Call(() => vizion_gray_skeleton(source, destination, width, height));
+
+    public static bool TrySpotVolume(byte[] hat, int width, int height, Region region, byte[]? domain, out double volume)
+    {
+        volume = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_spot_volume(hat, width, height, region.Rows, region.Columns, region.Lengths, region.Rows.Length, domain, out volume) == 0;
         }
         catch (DllNotFoundException)
         {
