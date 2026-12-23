@@ -1370,6 +1370,112 @@ sealed class ProgramRun
                 Set(args[1], filled);
                 Show(filled);
                 return;
+            case "fill_up_shape":
+                Need(args, 5);
+                var filledShape = Operators.FillUpShape(RegionOf(args[0]), Word(args[2]), Num(args[3]), Num(args[4]));
+                Set(args[1], filledShape);
+                Show(filledShape);
+                return;
+            case "prune":
+                Need(args, 3);
+                Region[] pruned = Operators.Prune(RegionsOf(args[0]), IntOf(args[2]));
+                Set(args[1], pruned);
+                Show(pruned);
+                return;
+            case "hit_or_miss":
+                Need(args, 4);
+                var hit = Operators.HitOrMiss(RegionOf(args[0]), RegionOf(args[1]), RegionOf(args[2]));
+                Set(args[3], hit);
+                Show(hit);
+                return;
+            case "top_hat":
+                Need(args, 3);
+                var topHat = Operators.TopHat(RegionOf(args[0]), RegionOf(args[1]));
+                Set(args[2], topHat);
+                Show(topHat);
+                return;
+            case "bottom_hat":
+                Need(args, 3);
+                var bottomHat = Operators.BottomHat(RegionOf(args[0]), RegionOf(args[1]));
+                Set(args[2], bottomHat);
+                Show(bottomHat);
+                return;
+            case "concat_obj":
+                Need(args, 3);
+                if (Eval(args[0]) is EdgePoint[][] leftEdges && Eval(args[1]) is EdgePoint[][] rightEdges)
+                {
+                    var joinedEdges = leftEdges.Concat(rightEdges).ToArray();
+                    Set(args[2], joinedEdges);
+                    ShowEdges(joinedEdges);
+                    return;
+                }
+                Region[] joined = Operators.ConcatObj(RegionsOf(args[0]), RegionsOf(args[1]));
+                Set(args[2], joined);
+                Show(joined);
+                return;
+            case "copy_obj":
+                Need(args, 4);
+                if (Eval(args[0]) is EdgePoint[][] copyEdges)
+                {
+                    int start = IntOf(args[2]);
+                    int number = IntOf(args[3]);
+                    if (start < 1 || number < 1 || start - 1 + number > copyEdges.Length)
+                        throw new InvalidOperationException("輪廓索引超出範圍");
+                    var copiedEdges = copyEdges.Skip(start - 1).Take(number).ToArray();
+                    Set(args[1], copiedEdges);
+                    ShowEdges(copiedEdges);
+                    return;
+                }
+                Region[] copied = Operators.CopyObj(RegionsOf(args[0]), IntOf(args[2]), IntOf(args[3]));
+                Set(args[1], copied);
+                Show(copied);
+                return;
+            case "remove_obj":
+                Need(args, 3);
+                if (Eval(args[0]) is EdgePoint[][] removeEdges)
+                {
+                    double[] drop = NumList(args[2]);
+                    var keptEdges = removeEdges.Where((_, i) => !drop.Any(item => (int)Math.Round(item) == i + 1)).ToArray();
+                    Set(args[1], keptEdges);
+                    ShowEdges(keptEdges);
+                    return;
+                }
+                Region[] reduced = Operators.RemoveObj(RegionsOf(args[0]), NumList(args[2]));
+                Set(args[1], reduced);
+                Show(reduced);
+                return;
+            case "replace_obj":
+                Need(args, 4);
+                if (Eval(args[0]) is EdgePoint[][] replaceEdges && Eval(args[1]) is EdgePoint[][] incomingEdges)
+                {
+                    int pos = IntOf(args[3]);
+                    if (pos < 1 || pos > replaceEdges.Length)
+                        throw new InvalidOperationException("輪廓索引超出範圍");
+                    var replacedEdges = replaceEdges.Take(pos - 1).Concat(incomingEdges).Concat(replaceEdges.Skip(pos)).ToArray();
+                    Set(args[2], replacedEdges);
+                    ShowEdges(replacedEdges);
+                    return;
+                }
+                Region[] replaced = Operators.ReplaceObj(RegionsOf(args[0]), RegionsOf(args[1]), IntOf(args[3]));
+                Set(args[2], replaced);
+                Show(replaced);
+                return;
+            case "insert_obj":
+                Need(args, 4);
+                if (Eval(args[0]) is EdgePoint[][] insertEdges && Eval(args[1]) is EdgePoint[][] insertIncoming)
+                {
+                    int pos = IntOf(args[3]);
+                    if (pos < 1 || pos > insertEdges.Length + 1)
+                        throw new InvalidOperationException("輪廓索引超出範圍");
+                    var insertedEdges = insertEdges.Take(pos - 1).Concat(insertIncoming).Concat(insertEdges.Skip(pos - 1)).ToArray();
+                    Set(args[2], insertedEdges);
+                    ShowEdges(insertedEdges);
+                    return;
+                }
+                Region[] inserted = Operators.InsertObj(RegionsOf(args[0]), RegionsOf(args[1]), IntOf(args[3]));
+                Set(args[2], inserted);
+                Show(inserted);
+                return;
             case "opening_circle":
                 Need(args, 3);
                 var openedCircle = Operators.OpenCircle(RegionOf(args[0]), Num(args[2]));

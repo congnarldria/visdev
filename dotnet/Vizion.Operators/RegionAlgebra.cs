@@ -101,6 +101,161 @@ public static partial class Operators
         return all;
     }
 
+    /// <summary>把兩組物件接起來。原來的物件不會被合併成一塊。兩邊的寬高必須相同。</summary>
+    /// <remarks>物件串接。</remarks>
+    /// <example>
+    /// <code>Vizion.concat_obj (Objects1, Objects2, ObjectsConcat)</code>
+    /// </example>
+    /// <param name="first">第一組物件。</param>
+    /// <param name="second">第二組物件。</param>
+    /// <returns>接在一起的物件。</returns>
+    public static Region[] ConcatObj(IReadOnlyList<Region> first, IReadOnlyList<Region> second)
+    {
+        if (first == null || second == null)
+            throw new ArgumentNullException(nameof(first));
+        if (first.Count == 0)
+            return Copy(second);
+        if (second.Count == 0)
+            return Copy(first);
+        if (first[0].Width != second[0].Width || first[0].Height != second[0].Height)
+            throw new ArgumentException("兩個區域的尺寸不同");
+        PackObjects(first, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+        PackObjects(second, out int[] addRows, out int[] addColumns, out int[] addLengths, out int[] addOffsets, out int[] addCounts);
+        if (NativeCore.TryObjectsSplice(rows, columns, lengths, offsets, counts, first.Count, 0, addRows, addColumns, addLengths, addOffsets, addCounts, first[0].Width, first[0].Height, out Region[] native))
+            return native;
+        return Concat(first, second);
+    }
+
+    /// <summary>複製連續的幾個物件。索引從 1 開始。超出範圍會失敗。</summary>
+    /// <remarks>複製物件。</remarks>
+    /// <example>
+    /// <code>Vizion.copy_obj (Objects, CopiedObjects, 1, 1)</code>
+    /// </example>
+    /// <param name="objects">物件集合。</param>
+    /// <param name="index">從 1 開始。</param>
+    /// <param name="number">要複製幾個。</param>
+    /// <returns>複製出來的物件。</returns>
+    public static Region[] CopyObj(IReadOnlyList<Region> objects, int index, int number)
+    {
+        if (objects == null)
+            throw new ArgumentNullException(nameof(objects));
+        if (index < 1 || number < 1)
+            throw new ArgumentException("Index 從 1 開始，NumObj 至少要 1");
+        if (index - 1 + number > objects.Count)
+            throw new ArgumentOutOfRangeException(nameof(index), $"物件索引超出範圍 1..{objects.Count}");
+        PackObjects(objects, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+        if (NativeCore.TryObjectsCopy(rows, columns, lengths, offsets, counts, index - 1, number, objects[0].Width, objects[0].Height, out Region[] native))
+            return native;
+        var picked = new Region[number];
+        for (int i = 0; i < number; i++)
+            picked[i] = objects[index - 1 + i];
+        return picked;
+    }
+
+    /// <summary>拿掉指定物件。索引從 1 開始，可以一次給多個。其餘物件的順序不變。</summary>
+    /// <remarks>拿掉物件。</remarks>
+    /// <example>
+    /// <code>Vizion.remove_obj (Objects, ObjectsReduced, 2)</code>
+    /// </example>
+    /// <param name="objects">物件集合。</param>
+    /// <param name="index">從 1 開始的索引。</param>
+    /// <returns>拿掉之後的物件。</returns>
+    public static Region[] RemoveObj(IReadOnlyList<Region> objects, double[] index)
+    {
+        if (objects == null || index == null)
+            throw new ArgumentNullException(nameof(objects));
+        if (index.Length == 0)
+            throw new ArgumentException("Index 不能是空的");
+        var drop = new List<int>();
+        foreach (double item in index)
+        {
+            int pos = (int)Math.Round(item);
+            if (pos < 1 || pos > objects.Count)
+                throw new ArgumentOutOfRangeException(nameof(index), $"物件索引 {pos} 超出範圍 1..{objects.Count}");
+            if (!drop.Contains(pos - 1))
+                drop.Add(pos - 1);
+        }
+        PackObjects(objects, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+        if (NativeCore.TryObjectsRemove(rows, columns, lengths, offsets, counts, drop.ToArray(), objects[0].Width, objects[0].Height, out Region[] native))
+            return native;
+        var kept = new List<Region>();
+        for (int i = 0; i < objects.Count; i++)
+            if (!drop.Contains(i))
+                kept.Add(objects[i]);
+        return kept.ToArray();
+    }
+
+    /// <summary>替換一個物件。索引從 1 開始。那個位置換成新的物件，後面的順序跟著往後。</summary>
+    /// <remarks>替換物件。</remarks>
+    /// <example>
+    /// <code>Vizion.replace_obj (Objects, ObjectsReplace, ObjectsReplaced, 2)</code>
+    /// </example>
+    /// <param name="objects">物件集合。</param>
+    /// <param name="incoming">換上去的物件。</param>
+    /// <param name="index">從 1 開始。</param>
+    /// <returns>替換後的物件。</returns>
+    public static Region[] ReplaceObj(IReadOnlyList<Region> objects, IReadOnlyList<Region> incoming, int index)
+    {
+        if (objects == null || incoming == null)
+            throw new ArgumentNullException(nameof(objects));
+        if (index < 1 || index > objects.Count)
+            throw new ArgumentOutOfRangeException(nameof(index), $"物件索引 {index} 超出範圍 1..{objects.Count}");
+        return SpliceObj(objects, incoming, index - 1, 1);
+    }
+
+    /// <summary>在指定位置插入物件。索引從 1 開始。索引等於物件數加 1 時接在最後。</summary>
+    /// <remarks>插入物件。</remarks>
+    /// <example>
+    /// <code>Vizion.insert_obj (Objects, ObjectsInsert, ObjectsExtended, 1)</code>
+    /// </example>
+    /// <param name="objects">物件集合。</param>
+    /// <param name="incoming">要插入的物件。</param>
+    /// <param name="index">從 1 開始，可以是物件數加 1。</param>
+    /// <returns>插入後的物件。</returns>
+    public static Region[] InsertObj(IReadOnlyList<Region> objects, IReadOnlyList<Region> incoming, int index)
+    {
+        if (objects == null || incoming == null)
+            throw new ArgumentNullException(nameof(objects));
+        if (index < 1 || index > objects.Count + 1)
+            throw new ArgumentOutOfRangeException(nameof(index), $"物件索引 {index} 超出範圍 1..{objects.Count + 1}");
+        return SpliceObj(objects, incoming, index - 1, 0);
+    }
+
+    static Region[] SpliceObj(IReadOnlyList<Region> objects, IReadOnlyList<Region> incoming, int start, int remove)
+    {
+        if (objects.Count > 0 && incoming.Count > 0 && (objects[0].Width != incoming[0].Width || objects[0].Height != incoming[0].Height))
+            throw new ArgumentException("兩個區域的尺寸不同");
+        int width = objects.Count > 0 ? objects[0].Width : incoming[0].Width;
+        int height = objects.Count > 0 ? objects[0].Height : incoming[0].Height;
+        PackObjects(objects.Count == 0 ? new[] { new Region(width, height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>()) } : objects, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+        if (objects.Count == 0)
+        {
+            counts = Array.Empty<int>();
+            offsets = Array.Empty<int>();
+            rows = Array.Empty<int>();
+            columns = Array.Empty<int>();
+            lengths = Array.Empty<int>();
+        }
+        PackObjects(incoming.Count == 0 ? Array.Empty<Region>() : incoming, out int[] addRows, out int[] addColumns, out int[] addLengths, out int[] addOffsets, out int[] addCounts);
+        if (incoming.Count == 0)
+        {
+            addCounts = Array.Empty<int>();
+            addOffsets = Array.Empty<int>();
+            addRows = Array.Empty<int>();
+            addColumns = Array.Empty<int>();
+            addLengths = Array.Empty<int>();
+        }
+        if (NativeCore.TryObjectsSplice(rows, columns, lengths, offsets, counts, start, remove, addRows, addColumns, addLengths, addOffsets, addCounts, width, height, out Region[] native))
+            return native;
+        var result = new List<Region>();
+        for (int i = 0; i < start; i++)
+            result.Add(objects[i]);
+        result.AddRange(incoming);
+        for (int i = start + remove; i < objects.Count; i++)
+            result.Add(objects[i]);
+        return result.ToArray();
+    }
+
     static Region[] Copy(IReadOnlyList<Region> regions)
     {
         var copy = new Region[regions.Count];

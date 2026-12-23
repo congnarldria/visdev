@@ -2109,6 +2109,37 @@ static void MorphNativeCheck()
     Region[] splitOverlap = Operators.ExpandRegion(new[] { leftBar, rightBar }, new Region(5, 4, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>()), 1, "region");
     if (splitOverlap.Length != 2 || Operators.Intersection(splitOverlap[0], splitOverlap[1]).Area != 0)
         throw new InvalidOperationException("region 擴張應拆開重疊");
+    var ring = Operators.Difference(
+        new Region(16, 16, new[] { 4, 5, 6, 7, 8 }, new[] { 4, 4, 4, 4, 4 }, new[] { 5, 5, 5, 5, 5 }),
+        new Region(16, 16, new[] { 5, 6, 7 }, new[] { 5, 5, 5 }, new[] { 3, 3, 3 }));
+    var filledRing = Operators.FillUpShape(ring, "area", 1, 99999);
+    if (filledRing.Area <= ring.Area)
+        throw new InvalidOperationException("依面積填洞應補上內部");
+    var line = new Region(8, 8, new[] { 3 }, new[] { 1 }, new[] { 6 });
+    Region[] pruned = Operators.Prune(line, 1);
+    if (pruned.Length != 1 || pruned[0].Area != 4)
+        throw new InvalidOperationException("剪一次應去掉直線兩端");
+    var hitDot = new Region(8, 8, new[] { 2 }, new[] { 2 }, new[] { 1 });
+    var hitFg = new Region(8, 8, new[] { 1 }, new[] { 1 }, new[] { 1 });
+    var hitBg = new Region(8, 8, new[] { 0, 1, 2 }, new[] { 0, 0, 0 }, new[] { 3, 1, 3 });
+    hitBg = Operators.Union(hitBg, new Region(8, 8, new[] { 1 }, new[] { 2 }, new[] { 1 }));
+    var foundHit = Operators.HitOrMiss(hitDot, hitFg, hitBg);
+    if (foundHit.Area != 1)
+        throw new InvalidOperationException("孤立點應被命中不中找到");
+    var hatBlock = new Region(12, 12, new[] { 3, 4, 5, 6 }, new[] { 3, 3, 3, 3 }, new[] { 4, 4, 4, 4 });
+    var hatSpeck = new Region(12, 12, new[] { 1 }, new[] { 10 }, new[] { 1 });
+    var hatScene = Operators.Union(hatBlock, hatSpeck);
+    var hatKernel = new Region(12, 12, new[] { 4, 5, 6 }, new[] { 4, 4, 4 }, new[] { 3, 3, 3 });
+    var hat = Operators.TopHat(hatScene, hatKernel);
+    if (hat.Area < 1)
+        throw new InvalidOperationException("頂帽應留下小點");
+    var pair = Operators.ConcatObj(new[] { hatBlock }, new[] { hatSpeck });
+    if (pair.Length != 2)
+        throw new InvalidOperationException("串接應保留兩個物件");
+    if (Operators.CopyObj(pair, 1, 1).Length != 1 || Operators.RemoveObj(pair, new[] { 2.0 }).Length != 1)
+        throw new InvalidOperationException("複製或拿掉物件數量不對");
+    if (Operators.InsertObj(pair, new[] { hatBlock }, 1).Length != 3 || Operators.ReplaceObj(pair, new[] { hatSpeck }, 1).Length != 2)
+        throw new InvalidOperationException("插入或替換物件數量不對");
     try
     {
         Operators.GrayOpeningRect(reconImage, 4);

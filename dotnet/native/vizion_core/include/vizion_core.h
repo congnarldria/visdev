@@ -138,6 +138,7 @@ VIZION_EXPORT int VIZION_CALL vizion_gain_volume(
     const int* rows, const int* columns, const int* lengths, int count,
     const uint8_t* domain, double* volume);
 
+/* 閉運算比重建更亮的像素收成行程。domain 可為 NULL。out 傳 NULL 時只回傳段數。 */
 VIZION_EXPORT int VIZION_CALL vizion_closing_gain(
     const uint8_t* closed, const uint8_t* restored, int width, int height, const uint8_t* domain,
     int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
@@ -148,11 +149,13 @@ VIZION_EXPORT int VIZION_CALL vizion_region_kernel(
     int width, int height, const uint8_t* kernel, int kernel_height, int kernel_width, int mode,
     int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
 
+/* 十字 3x3 細化，留下單一區域骨架。out 傳 NULL 時只回傳段數。 */
 VIZION_EXPORT int VIZION_CALL vizion_region_skeleton(
     const int* rows, const int* columns, const int* lengths, int count,
     int width, int height,
     int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
 
+/* 八鄰域至少三個的交叉點拿掉，剩下的行程仍是一整份骨架。 */
 VIZION_EXPORT int VIZION_CALL vizion_region_split_skeleton(
     const int* rows, const int* columns, const int* lengths, int count,
     int width, int height,
@@ -166,6 +169,50 @@ VIZION_EXPORT int VIZION_CALL vizion_region_expand(
     int width, int height, int iterations, int region_mode,
     int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written,
     int* object_run_counts);
+
+/* 只填不連到影像邊緣、特徵落在範圍裡的洞。feature：0 面積、1 圓度、2 緊密度、3 ra、4 rb、5 異向性。 */
+VIZION_EXPORT int VIZION_CALL vizion_fill_up_shape(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int feature, double min_value, double max_value,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 每個物件各自拿掉只有一個八鄰居的端點。iterations 0 到 100。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_prune(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* object_offsets, const int* object_counts, int object_n,
+    int width, int height, int iterations,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written,
+    int* object_run_counts);
+
+/* kernel 1 要前景、-1 要背景、0 不管。原點在合起來的外框中心。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_hitmiss(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, const int8_t* kernel, int kernel_height, int kernel_width,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 物件行程依 offsets 與 counts 分組。start 從 0 起算。 */
+VIZION_EXPORT int VIZION_CALL vizion_objects_copy(
+    const int* rows, const int* columns, const int* lengths,
+    const int* object_offsets, const int* object_counts, int object_n,
+    int start, int number,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written,
+    int* out_counts, int* out_n);
+
+VIZION_EXPORT int VIZION_CALL vizion_objects_remove(
+    const int* rows, const int* columns, const int* lengths,
+    const int* object_offsets, const int* object_counts, int object_n,
+    const int* drop, int drop_n,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written,
+    int* out_counts, int* out_n);
+
+VIZION_EXPORT int VIZION_CALL vizion_objects_splice(
+    const int* rows, const int* columns, const int* lengths,
+    const int* object_offsets, const int* object_counts, int object_n,
+    int start, int remove_n,
+    const int* add_rows, const int* add_columns, const int* add_lengths,
+    const int* add_offsets, const int* add_counts, int add_n,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written,
+    int* out_counts, int* out_n);
 
 VIZION_EXPORT int VIZION_CALL vizion_morph_selftest(void);
 
