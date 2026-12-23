@@ -2112,7 +2112,53 @@ VIZION_EXPORT int VIZION_CALL vizion_points_harris(
     double sigma, double threshold, double alpha, int subpixel,
     double* rows, double* columns, int capacity, int* written);
 
+/* Förstner 角點。rows 傳 NULL 時只回傳個數。 */
+VIZION_EXPORT int VIZION_CALL vizion_points_foerstner(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double sigma, double threshold,
+    double* rows, double* columns, int capacity, int* written);
+
+/* FAST 角點。nonmax 為 1 時做 3×3 抑制。 */
+VIZION_EXPORT int VIZION_CALL vizion_points_lepetit(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    int min_gray, int nonmax,
+    double* rows, double* columns, int capacity, int* written);
+
+/* 次像素局部極值。filter 0 是 facet、1 是 gauss。maxima 為 1 找極大。 */
+VIZION_EXPORT int VIZION_CALL vizion_local_extrema_sub_pix(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    int filter, double sigma, double limit, int maxima,
+    double* rows, double* columns, int capacity, int* written);
+
+/* 次像素鞍點。Sigma 為 0 時不平滑。 */
+VIZION_EXPORT int VIZION_CALL vizion_saddle_points_sub_pix(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double sigma, double threshold,
+    double* rows, double* columns, int capacity, int* written);
+
+/* 單一物件的共生矩陣特徵。drow／dcol 只能是 0 度、45 度、90 度或 135 度。 */
+VIZION_EXPORT int VIZION_CALL vizion_cooc_feature_image(
+    const uint8_t* gray, const uint8_t* mask, int width, int height,
+    int bins, int drow, int dcol,
+    double* energy, double* correlation, double* homogeneity, double* contrast);
+
+/* 單一物件的灰階熵。natural 為 1 時用自然對數。 */
+VIZION_EXPORT int VIZION_CALL vizion_entropy_gray(
+    const uint8_t* gray, const uint8_t* mask, int pixels, int natural, double* entropy);
+
+/* 單一物件的灰階平面。空區域六個值都是 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_gray_plane(
+    const uint8_t* gray, const uint8_t* mask, int width, int height,
+    double* mrow, double* mcol, double* alpha, double* beta, double* mean, double* deviation);
+
+/* 灰階加權面積與重心。總和不大於 0 時列與行回 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_area_center_gray(
+    const uint8_t* gray, const uint8_t* mask, int width, int height,
+    double* area, double* row, double* column);
+
 VIZION_EXPORT int VIZION_CALL vizion_feature_selftest(void);
+
+VIZION_EXPORT int VIZION_CALL vizion_feature_more_selftest(void);
 
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);
 

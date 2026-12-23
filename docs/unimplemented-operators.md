@@ -2,10 +2,10 @@
 
 目錄共 1195 個，和 `dotnet/Photonix/operators.json` 同一份。Python 引擎裡每個都有函式。
 這裡的「還沒實作」是指 Photonix 執行到該行會停下來，訊息是「還沒接上這個算子」。
-已接上的 573 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
+已接上的 583 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
 `tuple_is_serializable` 是在問 tuple 能不能序列化，不是序列埠，所以留在 Tuple。
 
-還沒接上、且與硬體無關：595 個。排除的硬體算子：27 個。
+還沒接上、且與硬體無關：585 個。排除的硬體算子：27 個。
 
 ## 數量
 
@@ -18,7 +18,7 @@
 | 分割 | 0 |
 | 形態學 | 0 |
 | 區域 | 0 |
-| 特徵 | 90 |
+| 特徵 | 80 |
 | 輪廓 | 91 |
 | 量測 | 0 |
 | 文字 | 8 |
@@ -31,7 +31,7 @@
 | 顯示 | 10 |
 | 矩陣 | 65 |
 | Tuple | 148 |
-| 合計 | 595 |
+| 合計 | 585 |
 
 ## 已接上，不列入
 
@@ -643,6 +643,16 @@
 - Vizion.gray_histo
 - Vizion.gray_projections
 - Vizion.points_harris
+- Vizion.points_foerstner
+- Vizion.cooc_feature_image
+- Vizion.local_max_sub_pix
+- Vizion.local_min_sub_pix
+- Vizion.points_lepetit
+- Vizion.entropy_gray
+- Vizion.moments_gray_plane
+- Vizion.plane_deviation
+- Vizion.area_center_gray
+- Vizion.saddle_points_sub_pix
 
 ## 還沒接上
 
@@ -682,18 +692,8 @@
 
 ### 分割（0）
 
-### 特徵（90）
+### 特徵（80）
 
-- Vizion.points_foerstner
-- Vizion.cooc_feature_image
-- Vizion.local_max_sub_pix
-- Vizion.local_min_sub_pix
-- Vizion.points_lepetit
-- Vizion.entropy_gray
-- Vizion.moments_gray_plane
-- Vizion.plane_deviation
-- Vizion.area_center_gray
-- Vizion.saddle_points_sub_pix
 - Vizion.histo_2dim
 - Vizion.corner_response
 - Vizion.get_grayval_interpolated

@@ -7691,8 +7691,9 @@ static void CompareGauge()
     double batch62 = CompareBatch62();
     double batch63 = CompareBatch63();
     double batch64 = CompareBatch64();
+    double batch65 = CompareBatch65();
 
-    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64);
+    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
 }
@@ -8654,6 +8655,206 @@ static double CompareBatch64()
     if (worst > 0)
         throw new InvalidOperationException($"第 64 批原生與 C# 差 {worst}");
     Console.WriteLine($"第 64 批原生與 C# 最大差 {worst:0.0e+0}");
+    return worst;
+}
+
+static double CompareBatch65()
+{
+    var squareBytes = new byte[40 * 40];
+    for (int y = 10; y < 30; y++)
+        for (int x = 10; x < 30; x++)
+            squareBytes[y * 40 + x] = 200;
+    var square = ImageBuffer.Gray(40, 40, squareBytes);
+    var foerstner = Operators.PointsFoerstner(square, 1.5, 0.05);
+    if (foerstner.Rows.Length != 4)
+        throw new InvalidOperationException($"正方形應有 4 個 Förstner 角點，得到 {foerstner.Rows.Length}");
+    bool foerstnerHit = false;
+    for (int i = 0; i < foerstner.Rows.Length; i++)
+    {
+        if (Math.Abs(foerstner.Rows[i] - 28.814343084202854) < 1e-6 && Math.Abs(foerstner.Columns[i] - 28.814343111520923) < 1e-6)
+            foerstnerHit = true;
+    }
+    if (!foerstnerHit)
+        throw new InvalidOperationException("Förstner 角點沒有對上參考位置");
+    var flat = ImageBuffer.Gray(16, 16, new byte[256]);
+    if (Operators.PointsFoerstner(flat, 1.0, 0.1).Rows.Length != 0)
+        throw new InvalidOperationException("平圖不應有 Förstner 角點");
+    ExpectGaugeThrow(() => Operators.PointsFoerstner(square, 0, 0.05), "Sigma");
+    ExpectGaugeThrow(() => Operators.PointsFoerstner(square, 1.5, 1.5), "Threshold");
+
+    var peakBytes = new byte[48 * 48];
+    peakBytes[20 * 48 + 30] = 200;
+    peakBytes[20 * 48 + 31] = 100;
+    var peak = ImageBuffer.Gray(48, 48, peakBytes);
+    var facet = Operators.LocalMaxSubPix(peak, "facet", 1, 5);
+    if (facet.Rows.Length != 1)
+        throw new InvalidOperationException("facet 應找到一個峰");
+    ExpectGaugeNear("facet 列", facet.Rows[0], 20, 1e-12);
+    ExpectGaugeNear("facet 行", facet.Columns[0], 30.166666666666668, 1e-9);
+    var gauss = Operators.LocalMaxSubPix(peak, "gauss", 3, 5);
+    if (gauss.Rows.Length != 1)
+        throw new InvalidOperationException("gauss 應找到一個峰");
+    ExpectGaugeNear("gauss 行", gauss.Columns[0], 30.33298435807228, 1e-12);
+    ExpectGaugeThrow(() => Operators.LocalMaxSubPix(peak, "mean", 1, 5), "Filter");
+    ExpectGaugeThrow(() => Operators.LocalMaxSubPix(peak, "gauss", 0, 5), "Sigma");
+    var valleyBytes = new byte[48 * 48];
+    for (int i = 0; i < valleyBytes.Length; i++)
+        valleyBytes[i] = 80;
+    valleyBytes[20 * 48 + 30] = 10;
+    valleyBytes[20 * 48 + 31] = 40;
+    var valley = Operators.LocalMinSubPix(ImageBuffer.Gray(48, 48, valleyBytes), "facet", 1, 20);
+    if (valley.Rows.Length != 1)
+        throw new InvalidOperationException("facet 應找到一個谷");
+
+    var sheetBytes = new byte[90 * 120];
+    for (int i = 0; i < sheetBytes.Length; i++)
+        sheetBytes[i] = 20;
+    for (int y = 24; y < 65; y++)
+        for (int x = 36; x < 85; x++)
+            sheetBytes[y * 120 + x] = 220;
+    var sheet = ImageBuffer.Gray(120, 90, sheetBytes);
+    var lepetit = Operators.PointsLepetit(sheet, 30, "true");
+    if (lepetit.Rows.Length != 24)
+        throw new InvalidOperationException($"方塊應有 24 個 FAST 角點，得到 {lepetit.Rows.Length}");
+    double best = double.PositiveInfinity;
+    double bestRow = 0, bestCol = 0;
+    for (int i = 0; i < lepetit.Rows.Length; i++)
+    {
+        double dist = (lepetit.Rows[i] - 24) * (lepetit.Rows[i] - 24) + (lepetit.Columns[i] - 36) * (lepetit.Columns[i] - 36);
+        if (dist < best)
+        {
+            best = dist;
+            bestRow = lepetit.Rows[i];
+            bestCol = lepetit.Columns[i];
+        }
+    }
+    ExpectGaugeNear("FAST 列", bestRow, 24.094262617339446, 1e-6);
+    ExpectGaugeNear("FAST 行", bestCol, 36.094262648985456, 1e-6);
+    ExpectGaugeThrow(() => Operators.PointsLepetit(sheet, 0, "true"), "MinGray");
+    ExpectGaugeThrow(() => Operators.PointsLepetit(sheet, 30, "maybe"), "NonMax");
+    if (Operators.PointsLepetit(flat, 30, "true").Rows.Length != 0)
+        throw new InvalidOperationException("平圖不應有 FAST 角點");
+
+    var binary = new byte[] { 0, 0, 255, 255, 0, 0, 255, 255 };
+    var binaryImage = ImageBuffer.Gray(4, 2, binary);
+    Region binaryRegion = Operators.Rectangle(binaryImage, 0, 0, 1, 3);
+    ExpectGaugeNear("熵底數 2", Operators.EntropyGray(binaryRegion, binaryImage, "2")[0], 1, 1e-15);
+    ExpectGaugeNear("熵底數 e", Operators.EntropyGray(binaryRegion, binaryImage, "e")[0], 0.6931471805599453, 1e-15);
+    Region empty = new(4, 2, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    ExpectGaugeNear("空區域熵", Operators.EntropyGray(empty, binaryImage, "2")[0], 0, 0);
+    ExpectGaugeThrow(() => Operators.EntropyGray(binaryRegion, binaryImage, "10"), "Base");
+
+    var planeBytes = new byte[64];
+    for (int y = 0; y < 8; y++)
+        for (int x = 0; x < 8; x++)
+            planeBytes[y * 8 + x] = (byte)(10 + 2 * y + 3 * x);
+    var planeImage = ImageBuffer.Gray(8, 8, planeBytes);
+    Region full = Operators.Rectangle(planeImage, 0, 0, 7, 7);
+    var plane = Operators.MomentsGrayPlane(full, planeImage);
+    ExpectGaugeNear("平面重心列", plane.MRow[0], 3.5, 1e-12);
+    ExpectGaugeNear("平面重心行", plane.MCol[0], 3.5, 1e-12);
+    ExpectGaugeNear("平面 Alpha", plane.Alpha[0], 2, 1e-12);
+    ExpectGaugeNear("平面 Beta", plane.Beta[0], 3, 1e-12);
+    ExpectGaugeNear("平面平均", plane.Mean[0], 27.5, 1e-12);
+    ExpectGaugeNear("平面偏差", Operators.PlaneDeviation(full, planeImage)[0], 0, 1e-12);
+    var grayCenter = Operators.AreaCenterGray(full, planeImage);
+    ExpectGaugeNear("灰階面積", grayCenter.Area[0], 1760, 1e-12);
+    ExpectGaugeNear("亮度重心列", grayCenter.Row[0], 3.881818181818182, 1e-12);
+    ExpectGaugeNear("亮度重心行", grayCenter.Column[0], 4.072727272727272, 1e-12);
+    var zero = Operators.AreaCenterGray(full, ImageBuffer.Gray(8, 8, new byte[64]));
+    ExpectGaugeNear("零灰階面積", zero.Area[0], 0, 0);
+    ExpectGaugeNear("零灰階列", zero.Row[0], 0, 0);
+    ExpectGaugeNear("零灰階行", zero.Column[0], 0, 0);
+    ExpectGaugeNear("空區域平面", Operators.MomentsGrayPlane(new Region(8, 8, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>()), planeImage).Mean[0], 0, 0);
+
+    var cooc = Operators.CoocFeatureImage(full, planeImage, 8, "0");
+    ExpectGaugeNear("共生能量", cooc.Energy[0], 0.6906887755102039, 1e-12);
+    ExpectGaugeNear("共生相關", cooc.Correlation[0], 0.6715507368448513, 1e-12);
+    ExpectGaugeNear("共生均質", cooc.Homogeneity[0], 0.9553571428571428, 1e-12);
+    ExpectGaugeNear("共生對比", cooc.Contrast[0], 0.08928571428571429, 1e-12);
+    var constant = Operators.CoocFeatureImage(full, ImageBuffer.Gray(8, 8, Enumerable.Repeat((byte)40, 64).ToArray()), 8, "0");
+    ExpectGaugeNear("單色能量", constant.Energy[0], 1, 0);
+    ExpectGaugeNear("單色相關", constant.Correlation[0], 0, 0);
+    var emptyCooc = Operators.CoocFeatureImage(new Region(8, 8, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>()), planeImage, 8, "45");
+    ExpectGaugeNear("空區域能量", emptyCooc.Energy[0], 0, 0);
+    ExpectGaugeThrow(() => Operators.CoocFeatureImage(full, planeImage, 1, "0"), "LdGray");
+    ExpectGaugeThrow(() => Operators.CoocFeatureImage(full, planeImage, 8, "30"), "Direction");
+
+    var saddleBytes = new byte[21 * 21];
+    for (int y = 0; y < 21; y++)
+    {
+        for (int x = 0; x < 21; x++)
+        {
+            int value = 128 + (x - 10) * (x - 10) - (y - 10) * (y - 10);
+            saddleBytes[y * 21 + x] = (byte)Math.Clamp(value, 0, 255);
+        }
+    }
+    var saddle = Operators.SaddlePointsSubPix(ImageBuffer.Gray(21, 21, saddleBytes), 0, 0.2);
+    if (saddle.Rows.Length < 1)
+        throw new InvalidOperationException("鞍點圖應找到鞍點");
+    ExpectGaugeNear("鞍點列", saddle.Rows[0], 10, 1e-9);
+    ExpectGaugeNear("鞍點行", saddle.Columns[0], 10, 1e-9);
+    if (Operators.SaddlePointsSubPix(ImageBuffer.Gray(16, 16, Enumerable.Repeat((byte)80, 256).ToArray()), 0, 0.2).Rows.Length != 0)
+        throw new InvalidOperationException("平圖不應有鞍點");
+    ExpectGaugeThrow(() => Operators.SaddlePointsSubPix(square, -1, 0.2), "Sigma");
+
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    var managedFoerstner = Operators.PointsFoerstner(square, 1.5, 0.05);
+    var managedLepetit = Operators.PointsLepetit(sheet, 30, "true");
+    var managedFacet = Operators.LocalMaxSubPix(peak, "facet", 1, 5);
+    var managedGauss = Operators.LocalMaxSubPix(peak, "gauss", 3, 5);
+    var managedMin = Operators.LocalMinSubPix(ImageBuffer.Gray(48, 48, valleyBytes), "facet", 1, 20);
+    var managedEntropy = Operators.EntropyGray(binaryRegion, binaryImage, "e");
+    var managedPlane = Operators.MomentsGrayPlane(full, planeImage);
+    var managedDev = Operators.PlaneDeviation(full, planeImage);
+    var managedCenter = Operators.AreaCenterGray(full, planeImage);
+    var managedCooc = Operators.CoocFeatureImage(full, planeImage, 8, "0");
+    var managedSaddle = Operators.SaddlePointsSubPix(ImageBuffer.Gray(21, 21, saddleBytes), 0, 0.2);
+    NativeCore.UseNative = true;
+    var nativeFoerstner = Operators.PointsFoerstner(square, 1.5, 0.05);
+    var nativeLepetit = Operators.PointsLepetit(sheet, 30, "true");
+    var nativeFacet = Operators.LocalMaxSubPix(peak, "facet", 1, 5);
+    var nativeGauss = Operators.LocalMaxSubPix(peak, "gauss", 3, 5);
+    var nativeMin = Operators.LocalMinSubPix(ImageBuffer.Gray(48, 48, valleyBytes), "facet", 1, 20);
+    var nativeEntropy = Operators.EntropyGray(binaryRegion, binaryImage, "e");
+    var nativePlane = Operators.MomentsGrayPlane(full, planeImage);
+    var nativeDev = Operators.PlaneDeviation(full, planeImage);
+    var nativeCenter = Operators.AreaCenterGray(full, planeImage);
+    var nativeCooc = Operators.CoocFeatureImage(full, planeImage, 8, "0");
+    var nativeSaddle = Operators.SaddlePointsSubPix(ImageBuffer.Gray(21, 21, saddleBytes), 0, 0.2);
+    NativeCore.UseNative = previous;
+
+    double worst = 0;
+    worst = Math.Max(worst, FeatureDiff(nativeFoerstner.Rows, managedFoerstner.Rows));
+    worst = Math.Max(worst, FeatureDiff(nativeFoerstner.Columns, managedFoerstner.Columns));
+    worst = Math.Max(worst, FeatureDiff(nativeLepetit.Rows, managedLepetit.Rows));
+    worst = Math.Max(worst, FeatureDiff(nativeLepetit.Columns, managedLepetit.Columns));
+    worst = Math.Max(worst, FeatureDiff(nativeFacet.Rows, managedFacet.Rows));
+    worst = Math.Max(worst, FeatureDiff(nativeFacet.Columns, managedFacet.Columns));
+    worst = Math.Max(worst, FeatureDiff(nativeGauss.Rows, managedGauss.Rows));
+    worst = Math.Max(worst, FeatureDiff(nativeGauss.Columns, managedGauss.Columns));
+    worst = Math.Max(worst, FeatureDiff(nativeMin.Rows, managedMin.Rows));
+    worst = Math.Max(worst, FeatureDiff(nativeMin.Columns, managedMin.Columns));
+    worst = Math.Max(worst, FeatureDiff(nativeEntropy, managedEntropy));
+    worst = Math.Max(worst, FeatureDiff(nativePlane.MRow, managedPlane.MRow));
+    worst = Math.Max(worst, FeatureDiff(nativePlane.MCol, managedPlane.MCol));
+    worst = Math.Max(worst, FeatureDiff(nativePlane.Alpha, managedPlane.Alpha));
+    worst = Math.Max(worst, FeatureDiff(nativePlane.Beta, managedPlane.Beta));
+    worst = Math.Max(worst, FeatureDiff(nativePlane.Mean, managedPlane.Mean));
+    worst = Math.Max(worst, FeatureDiff(nativeDev, managedDev));
+    worst = Math.Max(worst, FeatureDiff(nativeCenter.Area, managedCenter.Area));
+    worst = Math.Max(worst, FeatureDiff(nativeCenter.Row, managedCenter.Row));
+    worst = Math.Max(worst, FeatureDiff(nativeCenter.Column, managedCenter.Column));
+    worst = Math.Max(worst, FeatureDiff(nativeCooc.Energy, managedCooc.Energy));
+    worst = Math.Max(worst, FeatureDiff(nativeCooc.Correlation, managedCooc.Correlation));
+    worst = Math.Max(worst, FeatureDiff(nativeCooc.Homogeneity, managedCooc.Homogeneity));
+    worst = Math.Max(worst, FeatureDiff(nativeCooc.Contrast, managedCooc.Contrast));
+    worst = Math.Max(worst, FeatureDiff(nativeSaddle.Rows, managedSaddle.Rows));
+    worst = Math.Max(worst, FeatureDiff(nativeSaddle.Columns, managedSaddle.Columns));
+    if (worst > 0)
+        throw new InvalidOperationException($"第 65 批原生與 C# 差 {worst}");
+    Console.WriteLine($"第 65 批原生與 C# 最大差 {worst:0.0e+0}");
     return worst;
 }
 

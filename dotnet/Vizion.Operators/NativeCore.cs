@@ -8586,4 +8586,120 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_points_harris(byte[] gray, byte[]? domain, int width, int height, double sigma, double threshold, double alpha, int subpixel, double[]? rows, double[]? columns, int capacity, ref int written);
+
+    public static bool TryPointsFoerstner(byte[] gray, byte[]? domain, int width, int height, double sigma, double threshold, out double[] rows, out double[] columns) =>
+        TryPointCall((double[]? r, double[]? c, int cap, ref int written) => vizion_points_foerstner(gray, domain, width, height, sigma, threshold, r, c, cap, ref written), gray, out rows, out columns);
+
+    public static bool TryPointsLepetit(byte[] gray, byte[]? domain, int width, int height, int minGray, bool nonmax, out double[] rows, out double[] columns) =>
+        TryPointCall((double[]? r, double[]? c, int cap, ref int written) => vizion_points_lepetit(gray, domain, width, height, minGray, nonmax ? 1 : 0, r, c, cap, ref written), gray, out rows, out columns);
+
+    public static bool TryLocalExtremaSubPix(byte[] gray, byte[]? domain, int width, int height, int filter, double sigma, double limit, bool maxima, out double[] rows, out double[] columns) =>
+        TryPointCall((double[]? r, double[]? c, int cap, ref int written) => vizion_local_extrema_sub_pix(gray, domain, width, height, filter, sigma, limit, maxima ? 1 : 0, r, c, cap, ref written), gray, out rows, out columns);
+
+    public static bool TrySaddlePointsSubPix(byte[] gray, byte[]? domain, int width, int height, double sigma, double threshold, out double[] rows, out double[] columns) =>
+        TryPointCall((double[]? r, double[]? c, int cap, ref int written) => vizion_saddle_points_sub_pix(gray, domain, width, height, sigma, threshold, r, c, cap, ref written), gray, out rows, out columns);
+
+    delegate int PointNative(double[]? rows, double[]? columns, int capacity, ref int written);
+
+    static bool TryPointCall(PointNative call, byte[] gray, out double[] rows, out double[] columns)
+    {
+        rows = Array.Empty<double>();
+        columns = Array.Empty<double>();
+        if (!IsLoaded || !UseNative || gray == null)
+            return false;
+        try
+        {
+            int written = 0;
+            if (call(null, null, 0, ref written) != 0)
+                return false;
+            rows = new double[Math.Max(1, written)];
+            columns = new double[Math.Max(1, written)];
+            if (call(rows, columns, rows.Length, ref written) != 0)
+                return false;
+            if (written != rows.Length)
+            {
+                Array.Resize(ref rows, written);
+                Array.Resize(ref columns, written);
+            }
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryCoocFeatureImage(byte[] gray, byte[] mask, int width, int height, int bins, int drow, int dcol, out double energy, out double correlation, out double homogeneity, out double contrast)
+    {
+        energy = correlation = homogeneity = contrast = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_cooc_feature_image(gray, mask, width, height, bins, drow, dcol, ref energy, ref correlation, ref homogeneity, ref contrast) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryEntropyGray(byte[] gray, byte[] mask, bool natural, out double entropy)
+    {
+        entropy = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_entropy_gray(gray, mask, gray.Length, natural ? 1 : 0, ref entropy) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryGrayPlane(byte[] gray, byte[] mask, int width, int height, out double mrow, out double mcol, out double alpha, out double beta, out double mean, out double deviation)
+    {
+        mrow = mcol = alpha = beta = mean = deviation = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_gray_plane(gray, mask, width, height, ref mrow, ref mcol, ref alpha, ref beta, ref mean, ref deviation) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryAreaCenterGray(byte[] gray, byte[] mask, int width, int height, out double area, out double row, out double column)
+    {
+        area = row = column = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_area_center_gray(gray, mask, width, height, ref area, ref row, ref column) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_points_foerstner(byte[] gray, byte[]? domain, int width, int height, double sigma, double threshold, double[]? rows, double[]? columns, int capacity, ref int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_points_lepetit(byte[] gray, byte[]? domain, int width, int height, int minGray, int nonmax, double[]? rows, double[]? columns, int capacity, ref int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_local_extrema_sub_pix(byte[] gray, byte[]? domain, int width, int height, int filter, double sigma, double limit, int maxima, double[]? rows, double[]? columns, int capacity, ref int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_saddle_points_sub_pix(byte[] gray, byte[]? domain, int width, int height, double sigma, double threshold, double[]? rows, double[]? columns, int capacity, ref int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_cooc_feature_image(byte[] gray, byte[] mask, int width, int height, int bins, int drow, int dcol, ref double energy, ref double correlation, ref double homogeneity, ref double contrast);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_entropy_gray(byte[] gray, byte[] mask, int pixels, int natural, ref double entropy);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gray_plane(byte[] gray, byte[] mask, int width, int height, ref double mrow, ref double mcol, ref double alpha, ref double beta, ref double mean, ref double deviation);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_area_center_gray(byte[] gray, byte[] mask, int width, int height, ref double area, ref double row, ref double column);
 }

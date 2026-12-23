@@ -3957,6 +3957,88 @@ sealed class ProgramRun
                 Set(filled[6], peaks.Columns);
                 return;
             }
+            case "points_foerstner":
+            {
+                Need(args, 5);
+                var corners = Operators.PointsFoerstner(ImageOf(args[0]), Num(args[1]), Num(args[2]));
+                Set(args[3], corners.Rows);
+                Set(args[4], corners.Columns);
+                return;
+            }
+            case "cooc_feature_image":
+            {
+                string[] filled = FillGauge(args, 6, 8, 4, "8", "'0'");
+                var cooc = Operators.CoocFeatureImage(RegionsOf(filled[0]), ImageOf(filled[1]), Num(filled[2]), Word(filled[3]));
+                Set(filled[4], cooc.Energy);
+                Set(filled[5], cooc.Correlation);
+                Set(filled[6], cooc.Homogeneity);
+                Set(filled[7], cooc.Contrast);
+                return;
+            }
+            case "local_max_sub_pix":
+            {
+                string[] filled = FillGauge(args, 5, 6, 2, "'facet'");
+                var peaks = Operators.LocalMaxSubPix(ImageOf(filled[0]), Word(filled[1]), Num(filled[2]), Num(filled[3]));
+                Set(filled[4], peaks.Rows);
+                Set(filled[5], peaks.Columns);
+                return;
+            }
+            case "local_min_sub_pix":
+            {
+                string[] filled = FillGauge(args, 5, 6, 2, "'facet'");
+                var peaks = Operators.LocalMinSubPix(ImageOf(filled[0]), Word(filled[1]), Num(filled[2]), Num(filled[3]));
+                Set(filled[4], peaks.Rows);
+                Set(filled[5], peaks.Columns);
+                return;
+            }
+            case "points_lepetit":
+            {
+                string[] filled = FillGauge(args, 4, 5, 2, "'true'");
+                var corners = Operators.PointsLepetit(ImageOf(filled[0]), Num(filled[1]), Word(filled[2]));
+                Set(filled[3], corners.Rows);
+                Set(filled[4], corners.Columns);
+                return;
+            }
+            case "entropy_gray":
+            {
+                string[] filled = FillGauge(args, 3, 4, 1, "'2'");
+                Set(filled[3], Operators.EntropyGray(RegionsOf(filled[0]), ImageOf(filled[1]), Word(filled[2])));
+                return;
+            }
+            case "moments_gray_plane":
+            {
+                Need(args, 7);
+                var plane = Operators.MomentsGrayPlane(RegionsOf(args[0]), ImageOf(args[1]));
+                Set(args[2], plane.MRow);
+                Set(args[3], plane.MCol);
+                Set(args[4], plane.Alpha);
+                Set(args[5], plane.Beta);
+                Set(args[6], plane.Mean);
+                return;
+            }
+            case "plane_deviation":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.PlaneDeviation(RegionsOf(args[0]), ImageOf(args[1])));
+                return;
+            }
+            case "area_center_gray":
+            {
+                Need(args, 5);
+                var grayCenter = Operators.AreaCenterGray(RegionsOf(args[0]), ImageOf(args[1]));
+                Set(args[2], grayCenter.Area);
+                Set(args[3], grayCenter.Row);
+                Set(args[4], grayCenter.Column);
+                return;
+            }
+            case "saddle_points_sub_pix":
+            {
+                Need(args, 5);
+                var saddles = Operators.SaddlePointsSubPix(ImageOf(args[0]), Num(args[1]), Num(args[2]));
+                Set(args[3], saddles.Rows);
+                Set(args[4], saddles.Columns);
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }
