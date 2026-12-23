@@ -3457,6 +3457,78 @@ sealed class ProgramRun
                 Set(args[3], Operators.HomMat2dTranslate(NumList(args[0]), Num(args[1]), Num(args[2])));
                 return;
             }
+            case "hom_mat2d_translate_local":
+            {
+                Need(args, 4);
+                Set(args[3], Operators.HomMat2dTranslateLocal(NumList(args[0]), Num(args[1]), Num(args[2])));
+                return;
+            }
+            case "hom_mat2d_rotate":
+            {
+                Need(args, 5);
+                Set(args[4], Operators.HomMat2dRotate(NumList(args[0]), Num(args[1]), Num(args[2]), Num(args[3])));
+                return;
+            }
+            case "hom_mat2d_rotate_local":
+            {
+                Need(args, 5);
+                Set(args[4], Operators.HomMat2dRotateLocal(NumList(args[0]), Num(args[1]), Num(args[2]), Num(args[3])));
+                return;
+            }
+            case "hom_mat2d_scale":
+            {
+                Need(args, 6);
+                Set(args[5], Operators.HomMat2dScale(NumList(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4])));
+                return;
+            }
+            case "hom_mat2d_scale_local":
+            {
+                Need(args, 6);
+                Set(args[5], Operators.HomMat2dScaleLocal(NumList(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4])));
+                return;
+            }
+            case "hom_mat2d_slant":
+            {
+                Need(args, 6);
+                Set(args[5], Operators.HomMat2dSlant(NumList(args[0]), Num(args[1]), Word(args[2]), Num(args[3]), Num(args[4])));
+                return;
+            }
+            case "hom_mat2d_compose":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.HomMat2dCompose(NumList(args[0]), NumList(args[1])));
+                return;
+            }
+            case "hom_mat2d_invert":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.HomMat2dInvert(NumList(args[0])));
+                return;
+            }
+            case "hom_mat2d_determinant":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.HomMat2dDeterminant(NumList(args[0])));
+                return;
+            }
+            case "affine_trans_pixel":
+            {
+                Need(args, 5);
+                double[] rows = NumList(args[1]);
+                double[] cols = NumList(args[2]);
+                var moved = Operators.AffineTransPixel(NumList(args[0]), rows, cols);
+                if (IsScalarNumber(args[1]) && IsScalarNumber(args[2]) && moved.Rows.Length == 1)
+                {
+                    Set(args[3], moved.Rows[0]);
+                    Set(args[4], moved.Columns[0]);
+                }
+                else
+                {
+                    Set(args[3], moved.Rows);
+                    Set(args[4], moved.Columns);
+                }
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }
@@ -3610,6 +3682,14 @@ sealed class ProgramRun
         if (value is Region[] regions)
             return Operators.Union(regions);
         throw new InvalidOperationException(token + " 必須是區域");
+    }
+
+    bool IsScalarNumber(string token)
+    {
+        string text = token.Trim();
+        if (text.Length >= 2 && text[0] == '[')
+            return false;
+        return Eval(token) is double;
     }
 
     double[] NumList(string token)

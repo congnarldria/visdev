@@ -2,10 +2,10 @@
 
 目錄共 1195 個，和 `dotnet/Photonix/operators.json` 同一份。Python 引擎裡每個都有函式。
 這裡的「還沒實作」是指 Photonix 執行到該行會停下來，訊息是「還沒接上這個算子」。
-已接上的 512 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
+已接上的 522 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
 `tuple_is_serializable` 是在問 tuple 能不能序列化，不是序列埠，所以留在 Tuple。
 
-還沒接上、且與硬體無關：656 個。排除的硬體算子：27 個。
+還沒接上、且與硬體無關：646 個。排除的硬體算子：27 個。
 
 ## 數量
 
@@ -14,7 +14,7 @@
 | 檔案 | 20 |
 | 系統 | 4 |
 | 灰階與濾波 | 0 |
-| 幾何 | 51 |
+| 幾何 | 41 |
 | 分割 | 0 |
 | 形態學 | 0 |
 | 區域 | 0 |
@@ -31,7 +31,7 @@
 | 顯示 | 10 |
 | 矩陣 | 65 |
 | Tuple | 148 |
-| 合計 | 656 |
+| 合計 | 646 |
 
 ## 已接上，不列入
 
@@ -582,6 +582,16 @@
 - Vizion.zoom_image_size
 - Vizion.hom_mat2d_identity
 - Vizion.hom_mat2d_translate
+- Vizion.hom_mat2d_translate_local
+- Vizion.hom_mat2d_rotate
+- Vizion.hom_mat2d_rotate_local
+- Vizion.hom_mat2d_scale
+- Vizion.hom_mat2d_scale_local
+- Vizion.hom_mat2d_slant
+- Vizion.hom_mat2d_compose
+- Vizion.hom_mat2d_invert
+- Vizion.hom_mat2d_determinant
+- Vizion.affine_trans_pixel
 
 ## 還沒接上
 
@@ -617,18 +627,8 @@
 
 ### 灰階與濾波（0）
 
-### 幾何（51）
+### 幾何（41）
 
-- Vizion.hom_mat2d_translate_local
-- Vizion.hom_mat2d_rotate
-- Vizion.hom_mat2d_rotate_local
-- Vizion.hom_mat2d_scale
-- Vizion.hom_mat2d_scale_local
-- Vizion.hom_mat2d_slant
-- Vizion.hom_mat2d_compose
-- Vizion.hom_mat2d_invert
-- Vizion.hom_mat2d_determinant
-- Vizion.affine_trans_pixel
 - Vizion.affine_trans_point_2d
 - Vizion.affine_trans_image
 - Vizion.polar_trans_image_ext

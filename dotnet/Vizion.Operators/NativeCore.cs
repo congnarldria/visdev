@@ -7372,6 +7372,121 @@ public static class NativeCore
         catch (EntryPointNotFoundException) { return false; }
     }
 
+    public static bool TryHomMat2dTranslateLocal(double[] matrix, double tx, double ty, out double[] translated)
+    {
+        translated = new double[6];
+        if (!IsLoaded || !UseNative || matrix == null)
+            return false;
+        try
+        {
+            return vizion_hom_mat2d_translate_local(matrix, matrix.Length, tx, ty, translated) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryHomMat2dRotate(double[] matrix, double phi, double px, double py, bool local, out double[] rotated)
+    {
+        rotated = new double[6];
+        if (!IsLoaded || !UseNative || matrix == null)
+            return false;
+        try
+        {
+            return vizion_hom_mat2d_rotate(matrix, matrix.Length, phi, px, py, local ? 1 : 0, rotated) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryHomMat2dScale(double[] matrix, double sx, double sy, double px, double py, bool local, out double[] scaled)
+    {
+        scaled = new double[6];
+        if (!IsLoaded || !UseNative || matrix == null)
+            return false;
+        try
+        {
+            return vizion_hom_mat2d_scale(matrix, matrix.Length, sx, sy, px, py, local ? 1 : 0, scaled) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryHomMat2dSlant(double[] matrix, double theta, int axis, double px, double py, out double[] slanted)
+    {
+        slanted = new double[6];
+        if (!IsLoaded || !UseNative || matrix == null)
+            return false;
+        try
+        {
+            return vizion_hom_mat2d_slant(matrix, matrix.Length, theta, axis, px, py, slanted) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryHomMat2dCompose(double[] left, double[] right, out double[] composed)
+    {
+        composed = new double[6];
+        if (!IsLoaded || !UseNative || left == null || right == null)
+            return false;
+        try
+        {
+            return vizion_hom_mat2d_compose(left, left.Length, right, right.Length, composed) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryHomMat2dInvert(double[] matrix, out double[] inverted, out bool singular)
+    {
+        inverted = new double[6];
+        singular = false;
+        if (!IsLoaded || !UseNative || matrix == null)
+            return false;
+        try
+        {
+            int code = vizion_hom_mat2d_invert(matrix, matrix.Length, inverted);
+            if (code == -2)
+            {
+                singular = true;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryHomMat2dDeterminant(double[] matrix, out double determinant)
+    {
+        determinant = 0;
+        if (!IsLoaded || !UseNative || matrix == null)
+            return false;
+        try
+        {
+            return vizion_hom_mat2d_determinant(matrix, matrix.Length, out determinant) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryAffineTransPixel(double[] matrix, double[] rows, double[] cols, out double[] outRows, out double[] outCols)
+    {
+        outRows = Array.Empty<double>();
+        outCols = Array.Empty<double>();
+        if (!IsLoaded || !UseNative || matrix == null || rows == null || cols == null)
+            return false;
+        try
+        {
+            int count = Math.Min(rows.Length, cols.Length);
+            outRows = new double[count];
+            outCols = new double[count];
+            return vizion_affine_trans_pixel(matrix, matrix.Length, rows, rows.Length, cols, cols.Length, outRows, outCols) == count;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
     delegate int ContourHitCall(double[] rows, double[] cols, double[]? outRows, double[]? outCols, int capacity, out int written);
 
     static bool TryContourHits(EdgePoint[] contour, ContourHitCall call, out double[] rows, out double[] columns)
@@ -7433,4 +7548,28 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_hom_mat2d_translate(double[] matrix, int count, double tx, double ty, double[] out6);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_hom_mat2d_translate_local(double[] matrix, int count, double tx, double ty, double[] out6);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_hom_mat2d_rotate(double[] matrix, int count, double phi, double px, double py, int local, double[] out6);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_hom_mat2d_scale(double[] matrix, int count, double sx, double sy, double px, double py, int local, double[] out6);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_hom_mat2d_slant(double[] matrix, int count, double theta, int axis, double px, double py, double[] out6);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_hom_mat2d_compose(double[] left, int leftCount, double[] right, int rightCount, double[] out6);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_hom_mat2d_invert(double[] matrix, int count, double[] out6);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_hom_mat2d_determinant(double[] matrix, int count, out double determinant);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_affine_trans_pixel(double[] matrix, int count, double[] rows, int rowCount, double[] cols, int colCount, double[] outRows, double[] outCols);
 }

@@ -7685,8 +7685,9 @@ static void CompareGauge()
         throw new InvalidOperationException("平行線不應回傳交點");
     ExpectGaugeThrow(() => Operators.IntersectionLineContourXld(contour, 1, 1, 1, 1), "重疊");
     double batch58 = CompareBatch58();
+    double batch59 = CompareBatch59();
 
-    double nativeManaged = Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58);
+    double nativeManaged = Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
 }
@@ -7842,6 +7843,126 @@ static double CompareBatch58()
         worst = Math.Max(worst, Math.Abs(nativeHom[i] - managedHom[i]));
     if (worst > 1e-8)
         throw new InvalidOperationException($"第 58 批原生與 C# 差 {worst}");
+    return worst;
+}
+
+static double CompareBatch59()
+{
+    double[] identity = Operators.HomMat2dIdentity();
+    double[] local = Operators.HomMat2dTranslateLocal(identity, 20, 0);
+    ExpectGaugeNear("局部平移列", local[2], 20, 0);
+    double[] rotated = Operators.HomMat2dRotate(identity, Math.PI / 2, 0, 0);
+    ExpectGaugeNear("旋轉後平移前", rotated[1], -1, 1e-12);
+    double[] globalMove = Operators.HomMat2dTranslate(rotated, 5, 0);
+    double[] localMove = Operators.HomMat2dTranslateLocal(rotated, 5, 0);
+    ExpectGaugeNear("全域平移加在列", globalMove[2], 5, 1e-12);
+    ExpectGaugeNear("局部平移加在行", localMove[5], 5, 1e-12);
+    double[] around = Operators.HomMat2dRotate(identity, Math.PI / 2, 10, 20);
+    ExpectGaugeNear("繞點旋轉的列平移", around[2], 30, 1e-12);
+    ExpectGaugeNear("繞點旋轉的行平移", around[5], 10, 1e-12);
+    double[] localSpin = Operators.HomMat2dRotateLocal(rotated, Math.PI / 2, 10, 20);
+    ExpectGaugeNear("局部旋轉", localSpin[0], -1, 1e-12);
+    double[] scaled = Operators.HomMat2dScale(identity, 2, 3, 4, 5);
+    ExpectGaugeNear("縮放列倍率", scaled[0], 2, 0);
+    ExpectGaugeNear("縮放列平移", scaled[2], -4, 0);
+    ExpectGaugeNear("縮放行平移", scaled[5], -10, 0);
+    double[] flipped = Operators.HomMat2dScale(identity, -2, 0.5, 1, 1);
+    ExpectGaugeNear("負倍率", flipped[0], -2, 0);
+    ExpectGaugeThrow(() => Operators.HomMat2dScale(identity, 0, 1, 0, 0), "0");
+    ExpectGaugeThrow(() => Operators.HomMat2dScaleLocal(identity, 1, 0, 0, 0), "0");
+    double[] localScale = Operators.HomMat2dScaleLocal(rotated, 2, 3, 4, 5);
+    ExpectGaugeNear("局部縮放", localScale[1], -3, 1e-12);
+    double[] slanted = Operators.HomMat2dSlant(identity, Math.PI / 6, "x", 0, 0);
+    ExpectGaugeNear("沿 x 剪切", slanted[3], Math.Tan(Math.PI / 6), 1e-12);
+    double[] slantY = Operators.HomMat2dSlant(identity, Math.PI / 6, "'Y'", 2, 3);
+    ExpectGaugeNear("沿 y 剪切", slantY[1], Math.Tan(Math.PI / 6), 1e-12);
+    ExpectGaugeThrow(() => Operators.HomMat2dSlant(identity, 0.2, "z", 0, 0), "Axis");
+    double[] left = Operators.HomMat2dTranslate(identity, 1, 2);
+    double[] right = Operators.HomMat2dScale(identity, 2, 3, 0, 0);
+    double[] composed = Operators.HomMat2dCompose(left, right);
+    ExpectGaugeNear("合成先縮放", composed[0], 2, 0);
+    ExpectGaugeNear("合成平移列", composed[2], 1, 0);
+    double[] swapped = Operators.HomMat2dCompose(right, left);
+    ExpectGaugeNear("合成順序", swapped[2], 2, 0);
+    double[] nine = Operators.HomMat2dCompose(new[] { 1.0, 0, 1, 0, 1, 2, 0, 0, 1 }, right);
+    ExpectGaugeNear("九個數合成", nine[2], 1, 0);
+    ExpectGaugeThrow(() => Operators.HomMat2dCompose(new[] { 1.0, 0, 0 }, right), "6 個數");
+    double[] inverted = Operators.HomMat2dInvert(rotated);
+    double[] back = Operators.HomMat2dCompose(rotated, inverted);
+    ExpectGaugeNear("反矩陣回到單位", back[0], 1, 1e-12);
+    ExpectGaugeNear("反矩陣非對角", back[1], 0, 1e-12);
+    ExpectGaugeThrow(() => Operators.HomMat2dInvert(new[] { 1.0, 0, 0, 0, 0, 0 }), "反轉");
+    ExpectGaugeThrow(() => Operators.HomMat2dInvert(identity.Take(5).ToArray()), "6 個數");
+    ExpectGaugeNear("單位行列式", Operators.HomMat2dDeterminant(identity), 1, 0);
+    ExpectGaugeNear("鏡像行列式", Operators.HomMat2dDeterminant(new[] { -1.0, 0, 0, 0, 1, 0 }), -1, 0);
+    ExpectGaugeNear("零行列式", Operators.HomMat2dDeterminant(new[] { 0.0, 0, 5, 0, 0, 6 }), 0, 0);
+    var point = Operators.AffineTransPixel(rotated, new[] { 0.0 }, new[] { 10.0 });
+    ExpectGaugeNear("旋轉後的列", point.Rows[0], -10, 1e-12);
+    ExpectGaugeNear("旋轉後的行", point.Columns[0], 0, 1e-12);
+    var many = Operators.AffineTransPixel(rotated, new[] { 0.0, 1.0 }, new[] { 10.0, 20.0 });
+    if (many.Rows.Length != 2 || Math.Abs(many.Rows[1] + 20) > 1e-12)
+        throw new InvalidOperationException("批次轉換不對");
+    var clipped = Operators.AffineTransPixel(rotated, new[] { 0.0, 1.0, 2.0 }, new[] { 10.0 });
+    if (clipped.Rows.Length != 1)
+        throw new InvalidOperationException("長度不同時應只轉換較短的一邊");
+    var empty = Operators.AffineTransPixel(rotated, Array.Empty<double>(), Array.Empty<double>());
+    if (empty.Rows.Length != 0 || empty.Columns.Length != 0)
+        throw new InvalidOperationException("空陣列應回傳空陣列");
+    var nanPoint = Operators.AffineTransPixel(rotated, new[] { double.NaN }, new[] { 1.0 });
+    if (!double.IsNaN(nanPoint.Rows[0]) || !double.IsNaN(nanPoint.Columns[0]))
+        throw new InvalidOperationException("NaN 座標應得到 NaN");
+    double[] nanShift = Operators.HomMat2dTranslateLocal(identity, double.NaN, 0);
+    if (!double.IsNaN(nanShift[2]))
+        throw new InvalidOperationException("NaN 平移應留在矩陣裡");
+
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    double[] managedLocal = Operators.HomMat2dTranslateLocal(new[] { 0.0, -1, 2, 1, 0, 3 }, 0.5, -1.5);
+    double[] managedRot = Operators.HomMat2dRotate(new[] { 1.0, 0.25, 2, 0, 1, 3 }, 0.4, 1.5, -2);
+    double[] managedRotLocal = Operators.HomMat2dRotateLocal(managedRot, -0.3, 0.5, 4);
+    double[] managedScale = Operators.HomMat2dScale(managedRot, 1.5, -0.5, 2, 3);
+    double[] managedScaleLocal = Operators.HomMat2dScaleLocal(managedRot, 0.25, 2, -1, 1);
+    double[] managedSlant = Operators.HomMat2dSlant(managedScale, 0.2, "y", 1, 2);
+    double[] managedCompose = Operators.HomMat2dCompose(managedSlant, managedScaleLocal);
+    double[] managedInvert = Operators.HomMat2dInvert(managedCompose);
+    double managedDet = Operators.HomMat2dDeterminant(managedCompose);
+    var managedPts = Operators.AffineTransPixel(managedInvert, new[] { 1.0, 2.5, -3 }, new[] { 4.0, 0.5, 8 });
+    NativeCore.UseNative = true;
+    double[] nativeLocal = Operators.HomMat2dTranslateLocal(new[] { 0.0, -1, 2, 1, 0, 3 }, 0.5, -1.5);
+    double[] nativeRot = Operators.HomMat2dRotate(new[] { 1.0, 0.25, 2, 0, 1, 3 }, 0.4, 1.5, -2);
+    double[] nativeRotLocal = Operators.HomMat2dRotateLocal(nativeRot, -0.3, 0.5, 4);
+    double[] nativeScale = Operators.HomMat2dScale(nativeRot, 1.5, -0.5, 2, 3);
+    double[] nativeScaleLocal = Operators.HomMat2dScaleLocal(nativeRot, 0.25, 2, -1, 1);
+    double[] nativeSlant = Operators.HomMat2dSlant(nativeScale, 0.2, "y", 1, 2);
+    double[] nativeCompose = Operators.HomMat2dCompose(nativeSlant, nativeScaleLocal);
+    double[] nativeInvert = Operators.HomMat2dInvert(nativeCompose);
+    double nativeDet = Operators.HomMat2dDeterminant(nativeCompose);
+    var nativePts = Operators.AffineTransPixel(nativeInvert, new[] { 1.0, 2.5, -3 }, new[] { 4.0, 0.5, 8 });
+    NativeCore.UseNative = previous;
+    double worst = Math.Abs(nativeDet - managedDet);
+    worst = Math.Max(worst, HomDiff(nativeLocal, managedLocal));
+    worst = Math.Max(worst, HomDiff(nativeRot, managedRot));
+    worst = Math.Max(worst, HomDiff(nativeRotLocal, managedRotLocal));
+    worst = Math.Max(worst, HomDiff(nativeScale, managedScale));
+    worst = Math.Max(worst, HomDiff(nativeScaleLocal, managedScaleLocal));
+    worst = Math.Max(worst, HomDiff(nativeSlant, managedSlant));
+    worst = Math.Max(worst, HomDiff(nativeCompose, managedCompose));
+    worst = Math.Max(worst, HomDiff(nativeInvert, managedInvert));
+    for (int i = 0; i < nativePts.Rows.Length; i++)
+    {
+        worst = Math.Max(worst, Math.Abs(nativePts.Rows[i] - managedPts.Rows[i]));
+        worst = Math.Max(worst, Math.Abs(nativePts.Columns[i] - managedPts.Columns[i]));
+    }
+    if (worst > 1e-12)
+        throw new InvalidOperationException($"第 59 批原生與 C# 差 {worst}");
+    return worst;
+}
+
+static double HomDiff(double[] left, double[] right)
+{
+    double worst = 0;
+    for (int i = 0; i < 6; i++)
+        worst = Math.Max(worst, Math.Abs(left[i] - right[i]));
     return worst;
 }
 

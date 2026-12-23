@@ -509,6 +509,206 @@ int vizion_hom_mat2d_translate(const double* matrix, int count, double tx, doubl
     return 0;
 }
 
+/* 讀成 3×3 齊次矩陣。6 個數，或 9 個數並忽略最後一列。 */
+static int hom_load(const double* matrix, int count, double out[9])
+{
+    int index;
+    if (!matrix)
+        return -1;
+    if (count == 9)
+        count = 6;
+    if (count != 6)
+        return -1;
+    for (index = 0; index < 6; index++)
+        out[index] = matrix[index];
+    out[6] = 0.0;
+    out[7] = 0.0;
+    out[8] = 1.0;
+    return 0;
+}
+
+/* 3×3 相乘，順序與列優先的矩陣乘法相同。 */
+static void hom_mul(const double left[9], const double right[9], double out[9])
+{
+    int row, col, k;
+    double sum[9];
+    for (row = 0; row < 3; row++) {
+        for (col = 0; col < 3; col++) {
+            double acc = 0.0;
+            for (k = 0; k < 3; k++)
+                acc += left[row * 3 + k] * right[k * 3 + col];
+            sum[row * 3 + col] = acc;
+        }
+    }
+    for (row = 0; row < 9; row++)
+        out[row] = sum[row];
+}
+
+/* 把前兩列收成 6 個數，接近整數的值依取偶數捨入。 */
+static void hom_store(const double matrix[9], double* out6)
+{
+    int index;
+    for (index = 0; index < 6; index++)
+        out6[index] = tidy_mat(matrix[index]);
+}
+
+/* 先移到原點，套上線性部分，再移回固定點。local 為 1 時右乘，否則左乘。 */
+static int hom_around(const double* matrix, int count, const double linear[9], double px, double py, int local, double* out6)
+{
+    double base[9], to_origin[9], back[9], piece[9], mid[9], result[9];
+    if (!out6 || hom_load(matrix, count, base) != 0)
+        return -1;
+    to_origin[0] = 1.0; to_origin[1] = 0.0; to_origin[2] = -px;
+    to_origin[3] = 0.0; to_origin[4] = 1.0; to_origin[5] = -py;
+    to_origin[6] = 0.0; to_origin[7] = 0.0; to_origin[8] = 1.0;
+    back[0] = 1.0; back[1] = 0.0; back[2] = px;
+    back[3] = 0.0; back[4] = 1.0; back[5] = py;
+    back[6] = 0.0; back[7] = 0.0; back[8] = 1.0;
+    hom_mul(linear, to_origin, mid);
+    hom_mul(back, mid, piece);
+    if (local)
+        hom_mul(base, piece, result);
+    else
+        hom_mul(piece, base, result);
+    hom_store(result, out6);
+    return 0;
+}
+
+/* 3×3 行列式，用來判斷反矩陣是否存在。 */
+static double hom_det3(const double matrix[9])
+{
+    return matrix[0] * (matrix[4] * matrix[8] - matrix[5] * matrix[7])
+        - matrix[1] * (matrix[3] * matrix[8] - matrix[5] * matrix[6])
+        + matrix[2] * (matrix[3] * matrix[7] - matrix[4] * matrix[6]);
+}
+
+/* 局部平移：先平移，再做原來的矩陣。影像上 x 是列、y 是行。 */
+int vizion_hom_mat2d_translate_local(const double* matrix, int count, double tx, double ty, double* out6)
+{
+    double base[9], shift[9], result[9];
+    if (!out6 || hom_load(matrix, count, base) != 0)
+        return -1;
+    shift[0] = 1.0; shift[1] = 0.0; shift[2] = tx;
+    shift[3] = 0.0; shift[4] = 1.0; shift[5] = ty;
+    shift[6] = 0.0; shift[7] = 0.0; shift[8] = 1.0;
+    hom_mul(base, shift, result);
+    hom_store(result, out6);
+    return 0;
+}
+
+/* 繞固定點旋轉。正角度在 x 向右、y 向下時是逆時針。 */
+int vizion_hom_mat2d_rotate(const double* matrix, int count, double phi, double px, double py, int local, double* out6)
+{
+    double linear[9];
+    double cosine = cos(phi);
+    double sine = sin(phi);
+    if (local != 0 && local != 1)
+        return -1;
+    linear[0] = cosine; linear[1] = -sine; linear[2] = 0.0;
+    linear[3] = sine; linear[4] = cosine; linear[5] = 0.0;
+    linear[6] = 0.0; linear[7] = 0.0; linear[8] = 1.0;
+    return hom_around(matrix, count, linear, px, py, local, out6);
+}
+
+/* 繞固定點縮放。Sx 作用在列、Sy 作用在行。任一倍率為 0 就失敗。 */
+int vizion_hom_mat2d_scale(const double* matrix, int count, double sx, double sy, double px, double py, int local, double* out6)
+{
+    double linear[9];
+    if ((local != 0 && local != 1) || sx == 0.0 || sy == 0.0)
+        return -1;
+    linear[0] = sx; linear[1] = 0.0; linear[2] = 0.0;
+    linear[3] = 0.0; linear[4] = sy; linear[5] = 0.0;
+    linear[6] = 0.0; linear[7] = 0.0; linear[8] = 1.0;
+    return hom_around(matrix, count, linear, px, py, local, out6);
+}
+
+/* 全域剪切。axis 0 讓行加上 tan(theta) 乘上相對列；axis 1 反過來。 */
+int vizion_hom_mat2d_slant(const double* matrix, int count, double theta, int axis, double px, double py, double* out6)
+{
+    double linear[9];
+    double shear = tan(theta);
+    if (axis != 0 && axis != 1)
+        return -1;
+    linear[0] = 1.0; linear[1] = 0.0; linear[2] = 0.0;
+    linear[3] = 0.0; linear[4] = 1.0; linear[5] = 0.0;
+    linear[6] = 0.0; linear[7] = 0.0; linear[8] = 1.0;
+    if (axis == 0)
+        linear[3] = shear;
+    else
+        linear[1] = shear;
+    return hom_around(matrix, count, linear, px, py, 0, out6);
+}
+
+/* 兩個矩陣相乘。點的新座標是左邊乘右邊再乘點。 */
+int vizion_hom_mat2d_compose(const double* left, int left_count, const double* right, int right_count, double* out6)
+{
+    double a[9], b[9], result[9];
+    if (!out6 || hom_load(left, left_count, a) != 0 || hom_load(right, right_count, b) != 0)
+        return -1;
+    hom_mul(a, b, result);
+    hom_store(result, out6);
+    return 0;
+}
+
+/* 仿射反矩陣。行列式是有限數且絕對值小於 1e-12 時回傳 -2。 */
+int vizion_hom_mat2d_invert(const double* matrix, int count, double* out6)
+{
+    double base[9], inverse[9];
+    double det;
+    if (!out6 || hom_load(matrix, count, base) != 0)
+        return -1;
+    det = hom_det3(base);
+    if (isfinite(det) && fabs(det) < 1e-12)
+        return -2;
+    inverse[0] = (base[4] * base[8] - base[5] * base[7]) / det;
+    inverse[1] = (base[2] * base[7] - base[1] * base[8]) / det;
+    inverse[2] = (base[1] * base[5] - base[2] * base[4]) / det;
+    inverse[3] = (base[5] * base[6] - base[3] * base[8]) / det;
+    inverse[4] = (base[0] * base[8] - base[2] * base[6]) / det;
+    inverse[5] = (base[2] * base[3] - base[0] * base[5]) / det;
+    inverse[6] = (base[3] * base[7] - base[4] * base[6]) / det;
+    inverse[7] = (base[1] * base[6] - base[0] * base[7]) / det;
+    inverse[8] = (base[0] * base[4] - base[1] * base[3]) / det;
+    hom_store(inverse, out6);
+    return 0;
+}
+
+/* 左上 2×2 的行列式。負值表示有翻轉。 */
+int vizion_hom_mat2d_determinant(const double* matrix, int count, double* determinant)
+{
+    double base[9];
+    if (!determinant || hom_load(matrix, count, base) != 0)
+        return -1;
+    *determinant = tidy_mat(base[0] * base[4] - base[1] * base[3]);
+    return 0;
+}
+
+/* 用矩陣轉換點。新列 = a·列 + b·行 + c，新行 = d·列 + e·行 + f。 */
+int vizion_affine_trans_pixel(
+    const double* matrix, int count,
+    const double* rows, int row_count, const double* cols, int col_count,
+    double* out_rows, double* out_cols)
+{
+    double base[9];
+    int index, count_pts;
+    if (hom_load(matrix, count, base) != 0 || row_count < 0 || col_count < 0)
+        return -1;
+    if (row_count > 0 && !rows)
+        return -1;
+    if (col_count > 0 && !cols)
+        return -1;
+    count_pts = row_count < col_count ? row_count : col_count;
+    if (count_pts > 0 && (!out_rows || !out_cols))
+        return -1;
+    for (index = 0; index < count_pts; index++) {
+        double row = rows[index];
+        double col = cols[index];
+        out_rows[index] = tidy_mat(base[0] * row + base[1] * col + base[2]);
+        out_cols[index] = tidy_mat(base[3] * row + base[4] * col + base[5]);
+    }
+    return count_pts;
+}
+
 /* 幾何自我檢查：鏡像、半像素三次縮放、單位矩陣與平移。 */
 int vizion_image_geom_selftest(void)
 {
@@ -540,6 +740,42 @@ int vizion_image_geom_selftest(void)
     for (index = 0; index < 6; index++) {
         if (!isfinite(moved[index]) && index == 0)
             return 9;
+    }
+    {
+        double rot[6];
+        double local[6];
+        double spun[6];
+        double scaled[6];
+        double slanted[6];
+        double composed[6];
+        double inverted[6];
+        double det = 0.0;
+        double row = 0.0, col = 0.0;
+        double singular[6] = {1.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+        if (vizion_hom_mat2d_rotate(ident, 6, 1.5707963267948966, 0.0, 0.0, 0, rot) != 0 || rot[0] != 0.0 || rot[1] != -1.0 || rot[3] != 1.0)
+            return 10;
+        if (vizion_hom_mat2d_translate_local(rot, 6, 5.0, 0.0, local) != 0 || local[2] != 0.0 || local[5] != 5.0)
+            return 11;
+        if (vizion_hom_mat2d_rotate(ident, 6, 1.5707963267948966, 10.0, 20.0, 0, spun) != 0 || spun[2] != 30.0 || spun[5] != 10.0)
+            return 12;
+        if (vizion_hom_mat2d_scale(ident, 6, 0.0, 1.0, 0.0, 0.0, 0, scaled) == 0)
+            return 13;
+        if (vizion_hom_mat2d_scale(ident, 6, 2.0, 3.0, 4.0, 5.0, 0, scaled) != 0 || scaled[0] != 2.0 || scaled[2] != -4.0 || scaled[4] != 3.0 || scaled[5] != -10.0)
+            return 14;
+        if (vizion_hom_mat2d_slant(ident, 6, 0.0, 0, 0.0, 0.0, slanted) != 0 || slanted[0] != 1.0 || slanted[3] != 0.0)
+            return 15;
+        if (vizion_hom_mat2d_compose(ident, 6, rot, 6, composed) != 0 || composed[1] != -1.0 || composed[3] != 1.0)
+            return 16;
+        if (vizion_hom_mat2d_invert(rot, 6, inverted) != 0 || inverted[1] != 1.0 || inverted[3] != -1.0)
+            return 17;
+        if (vizion_hom_mat2d_invert(singular, 6, inverted) != -2)
+            return 18;
+        if (vizion_hom_mat2d_determinant(ident, 6, &det) != 0 || det != 1.0)
+            return 19;
+        if (vizion_affine_trans_pixel(rot, 6, &(double){0.0}, 1, &(double){10.0}, 1, &row, &col) != 1 || row != -10.0 || col != 0.0)
+            return 20;
+        if (vizion_hom_mat2d_rotate(ident, 5, 0.0, 0.0, 0.0, 0, spun) == 0)
+            return 21;
     }
     return 0;
 }

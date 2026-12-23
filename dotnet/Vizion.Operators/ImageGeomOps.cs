@@ -1,5 +1,10 @@
 namespace Vizion;
 
+/// <summary>仿射轉換後的列與行。</summary>
+/// <param name="Rows">轉換後的列。</param>
+/// <param name="Columns">轉換後的行。</param>
+public readonly record struct AffinePixel(double[] Rows, double[] Columns);
+
 public static partial class Operators
 {
     /// <summary>影像鏡像。Mode 是 row、column 或 diagonal。</summary>
@@ -186,6 +191,298 @@ public static partial class Operators
         for (int i = 0; i < 6; i++)
             matrix[i] = TidyHom(matrix[i]);
         return matrix;
+    }
+
+    /// <summary>在矩陣自己的座標系加上平移。</summary>
+    /// <remarks>
+    /// 局部平移。原理：先平移，再做原來的矩陣，也就是原來的矩陣右乘平移矩陣。影像上 x 是列、y 是行。HomMat2D 要 6 個數，9 個數時忽略最後一列。接近整數的結果會收成整數。
+    /// 用途：沿著目前矩陣自己的軸移動。用法：給矩陣與 Tx、Ty。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.hom_mat2d_translate_local (HomMat2D, 20, 0, HomMat2DTranslate)</code>
+    /// </example>
+    /// <param name="homMat2d">原本的矩陣，6 個數或 9 個數。</param>
+    /// <param name="tx">沿局部 x 平移。影像上是列。</param>
+    /// <param name="ty">沿局部 y 平移。影像上是行。</param>
+    /// <returns>平移後的 6 個數。</returns>
+    public static double[] HomMat2dTranslateLocal(double[] homMat2d, double tx, double ty)
+    {
+        double[] matrix = HomMatLoose(homMat2d);
+        if (NativeCore.TryHomMat2dTranslateLocal(matrix, tx, ty, out double[] native))
+            return native;
+        return HomMul(matrix, new[] { 1.0, 0.0, tx, 0.0, 1.0, ty });
+    }
+
+    /// <summary>繞一個點旋轉。正角度逆時針。</summary>
+    /// <remarks>
+    /// 全域旋轉。原理：先做原來的矩陣，再繞固定點 (Px, Py) 旋轉。旋轉矩陣是 [[cos, -sin], [sin, cos]]。用在影像時點的座標是 (列, 行)。HomMat2D 要 6 個數，9 個數時忽略最後一列。
+    /// 用途：把既有仿射再轉一個角度。用法：給矩陣、弳度與中心。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.hom_mat2d_rotate (HomMat2D, rad(90), 0, 0, HomMat2DRotate)</code>
+    /// </example>
+    /// <param name="homMat2d">原本的矩陣，6 個數或 9 個數。</param>
+    /// <param name="phi">角度，弳度。</param>
+    /// <param name="px">旋轉中心 x。影像上是列。</param>
+    /// <param name="py">旋轉中心 y。影像上是行。</param>
+    /// <returns>旋轉後的 6 個數。</returns>
+    public static double[] HomMat2dRotate(double[] homMat2d, double phi, double px, double py)
+        => HomRotate(homMat2d, phi, px, py, false);
+
+    /// <summary>在局部座標系繞點旋轉。</summary>
+    /// <remarks>
+    /// 局部旋轉。原理：先繞局部的點旋轉，再做原來的矩陣。正角度逆時針。HomMat2D 要 6 個數，9 個數時忽略最後一列。
+    /// 用途：在目前矩陣自己的座標裡旋轉。用法：給矩陣、弳度與中心。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.hom_mat2d_rotate_local (HomMat2D, rad(90), 0, 0, HomMat2DRotate)</code>
+    /// </example>
+    /// <param name="homMat2d">原本的矩陣，6 個數或 9 個數。</param>
+    /// <param name="phi">角度，弳度。</param>
+    /// <param name="px">旋轉中心 x。</param>
+    /// <param name="py">旋轉中心 y。</param>
+    /// <returns>旋轉後的 6 個數。</returns>
+    public static double[] HomMat2dRotateLocal(double[] homMat2d, double phi, double px, double py)
+        => HomRotate(homMat2d, phi, px, py, true);
+
+    /// <summary>繞一個點縮放。倍率 0 會失敗。</summary>
+    /// <remarks>
+    /// 全域縮放。原理：先做原來的矩陣，再繞固定點縮放。用在影像時 Sx 放大列方向、Sy 放大行方向。負倍率會翻轉。任一倍率是 0 會失敗。HomMat2D 要 6 個數，9 個數時忽略最後一列。
+    /// 用途：把既有仿射再放大或縮小。用法：給矩陣、兩個倍率與中心。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.hom_mat2d_scale (HomMat2D, 2, 2, 0, 0, HomMat2DScale)</code>
+    /// </example>
+    /// <param name="homMat2d">原本的矩陣，6 個數或 9 個數。</param>
+    /// <param name="sx">x 倍率。影像上是列。</param>
+    /// <param name="sy">y 倍率。影像上是行。</param>
+    /// <param name="px">縮放中心 x。</param>
+    /// <param name="py">縮放中心 y。</param>
+    /// <returns>縮放後的 6 個數。</returns>
+    public static double[] HomMat2dScale(double[] homMat2d, double sx, double sy, double px, double py)
+        => HomScale(homMat2d, sx, sy, px, py, false);
+
+    /// <summary>在局部座標系繞點縮放。倍率 0 會失敗。</summary>
+    /// <remarks>
+    /// 局部縮放。原理：先做局部縮放，再做原來的矩陣。任一倍率是 0 會失敗。負倍率會翻轉。HomMat2D 要 6 個數，9 個數時忽略最後一列。
+    /// 用途：在目前矩陣自己的座標裡縮放。用法：給矩陣、兩個倍率與中心。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.hom_mat2d_scale_local (HomMat2D, 2, 2, 0, 0, HomMat2DScale)</code>
+    /// </example>
+    /// <param name="homMat2d">原本的矩陣，6 個數或 9 個數。</param>
+    /// <param name="sx">x 倍率。</param>
+    /// <param name="sy">y 倍率。</param>
+    /// <param name="px">縮放中心 x。</param>
+    /// <param name="py">縮放中心 y。</param>
+    /// <returns>縮放後的 6 個數。</returns>
+    public static double[] HomMat2dScaleLocal(double[] homMat2d, double sx, double sy, double px, double py)
+        => HomScale(homMat2d, sx, sy, px, py, true);
+
+    /// <summary>繞一個點做剪切。</summary>
+    /// <remarks>
+    /// 全域剪切。原理：Axis 為 x 時，行加上 tan(Theta) 乘上相對列；Axis 為 y 時反過來。先做原來的矩陣，再剪切。Axis 只能是 x 或 y，大小寫不拘。HomMat2D 要 6 個數，9 個數時忽略最後一列。
+    /// 用途：把既有仿射再斜切。用法：給矩陣、弳度、軸與中心。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.hom_mat2d_slant (HomMat2D, rad(10), 'x', 0, 0, HomMat2DSlant)</code>
+    /// </example>
+    /// <param name="homMat2d">原本的矩陣，6 個數或 9 個數。</param>
+    /// <param name="theta">傾斜角，弳度。</param>
+    /// <param name="axis">x 或 y。</param>
+    /// <param name="px">中心 x。</param>
+    /// <param name="py">中心 y。</param>
+    /// <returns>傾斜後的 6 個數。</returns>
+    public static double[] HomMat2dSlant(double[] homMat2d, double theta, string axis, double px, double py)
+    {
+        double[] matrix = HomMatLoose(homMat2d);
+        string direction = MetroToken(axis);
+        int code = direction switch
+        {
+            "x" => 0,
+            "y" => 1,
+            _ => throw new ArgumentException("Axis 只能是 x 或 y"),
+        };
+        if (NativeCore.TryHomMat2dSlant(matrix, theta, code, px, py, out double[] native))
+            return native;
+        double shear = Math.Tan(theta);
+        double[] linear = code == 0
+            ? new[] { 1.0, 0.0, 0.0, shear, 1.0, 0.0 }
+            : new[] { 1.0, shear, 0.0, 0.0, 1.0, 0.0 };
+        return HomAround(matrix, linear, px, py, false);
+    }
+
+    /// <summary>兩個矩陣相乘。先做右邊，再做左邊。</summary>
+    /// <remarks>
+    /// 合成。原理：點的新座標是 Left × Right × 點。兩個矩陣都可以是 6 個數或 9 個數，9 個數時忽略最後一列。
+    /// 用途：把兩個仿射接成一個。用法：給後套用的矩陣與先套用的矩陣。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.hom_mat2d_compose (HomMat2DLeft, HomMat2DRight, HomMat2DCompose)</code>
+    /// </example>
+    /// <param name="homMat2dLeft">後套用的矩陣。</param>
+    /// <param name="homMat2dRight">先套用的矩陣。</param>
+    /// <returns>合成後的 6 個數。</returns>
+    public static double[] HomMat2dCompose(double[] homMat2dLeft, double[] homMat2dRight)
+    {
+        double[] left = HomMatLoose(homMat2dLeft);
+        double[] right = HomMatLoose(homMat2dRight);
+        if (NativeCore.TryHomMat2dCompose(left, right, out double[] native))
+            return native;
+        return HomMul(left, right);
+    }
+
+    /// <summary>仿射矩陣取反。行列式太接近 0 時會失敗。</summary>
+    /// <remarks>
+    /// 反矩陣。原理：反矩陣再套用一次就回到原點。3×3 行列式是有限數且絕對值小於 1e-12 時失敗，訊息是「這個矩陣不能反轉」。HomMat2D 要 6 個數，9 個數時忽略最後一列。
+    /// 用途：把點從轉換後的座標拉回原來的座標。用法：給矩陣。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.hom_mat2d_invert (HomMat2D, HomMat2DInvert)</code>
+    /// </example>
+    /// <param name="homMat2d">原本的矩陣，6 個數或 9 個數。</param>
+    /// <returns>反矩陣的 6 個數。</returns>
+    public static double[] HomMat2dInvert(double[] homMat2d)
+    {
+        double[] matrix = HomMatLoose(homMat2d);
+        if (NativeCore.TryHomMat2dInvert(matrix, out double[] native, out bool singular))
+            return native;
+        if (singular)
+            throw new ArgumentException("這個矩陣不能反轉");
+        return HomInvert(matrix);
+    }
+
+    /// <summary>仿射矩陣左上 2×2 的行列式。</summary>
+    /// <remarks>
+    /// 行列式。原理：看線性部分的面積倍率。負值表示有翻轉。平移不影響結果。HomMat2D 要 6 個數，9 個數時忽略最後一列。
+    /// 用途：判斷仿射有沒有翻轉，以及面積放大多少。用法：給矩陣。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.hom_mat2d_determinant (HomMat2D, Determinant)</code>
+    /// </example>
+    /// <param name="homMat2d">矩陣，6 個數或 9 個數。</param>
+    /// <returns>左上 2×2 的行列式。</returns>
+    public static double HomMat2dDeterminant(double[] homMat2d)
+    {
+        double[] matrix = HomMatLoose(homMat2d);
+        if (NativeCore.TryHomMat2dDeterminant(matrix, out double native))
+            return native;
+        return TidyHom(matrix[0] * matrix[4] - matrix[1] * matrix[3]);
+    }
+
+    /// <summary>用矩陣轉換影像座標。列是 x、行是 y。</summary>
+    /// <remarks>
+    /// 點轉換。原理：新列 = 第一列三個數點乘 (列, 行, 1)，新行 = 第二列三個數點乘 (列, 行, 1)。Row 與 Col 可以是一串點。兩個長度不同時，只轉換較短的那一邊，和參考實作的逐對取點相同。空陣列回傳空陣列。HomMat2D 要 6 個數，9 個數時忽略最後一列。
+    /// 用途：看一個點或一批點經過仿射後落在哪裡。用法：給矩陣、列與行。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.affine_trans_pixel (HomMat2D, 10, 20, RowTrans, ColTrans)</code>
+    /// </example>
+    /// <param name="homMat2d">矩陣，6 個數或 9 個數。</param>
+    /// <param name="rows">列，可以是一個數或一串數。</param>
+    /// <param name="cols">行，可以是一個數或一串數。</param>
+    /// <returns>轉換後的列與行。</returns>
+    public static AffinePixel AffineTransPixel(double[] homMat2d, double[] rows, double[] cols)
+    {
+        double[] matrix = HomMatLoose(homMat2d);
+        if (rows == null)
+            throw new ArgumentNullException(nameof(rows));
+        if (cols == null)
+            throw new ArgumentNullException(nameof(cols));
+        if (NativeCore.TryAffineTransPixel(matrix, rows, cols, out double[] nativeRows, out double[] nativeCols))
+            return new AffinePixel(nativeRows, nativeCols);
+        int count = Math.Min(rows.Length, cols.Length);
+        var outRows = new double[count];
+        var outCols = new double[count];
+        for (int i = 0; i < count; i++)
+        {
+            outRows[i] = TidyHom(matrix[0] * rows[i] + matrix[1] * cols[i] + matrix[2]);
+            outCols[i] = TidyHom(matrix[3] * rows[i] + matrix[4] * cols[i] + matrix[5]);
+        }
+        return new AffinePixel(outRows, outCols);
+    }
+
+    static double[] HomRotate(double[] homMat2d, double phi, double px, double py, bool local)
+    {
+        double[] matrix = HomMatLoose(homMat2d);
+        if (NativeCore.TryHomMat2dRotate(matrix, phi, px, py, local, out double[] native))
+            return native;
+        double cosine = Math.Cos(phi);
+        double sine = Math.Sin(phi);
+        return HomAround(matrix, new[] { cosine, -sine, 0.0, sine, cosine, 0.0 }, px, py, local);
+    }
+
+    static double[] HomScale(double[] homMat2d, double sx, double sy, double px, double py, bool local)
+    {
+        if (sx == 0 || sy == 0)
+            throw new ArgumentException("縮放倍率不能是 0");
+        double[] matrix = HomMatLoose(homMat2d);
+        if (NativeCore.TryHomMat2dScale(matrix, sx, sy, px, py, local, out double[] native))
+            return native;
+        return HomAround(matrix, new[] { sx, 0.0, 0.0, 0.0, sy, 0.0 }, px, py, local);
+    }
+
+    static double[] HomMatLoose(double[] homMat2d)
+    {
+        if (homMat2d == null)
+            throw new ArgumentNullException(nameof(homMat2d));
+        double[] nums = homMat2d;
+        if (nums.Length == 9)
+            nums = nums.Take(6).ToArray();
+        if (nums.Length != 6)
+            throw new ArgumentException("HomMat2D 需要 6 個數，依序是第一列三個、第二列三個。9 個數時忽略最後一列");
+        return (double[])nums.Clone();
+    }
+
+    static double[] HomAround(double[] matrix, double[] linear, double px, double py, bool local)
+    {
+        double[] toOrigin = { 1.0, 0.0, -px, 0.0, 1.0, -py };
+        double[] back = { 1.0, 0.0, px, 0.0, 1.0, py };
+        double[] piece = HomMul(back, HomMul(linear, toOrigin));
+        return local ? HomMul(matrix, piece) : HomMul(piece, matrix);
+    }
+
+    static double[] HomMul(double[] left, double[] right)
+    {
+        double[] a = Hom9(left);
+        double[] b = Hom9(right);
+        var sum = new double[9];
+        for (int row = 0; row < 3; row++)
+        {
+            for (int col = 0; col < 3; col++)
+            {
+                double acc = 0.0;
+                for (int k = 0; k < 3; k++)
+                    acc += a[row * 3 + k] * b[k * 3 + col];
+                sum[row * 3 + col] = acc;
+            }
+        }
+        return new[] { TidyHom(sum[0]), TidyHom(sum[1]), TidyHom(sum[2]), TidyHom(sum[3]), TidyHom(sum[4]), TidyHom(sum[5]) };
+    }
+
+    static double[] Hom9(double[] matrix)
+        => new[] { matrix[0], matrix[1], matrix[2], matrix[3], matrix[4], matrix[5], 0.0, 0.0, 1.0 };
+
+    static double[] HomInvert(double[] matrix)
+    {
+        double[] m = Hom9(matrix);
+        double det = m[0] * (m[4] * m[8] - m[5] * m[7])
+            - m[1] * (m[3] * m[8] - m[5] * m[6])
+            + m[2] * (m[3] * m[7] - m[4] * m[6]);
+        if (double.IsFinite(det) && Math.Abs(det) < 1e-12)
+            throw new ArgumentException("這個矩陣不能反轉");
+        double[] inverse =
+        {
+            (m[4] * m[8] - m[5] * m[7]) / det,
+            (m[2] * m[7] - m[1] * m[8]) / det,
+            (m[1] * m[5] - m[2] * m[4]) / det,
+            (m[5] * m[6] - m[3] * m[8]) / det,
+            (m[0] * m[8] - m[2] * m[6]) / det,
+            (m[2] * m[3] - m[0] * m[5]) / det,
+        };
+        for (int i = 0; i < 6; i++)
+            inverse[i] = TidyHom(inverse[i]);
+        return inverse;
     }
 
     static double[] HomMatFrom(double[] homMat2d)

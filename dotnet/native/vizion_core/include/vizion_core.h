@@ -1840,6 +1840,40 @@ VIZION_EXPORT int VIZION_CALL vizion_hom_mat2d_identity(double* out6);
 VIZION_EXPORT int VIZION_CALL vizion_hom_mat2d_translate(
     const double* matrix, int count, double tx, double ty, double* out6);
 
+/* 局部平移：先平移，再做原來的矩陣。 */
+VIZION_EXPORT int VIZION_CALL vizion_hom_mat2d_translate_local(
+    const double* matrix, int count, double tx, double ty, double* out6);
+
+/* 繞點旋轉。local 為 0 是全域，1 是局部。 */
+VIZION_EXPORT int VIZION_CALL vizion_hom_mat2d_rotate(
+    const double* matrix, int count, double phi, double px, double py, int local, double* out6);
+
+/* 繞點縮放。倍率為 0 失敗。local 為 0 是全域，1 是局部。 */
+VIZION_EXPORT int VIZION_CALL vizion_hom_mat2d_scale(
+    const double* matrix, int count, double sx, double sy, double px, double py, int local, double* out6);
+
+/* 全域剪切。axis 0 沿 x，1 沿 y。 */
+VIZION_EXPORT int VIZION_CALL vizion_hom_mat2d_slant(
+    const double* matrix, int count, double theta, int axis, double px, double py, double* out6);
+
+/* 合成：先做右邊，再做左邊。 */
+VIZION_EXPORT int VIZION_CALL vizion_hom_mat2d_compose(
+    const double* left, int left_count, const double* right, int right_count, double* out6);
+
+/* 反矩陣。行列式絕對值小於 1e-12 時回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_hom_mat2d_invert(
+    const double* matrix, int count, double* out6);
+
+/* 左上 2×2 的行列式。 */
+VIZION_EXPORT int VIZION_CALL vizion_hom_mat2d_determinant(
+    const double* matrix, int count, double* determinant);
+
+/* 用矩陣轉換點。列是 x、行是 y。長度不同時取較短的一邊。 */
+VIZION_EXPORT int VIZION_CALL vizion_affine_trans_pixel(
+    const double* matrix, int count,
+    const double* rows, int row_count, const double* cols, int col_count,
+    double* out_rows, double* out_cols);
+
 VIZION_EXPORT int VIZION_CALL vizion_image_geom_selftest(void);
 
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);
