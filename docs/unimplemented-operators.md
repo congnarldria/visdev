@@ -2,10 +2,10 @@
 
 目錄共 1195 個，和 `dotnet/Photonix/operators.json` 同一份。Python 引擎裡每個都有函式。
 這裡的「還沒實作」是指 Photonix 執行到該行會停下來，訊息是「還沒接上這個算子」。
-已接上的 199 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
+已接上的 209 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
 `tuple_is_serializable` 是在問 tuple 能不能序列化，不是序列埠，所以留在 Tuple。
 
-還沒接上、且與硬體無關：969 個。排除的硬體算子：27 個。
+還沒接上、且與硬體無關：959 個。排除的硬體算子：27 個。
 
 ## 數量
 
@@ -16,7 +16,7 @@
 | 灰階與濾波 | 14 |
 | 幾何 | 57 |
 | 分割 | 3 |
-| 形態學 | 15 |
+| 形態學 | 5 |
 | 區域 | 211 |
 | 特徵 | 100 |
 | 輪廓 | 91 |
@@ -31,7 +31,7 @@
 | 顯示 | 10 |
 | 矩陣 | 65 |
 | Tuple | 148 |
-| 合計 | 969 |
+| 合計 | 959 |
 
 ## 已接上，不列入
 
@@ -234,6 +234,16 @@
 - Vizion.gray_opening_reconstruct
 - Vizion.gray_closing_reconstruct
 - Vizion.region_opening_gain
+- Vizion.region_closing_gain
+- Vizion.volume_opening_gain
+- Vizion.volume_closing_gain
+- Vizion.erosion1
+- Vizion.dilation1
+- Vizion.opening
+- Vizion.closing
+- Vizion.skeleton
+- Vizion.split_skeleton
+- Vizion.expand_region
 
 ## 排除的硬體
 
@@ -385,18 +395,8 @@
 - Vizion.watersheds
 - Vizion.watersheds_threshold
 
-### 形態學（15）
+### 形態學（5）
 
-- Vizion.region_closing_gain
-- Vizion.volume_opening_gain
-- Vizion.volume_closing_gain
-- Vizion.erosion1
-- Vizion.dilation1
-- Vizion.opening
-- Vizion.closing
-- Vizion.skeleton
-- Vizion.split_skeleton
-- Vizion.expand_region
 - Vizion.fill_up_shape
 - Vizion.prune
 - Vizion.hit_or_miss

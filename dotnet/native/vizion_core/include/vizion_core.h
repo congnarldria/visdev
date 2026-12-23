@@ -132,6 +132,41 @@ VIZION_EXPORT int VIZION_CALL vizion_opening_gain(
     const uint8_t* opened, const uint8_t* restored, int width, int height, const uint8_t* domain,
     int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
 
+/* 區域行程裡 left 大於 right 的差加總。domain 可為 NULL。 */
+VIZION_EXPORT int VIZION_CALL vizion_gain_volume(
+    const uint8_t* left, const uint8_t* right, int width, int height,
+    const int* rows, const int* columns, const int* lengths, int count,
+    const uint8_t* domain, double* volume);
+
+VIZION_EXPORT int VIZION_CALL vizion_closing_gain(
+    const uint8_t* closed, const uint8_t* restored, int width, int height, const uint8_t* domain,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* mode：0 侵蝕、1 膨脹、2 開、3 閉。原點在結構元素外框中心。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_kernel(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, const uint8_t* kernel, int kernel_height, int kernel_width, int mode,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_skeleton(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_split_skeleton(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* region_mode 非 0 只拆重疊。物件行程依序排在 rows 裡，用 offsets 與 counts 分組。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_expand(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* object_offsets, const int* object_counts, int object_n,
+    const int* forbid_rows, const int* forbid_columns, const int* forbid_lengths, int forbid_count,
+    int width, int height, int iterations, int region_mode,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written,
+    int* object_run_counts);
+
 VIZION_EXPORT int VIZION_CALL vizion_morph_selftest(void);
 
 /* 平均遮罩至少 1。高斯 Size 是大於等於 3 的奇數。邊界是 REFLECT_101。 */

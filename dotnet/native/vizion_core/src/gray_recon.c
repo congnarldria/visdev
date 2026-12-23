@@ -11,6 +11,8 @@ void vizion_gray_clamp_sse2(const uint8_t* moved, const uint8_t* mask, uint8_t* 
 void vizion_gray_clamp_avx2(const uint8_t* moved, const uint8_t* mask, uint8_t* dst, int count, int upward);
 void vizion_gray_gain_sse2(const uint8_t* opened, const uint8_t* restored, const uint8_t* domain, uint8_t* mask, int count);
 void vizion_gray_gain_avx2(const uint8_t* opened, const uint8_t* restored, const uint8_t* domain, uint8_t* mask, int count);
+void vizion_gray_pit_sse2(const uint8_t* closed, const uint8_t* restored, const uint8_t* domain, uint8_t* mask, int count);
+void vizion_gray_pit_avx2(const uint8_t* closed, const uint8_t* restored, const uint8_t* domain, uint8_t* mask, int count);
 
 static void vizion_gray_clamp_scalar(const uint8_t* moved, const uint8_t* mask, uint8_t* dst, int count, int upward)
 {
@@ -28,6 +30,17 @@ static void vizion_gray_gain_scalar(const uint8_t* opened, const uint8_t* restor
     int i;
     for (i = 0; i < count; i++) {
         uint8_t on = restored[i] > opened[i] ? 255 : 0;
+        if (domain && !domain[i])
+            on = 0;
+        mask[i] = on;
+    }
+}
+
+static void vizion_gray_pit_scalar(const uint8_t* closed, const uint8_t* restored, const uint8_t* domain, uint8_t* mask, int count)
+{
+    int i;
+    for (i = 0; i < count; i++) {
+        uint8_t on = closed[i] > restored[i] ? 255 : 0;
         if (domain && !domain[i])
             on = 0;
         mask[i] = on;
@@ -54,6 +67,17 @@ static void vizion_gray_gain_mask(const uint8_t* opened, const uint8_t* restored
         vizion_gray_gain_sse2(opened, restored, domain, mask, count);
     else
         vizion_gray_gain_scalar(opened, restored, domain, mask, count);
+}
+
+static void vizion_gray_pit_mask(const uint8_t* closed, const uint8_t* restored, const uint8_t* domain, uint8_t* mask, int count)
+{
+    int flags = vizion_cpu_flags();
+    if (flags & VIZION_CPU_SELECTED_AVX2)
+        vizion_gray_pit_avx2(closed, restored, domain, mask, count);
+    else if (flags & VIZION_CPU_SELECTED_SSE2)
+        vizion_gray_pit_sse2(closed, restored, domain, mask, count);
+    else
+        vizion_gray_pit_scalar(closed, restored, domain, mask, count);
 }
 
 static int vizion_odd_size(int size)
@@ -252,6 +276,57 @@ int vizion_spot_band(
         if (!mask[i] || value < low || value > high)
             mask[i] = 0;
     }
+    code = vizion_mask_runs(mask, width, height, out_rows, out_columns, out_lengths, capacity, written);
+    free(mask);
+    return code;
+}
+
+/* 區域行程裡 left 大於 right 的差加總。定義域可為 NULL。 */
+int vizion_gain_volume(
+    const uint8_t* left, const uint8_t* right, int width, int height,
+    const int* rows, const int* columns, const int* lengths, int count,
+    const uint8_t* domain, double* volume)
+{
+    double sum = 0;
+    int index;
+    if (!left || !right || !rows || !columns || !lengths || !volume || width < 1 || height < 1 || count < 0)
+        return -1;
+    for (index = 0; index < count; index++) {
+        int row = rows[index];
+        int start = columns[index];
+        int length = lengths[index];
+        int step;
+        if (!vizion_clip_run(width, height, &row, &start, &length))
+            continue;
+        for (step = 0; step < length; step++) {
+            int col = start + step;
+            int at;
+            if (domain && !domain[(size_t)row * (size_t)width + col])
+                continue;
+            at = (int)left[(size_t)row * (size_t)width + col] - (int)right[(size_t)row * (size_t)width + col];
+            if (at > 0)
+                sum += at;
+        }
+    }
+    *volume = sum;
+    return 0;
+}
+
+/* 閉運算比重建更亮的像素收成行程。定義域可為 NULL。 */
+int vizion_closing_gain(
+    const uint8_t* closed, const uint8_t* restored, int width, int height, const uint8_t* domain,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written)
+{
+    uint8_t* mask;
+    int pixels;
+    int code;
+    if (!closed || !restored || !written || width < 1 || height < 1)
+        return -1;
+    pixels = width * height;
+    mask = (uint8_t*)malloc((size_t)pixels);
+    if (!mask)
+        return -1;
+    vizion_gray_pit_mask(closed, restored, domain, mask, pixels);
     code = vizion_mask_runs(mask, width, height, out_rows, out_columns, out_lengths, capacity, written);
     free(mask);
     return code;

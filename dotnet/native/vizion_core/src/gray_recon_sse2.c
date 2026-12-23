@@ -25,6 +25,30 @@ void vizion_gray_clamp_sse2(const uint8_t* moved, const uint8_t* mask, uint8_t* 
     }
 }
 
+/* 閉運算比重建更亮的像素。 */
+void vizion_gray_pit_sse2(const uint8_t* closed, const uint8_t* restored, const uint8_t* domain, uint8_t* mask, int count)
+{
+    int i = 0;
+    __m128i zero = _mm_setzero_si128();
+    for (; i + 16 <= count; i += 16) {
+        __m128i closev = _mm_loadu_si128((const __m128i*)(closed + i));
+        __m128i rest = _mm_loadu_si128((const __m128i*)(restored + i));
+        __m128i delta = _mm_subs_epu8(closev, rest);
+        __m128i on = _mm_andnot_si128(_mm_cmpeq_epi8(delta, zero), _mm_set1_epi8((char)255));
+        if (domain) {
+            __m128i keep = _mm_loadu_si128((const __m128i*)(domain + i));
+            on = _mm_and_si128(on, _mm_andnot_si128(_mm_cmpeq_epi8(keep, zero), _mm_set1_epi8((char)255)));
+        }
+        _mm_storeu_si128((__m128i*)(mask + i), on);
+    }
+    for (; i < count; i++) {
+        uint8_t on = closed[i] > restored[i] ? 255 : 0;
+        if (domain && !domain[i])
+            on = 0;
+        mask[i] = on;
+    }
+}
+
 void vizion_gray_gain_sse2(const uint8_t* opened, const uint8_t* restored, const uint8_t* domain, uint8_t* mask, int count)
 {
     int i = 0;

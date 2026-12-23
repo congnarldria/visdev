@@ -2092,6 +2092,23 @@ static void MorphNativeCheck()
         throw new InvalidOperationException("正方形閉運算應填上細縫和小洞");
     if (closedRestored.Pixels[6 * 16 + 11] != 0 || closedRestored.Pixels[10 * 16 + 14] != 200)
         throw new InvalidOperationException("閉運算重建應長回細縫");
+    SameRegion(Operators.RegionClosingGain(darkImage, 3), new Region(16, 12, new[] { 6 }, new[] { 9 }, new[] { 5 }), "閉運算填上的細縫");
+    var armBox = new Region(16, 12, new[] { 6 }, new[] { 9 }, new[] { 5 });
+    if (Math.Abs(Operators.VolumeOpeningGain(armBox, reconImage, 3) - 5 * 200) > 1e-6)
+        throw new InvalidOperationException("開運算長回量應等於細臂灰階總和");
+    if (Math.Abs(Operators.VolumeClosingGain(armBox, darkImage, 3) - 5 * 200) > 1e-6)
+        throw new InvalidOperationException("閉運算填上量應等於細縫灰階總和");
+    var crossRuns = Operators.Union(
+        new Region(7, 7, new[] { 3 }, new[] { 1 }, new[] { 5 }),
+        new Region(7, 7, new[] { 0, 1, 2, 4, 5, 6 }, new[] { 3, 3, 3, 3, 3, 3 }, new[] { 1, 1, 1, 1, 1, 1 }));
+    Region[] crossParts = Operators.SplitSkeleton(crossRuns);
+    if (crossParts.Length != 4)
+        throw new InvalidOperationException("十字骨架拆開應得四段");
+    var leftBar = new Region(5, 4, new[] { 1 }, new[] { 0 }, new[] { 3 });
+    var rightBar = new Region(5, 4, new[] { 1 }, new[] { 2 }, new[] { 3 });
+    Region[] splitOverlap = Operators.ExpandRegion(new[] { leftBar, rightBar }, new Region(5, 4, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>()), 1, "region");
+    if (splitOverlap.Length != 2 || Operators.Intersection(splitOverlap[0], splitOverlap[1]).Area != 0)
+        throw new InvalidOperationException("region 擴張應拆開重疊");
     try
     {
         Operators.GrayOpeningRect(reconImage, 4);

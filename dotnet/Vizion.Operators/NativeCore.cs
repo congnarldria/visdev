@@ -176,6 +176,41 @@ public static class NativeCore
         int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_closing_gain(
+        byte[] closed, byte[] restored, int width, int height, byte[]? domain,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gain_volume(
+        byte[] left, byte[] right, int width, int height,
+        int[] rows, int[] columns, int[] lengths, int count, byte[]? domain, out double volume);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_kernel(
+        int[] rows, int[] columns, int[] lengths, int count, int width, int height,
+        byte[] kernel, int kernelHeight, int kernelWidth, int mode,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_skeleton(
+        int[] rows, int[] columns, int[] lengths, int count, int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_split_skeleton(
+        int[] rows, int[] columns, int[] lengths, int count, int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_expand(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] objectOffsets, int[] objectCounts, int objectN,
+        int[] forbidRows, int[] forbidColumns, int[] forbidLengths, int forbidCount,
+        int width, int height, int iterations, int regionMode,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written,
+        int[]? objectRunCounts);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_rect(
         int[] rows, int[] columns, int[] lengths, int count, int width, int height,
         int kernelWidth, int kernelHeight, int dilate,
@@ -2025,6 +2060,206 @@ public static class NativeCore
             if (code != 0 || written != count)
                 return false;
             gain = new Region(width, height, rows, columns, lengths);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryClosingGain(byte[] closed, byte[] restored, int width, int height, byte[]? domain, out Region gain)
+    {
+        gain = new Region(width, height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = vizion_closing_gain(closed, restored, width, height, domain, null, null, null, 0, out int count);
+            if (code != 0)
+                return false;
+            if (count == 0)
+                return true;
+            var rows = new int[count];
+            var columns = new int[count];
+            var lengths = new int[count];
+            code = vizion_closing_gain(closed, restored, width, height, domain, rows, columns, lengths, count, out int written);
+            if (code != 0 || written != count)
+                return false;
+            gain = new Region(width, height, rows, columns, lengths);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryGainVolume(byte[] left, byte[] right, int width, int height, Region region, byte[]? domain, out double volume)
+    {
+        volume = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_gain_volume(left, right, width, height, region.Rows, region.Columns, region.Lengths, region.Rows.Length, domain, out volume) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionKernel(Region region, byte[] kernel, int kernelHeight, int kernelWidth, int mode, out Region output)
+    {
+        output = new Region(region.Width, region.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int count = region.Rows.Length;
+            int code = vizion_region_kernel(region.Rows, region.Columns, region.Lengths, count, region.Width, region.Height, kernel, kernelHeight, kernelWidth, mode, null, null, null, 0, out int needed);
+            if (code != 0)
+                return false;
+            if (needed == 0)
+                return true;
+            var rows = new int[needed];
+            var columns = new int[needed];
+            var lengths = new int[needed];
+            code = vizion_region_kernel(region.Rows, region.Columns, region.Lengths, count, region.Width, region.Height, kernel, kernelHeight, kernelWidth, mode, rows, columns, lengths, needed, out int written);
+            if (code != 0 || written != needed)
+                return false;
+            output = new Region(region.Width, region.Height, rows, columns, lengths);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionSkeleton(Region region, out Region skeleton) =>
+        TryRegionRunMorph(region, out skeleton, split: false);
+
+    public static bool TryRegionSplitSkeleton(Region region, out Region arms) =>
+        TryRegionRunMorph(region, out arms, split: true);
+
+    static bool TryRegionRunMorph(Region region, out Region output, bool split)
+    {
+        output = new Region(region.Width, region.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int count = region.Rows.Length;
+            int code = split
+                ? vizion_region_split_skeleton(region.Rows, region.Columns, region.Lengths, count, region.Width, region.Height, null, null, null, 0, out int needed)
+                : vizion_region_skeleton(region.Rows, region.Columns, region.Lengths, count, region.Width, region.Height, null, null, null, 0, out needed);
+            if (code != 0)
+                return false;
+            if (needed == 0)
+                return true;
+            var rows = new int[needed];
+            var columns = new int[needed];
+            var lengths = new int[needed];
+            code = split
+                ? vizion_region_split_skeleton(region.Rows, region.Columns, region.Lengths, count, region.Width, region.Height, rows, columns, lengths, needed, out int written)
+                : vizion_region_skeleton(region.Rows, region.Columns, region.Lengths, count, region.Width, region.Height, rows, columns, lengths, needed, out written);
+            if (code != 0 || written != needed)
+                return false;
+            output = new Region(region.Width, region.Height, rows, columns, lengths);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionExpand(
+        int[] rows, int[] columns, int[] lengths,
+        int[] objectOffsets, int[] objectCounts,
+        Region forbidden, int width, int height, int iterations, bool regionMode,
+        out Region[] objects)
+    {
+        objects = Array.Empty<Region>();
+        if (!IsLoaded || !UseNative)
+            return false;
+        int objectN = objectCounts.Length;
+        if (objectN < 1 || objectN > 256)
+            return false;
+        try
+        {
+            int code = vizion_region_expand(
+                rows, columns, lengths, rows.Length, objectOffsets, objectCounts, objectN,
+                forbidden.Rows, forbidden.Columns, forbidden.Lengths, forbidden.Rows.Length,
+                width, height, iterations, regionMode ? 1 : 0,
+                null, null, null, 0, out int total, null);
+            if (code != 0)
+                return false;
+            var runCounts = new int[objectN];
+            if (total == 0)
+            {
+                objects = new Region[objectN];
+                for (int i = 0; i < objectN; i++)
+                    objects[i] = new Region(width, height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+                return true;
+            }
+            var outRows = new int[total];
+            var outColumns = new int[total];
+            var outLengths = new int[total];
+            code = vizion_region_expand(
+                rows, columns, lengths, rows.Length, objectOffsets, objectCounts, objectN,
+                forbidden.Rows, forbidden.Columns, forbidden.Lengths, forbidden.Rows.Length,
+                width, height, iterations, regionMode ? 1 : 0,
+                outRows, outColumns, outLengths, total, out total, runCounts);
+            if (code != 0)
+                return false;
+            var list = new Region[objectN];
+            int cursor = 0;
+            for (int i = 0; i < objectN; i++)
+            {
+                int count = runCounts[i];
+                if (count <= 0)
+                {
+                    list[i] = new Region(width, height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+                    continue;
+                }
+                var partRows = new int[count];
+                var partColumns = new int[count];
+                var partLengths = new int[count];
+                Array.Copy(outRows, cursor, partRows, 0, count);
+                Array.Copy(outColumns, cursor, partColumns, 0, count);
+                Array.Copy(outLengths, cursor, partLengths, 0, count);
+                cursor += count;
+                list[i] = new Region(width, height, partRows, partColumns, partLengths);
+            }
+            objects = list;
             return true;
         }
         catch (DllNotFoundException)

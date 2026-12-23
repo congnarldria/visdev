@@ -1294,6 +1294,64 @@ sealed class ProgramRun
                 Set(args[1], gain);
                 Show(gain);
                 return;
+            case "region_closing_gain":
+                Need(args, 3);
+                Region closingGain = Operators.RegionClosingGain(ImageOf(args[0]), IntOf(args[2]));
+                Set(args[1], closingGain);
+                Show(closingGain);
+                return;
+            case "volume_opening_gain":
+                Need(args, 4);
+                double openVol = Operators.VolumeOpeningGain(RegionOf(args[0]), ImageOf(args[1]), IntOf(args[2]));
+                Set(args[3], openVol);
+                return;
+            case "volume_closing_gain":
+                Need(args, 4);
+                double closeVol = Operators.VolumeClosingGain(RegionOf(args[0]), ImageOf(args[1]), IntOf(args[2]));
+                Set(args[3], closeVol);
+                return;
+            case "erosion1":
+                Need(args, 3);
+                var erosionSe = Operators.Erosion1(RegionOf(args[0]), RegionOf(args[1]));
+                Set(args[2], erosionSe);
+                Show(erosionSe);
+                return;
+            case "dilation1":
+                Need(args, 3);
+                var dilationSe = Operators.Dilation1(RegionOf(args[0]), RegionOf(args[1]));
+                Set(args[2], dilationSe);
+                Show(dilationSe);
+                return;
+            case "opening":
+                Need(args, 3);
+                var openingSe = Operators.Opening(RegionOf(args[0]), RegionOf(args[1]));
+                Set(args[2], openingSe);
+                Show(openingSe);
+                return;
+            case "closing":
+                Need(args, 3);
+                var closingSe = Operators.Closing(RegionOf(args[0]), RegionOf(args[1]));
+                Set(args[2], closingSe);
+                Show(closingSe);
+                return;
+            case "skeleton":
+                Need(args, 2);
+                var skelRegion = Operators.Skeleton(RegionOf(args[0]));
+                Set(args[1], skelRegion);
+                Show(skelRegion);
+                return;
+            case "split_skeleton":
+                Need(args, 2);
+                Region[] skelParts = Operators.SplitSkeleton(RegionOf(args[0]));
+                Set(args[1], skelParts);
+                Show(skelParts);
+                return;
+            case "expand_region":
+                Need(args, 5);
+                Region[] expanded = Operators.ExpandRegion(RegionsOf(args[0]), RegionOf(args[1]), IntOf(args[3]), Word(args[4]));
+                Set(args[2], expanded);
+                Show(expanded);
+                return;
             case "select_grayvalues_from_channels":
                 Need(args, 3);
                 var channelPick = Operators.SelectGrayvalues(ImageOf(args[0]), ImageOf(args[1]));

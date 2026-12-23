@@ -423,6 +423,93 @@ public static partial class Operators
         return RegionFromMask(image.Width, image.Height, mask);
     }
 
+    /// <summary>留下重建比閉運算更暗的像素。這些像素被正方形閉運算填亮，但因為連著比較大的暗塊，重建時又回到原來的暗色。定義域外不算。</summary>
+    /// <remarks>留下閉運算填上的細縫。</remarks>
+    /// <example>
+    /// <code>Vizion.region_closing_gain (Image, RegionGain, 3)</code>
+    /// </example>
+    /// <param name="image">輸入影像。</param>
+    /// <param name="maskSize">正方形遮罩的邊長，奇數。</param>
+    /// <returns>閉運算比重建更亮的像素。</returns>
+    public static Region RegionClosingGain(ImageBuffer image, int maskSize)
+    {
+        ImageBuffer closed = GrayClosingRect(image, maskSize);
+        ImageBuffer restored = GrayClosingReconstruct(image, maskSize);
+        byte[]? domain = OwnDomain(image);
+        if (NativeCore.TryClosingGain(closed.Pixels, restored.Pixels, image.Width, image.Height, domain, out Region native))
+            return native;
+        var mask = new byte[image.Width * image.Height];
+        for (int i = 0; i < mask.Length; i++)
+        {
+            if (closed.Pixels[i] > restored.Pixels[i] && (domain == null || domain[i] != 0))
+                mask[i] = 255;
+        }
+        return RegionFromMask(image.Width, image.Height, mask);
+    }
+
+    /// <summary>區域裡重建比開運算多出來的灰階總和。每個像素是重建減去開運算，再加總。沒有長回來的部分是 0。定義域外不算。</summary>
+    /// <remarks>區域裡小亮點長回來的總灰階。</remarks>
+    /// <example>
+    /// <code>Vizion.volume_opening_gain (Region, Image, 3, Volume)</code>
+    /// </example>
+    /// <param name="region">要加總的區域。</param>
+    /// <param name="image">輸入影像。</param>
+    /// <param name="maskSize">正方形遮罩的邊長，奇數。</param>
+    /// <returns>長回來的灰階總和。</returns>
+    public static double VolumeOpeningGain(Region region, ImageBuffer image, int maskSize)
+    {
+        ImageBuffer opened = GrayOpeningRect(image, maskSize);
+        ImageBuffer restored = GrayOpeningReconstruct(image, maskSize);
+        return GainVolume(region, image, restored.Pixels, opened.Pixels);
+    }
+
+    /// <summary>區域裡閉運算比重建多填上的灰階總和。每個像素是閉運算減去重建，再加總。細縫若連著大塊暗區，這個差就是被填上的量。定義域外不算。</summary>
+    /// <remarks>區域裡閉運算填上的總灰階。</remarks>
+    /// <example>
+    /// <code>Vizion.volume_closing_gain (Region, Image, 3, Volume)</code>
+    /// </example>
+    /// <param name="region">要加總的區域。</param>
+    /// <param name="image">輸入影像。</param>
+    /// <param name="maskSize">正方形遮罩的邊長，奇數。</param>
+    /// <returns>被填上的灰階總和。</returns>
+    public static double VolumeClosingGain(Region region, ImageBuffer image, int maskSize)
+    {
+        ImageBuffer closed = GrayClosingRect(image, maskSize);
+        ImageBuffer restored = GrayClosingReconstruct(image, maskSize);
+        return GainVolume(region, image, closed.Pixels, restored.Pixels);
+    }
+
+    static double GainVolume(Region region, ImageBuffer image, byte[] left, byte[] right)
+    {
+        if (region == null)
+            throw new ArgumentNullException(nameof(region));
+        if (image == null)
+            throw new ArgumentNullException(nameof(image));
+        if (region.Width != image.Width || region.Height != image.Height)
+            throw new ArgumentException("區域和影像的尺寸要相同");
+        byte[]? domain = OwnDomain(image);
+        Region used = region;
+        if (domain != null)
+            used = Intersection(region, RegionFromMask(image.Width, image.Height, domain));
+        if (used.Area == 0)
+            throw new ArgumentException("區域是空的");
+        if (NativeCore.TryGainVolume(left, right, image.Width, image.Height, used, null, out double native))
+            return native;
+        double sum = 0;
+        for (int i = 0; i < used.Rows.Length; i++)
+        {
+            int offset = used.Rows[i] * image.Width + used.Columns[i];
+            for (int step = 0; step < used.Lengths[i]; step++)
+            {
+                int index = offset + step;
+                int delta = left[index] - right[index];
+                if (delta > 0)
+                    sum += delta;
+            }
+        }
+        return sum;
+    }
+
     /// <summary>灰階矩形開運算。先侵蝕再膨脹。比遮罩小的亮點會消失。</summary>
     public static ImageBuffer GrayOpenRectangle(ImageBuffer image, int maskHeight, int maskWidth) =>
         GrayDilation(GrayErosion(image, maskHeight, maskWidth), maskHeight, maskWidth);
