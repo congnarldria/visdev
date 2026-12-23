@@ -428,6 +428,39 @@ VIZION_EXPORT int VIZION_CALL vizion_facing_region(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_distance_selftest(void);
 
+/* 物件中心相對參考中心的方位角。0 度朝右，順時針往下。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_angle(
+    const int* rows1, const int* columns1, const int* lengths1, int count1,
+    const int* rows2, const int* columns2, const int* lengths2, int count2,
+    int width, int height, double* angle);
+
+/* 用中心比較物件是否落在參考的指定一側。0 右、1 左、2 下、3 上。 */
+VIZION_EXPORT int VIZION_CALL vizion_select_side(
+    const int* rows1, const int* columns1, const int* lengths1, int count1,
+    const int* rows2, const int* columns2, const int* lengths2, int count2,
+    int width, int height, int side, int* keep);
+
+/* 留下兩邊都不在、而且到兩邊距離加起來等於分隔距離的像素。 */
+VIZION_EXPORT int VIZION_CALL vizion_gap_region(
+    const int* rows1, const int* columns1, const int* lengths1, int count1,
+    const int* rows2, const int* columns2, const int* lengths2, int count2,
+    int width, int height, int metric,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 空隙的像素數。碰到或重疊是 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_gap_area(
+    const int* rows1, const int* columns1, const int* lengths1, int count1,
+    const int* rows2, const int* columns2, const int* lengths2, int count2,
+    int width, int height, int metric, double* area);
+
+/* 最近距離減 1。碰到或重疊是 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_gap_width(
+    const int* rows1, const int* columns1, const int* lengths1, int count1,
+    const int* rows2, const int* columns2, const int* lengths2, int count2,
+    int width, int height, int metric, double* gap_width);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_side_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */

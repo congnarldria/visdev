@@ -668,6 +668,7 @@ static void SelfTest()
     CompareRegionThick();
     CompareRegionOverlap();
     CompareRegionDistance();
+    CompareRegionSide();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2215,6 +2216,7 @@ static void MorphNativeCheck()
     CompareRegionThick();
     CompareRegionOverlap();
     CompareRegionDistance();
+    CompareRegionSide();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -3101,6 +3103,148 @@ static void CompareRegionDistance()
     try
     {
         Operators.SelectObjectDistance(gapA, new[] { gapB, touchB }, 0, 20, "chessboard");
+        throw new InvalidOperationException("第一組只有一個物件時不應拿來篩選多個對照");
+    }
+    catch (ArgumentException)
+    {
+    }
+}
+
+static void CompareRegionSide()
+{
+    var refer = SplitRect(80, 60, 30, 30, 39, 39);
+    var right = SplitRect(80, 60, 30, 50, 39, 59);
+    var left = SplitRect(80, 60, 30, 22, 39, 26);
+    var below = SplitRect(80, 60, 48, 30, 52, 39);
+    var above = SplitRect(80, 60, 14, 30, 18, 39);
+    var empty = new Region(80, 60, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var touchA = SplitRect(20, 20, 5, 2, 8, 5);
+    var touchB = SplitRect(20, 20, 5, 6, 8, 9);
+    var pointA = new Region(8, 8, new[] { 1 }, new[] { 1 }, new[] { 1 });
+    var pointB = new Region(8, 8, new[] { 4 }, new[] { 5 }, new[] { 1 });
+    var tieLeft = SplitRect(80, 60, 30, 20, 39, 24);
+    var tieRight = SplitRect(80, 60, 30, 50, 39, 54);
+    var tieRef = SplitRect(80, 60, 30, 35, 39, 39);
+    Region[] parts = { right, left, below, above };
+    Region[] ties = { tieLeft, tieRight };
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    double[] managedAngle = Operators.RegionAngle(parts, refer);
+    Region[] managedRight = Operators.SelectSide(parts, refer, "right");
+    Region[] managedNear = Operators.SortDistance(parts, refer, "near", "city-block");
+    Region[] managedFar = Operators.SortDistance(parts, refer, "far", "city-block");
+    Region[] managedClosest = Operators.NearestOne(parts, refer, "city-block");
+    Region[] managedFarthest = Operators.FarthestOne(parts, refer, "city-block");
+    double[] managedGap = Operators.GapArea(parts, refer, "city-block");
+    double[] managedWide = Operators.GapWidth(parts, refer, "city-block");
+    Region[] managedSpace = Operators.GapRegion(right, refer, "city-block");
+    double[] managedEuclid = Operators.GapWidth(pointA, pointB, "euclidean");
+    NativeCore.UseNative = true;
+    double[] nativeAngle = Operators.RegionAngle(parts, refer);
+    Region[] nativeRight = Operators.SelectSide(parts, refer, "right");
+    Region[] nativeNear = Operators.SortDistance(parts, refer, "near", "city-block");
+    Region[] nativeFar = Operators.SortDistance(parts, refer, "far", "city-block");
+    Region[] nativeClosest = Operators.NearestOne(parts, refer, "city-block");
+    Region[] nativeFarthest = Operators.FarthestOne(parts, refer, "city-block");
+    double[] nativeGap = Operators.GapArea(parts, refer, "city-block");
+    double[] nativeWide = Operators.GapWidth(parts, refer, "city-block");
+    Region[] nativeSpace = Operators.GapRegion(right, refer, "city-block");
+    double[] nativeEuclid = Operators.GapWidth(pointA, pointB, "euclidean");
+    NativeCore.UseNative = previous;
+    if (!managedAngle.SequenceEqual(nativeAngle) || !managedGap.SequenceEqual(nativeGap) || !managedWide.SequenceEqual(nativeWide))
+        throw new InvalidOperationException("方位角或空隙和後備不同");
+    if (Math.Abs(managedEuclid[0] - nativeEuclid[0]) > 1e-6)
+        throw new InvalidOperationException("歐氏空隙寬度和後備不同");
+    SameObjects(managedRight, nativeRight, "右側後備");
+    SameObjects(managedNear, nativeNear, "近距排序後備");
+    SameObjects(managedFar, nativeFar, "遠距排序後備");
+    SameObjects(managedClosest, nativeClosest, "最近物件後備");
+    SameObjects(managedFarthest, nativeFarthest, "最遠物件後備");
+    SameRegion(managedSpace[0], nativeSpace[0], "空隙後備");
+    if (nativeAngle[0] != 0 || nativeAngle[1] != 180 || nativeAngle[2] != 90 || nativeAngle[3] != 270)
+        throw new InvalidOperationException("方位角和 Python 不同");
+    if (Operators.SelectSide(parts, refer, "right").Length != 1 || Operators.SelectSide(parts, refer, "left").Length != 1
+        || Operators.SelectSide(parts, refer, "below").Length != 1 || Operators.SelectSide(parts, refer, "above").Length != 1)
+        throw new InvalidOperationException("側邊篩選和 Python 不同");
+    var nearCenter = Operators.AreaCenterOf(nativeNear)[0];
+    var farCenter = Operators.AreaCenterOf(nativeFar)[0];
+    var closeCenter = Operators.AreaCenterOf(nativeClosest)[0];
+    var farMost = Operators.AreaCenterOf(nativeFarthest)[0];
+    if (Math.Abs(nearCenter.Row - 34.5) > 1e-9 || Math.Abs(nearCenter.Column - 24) > 1e-9)
+        throw new InvalidOperationException("由近到遠的第一個物件和 Python 不同");
+    if (Math.Abs(farCenter.Row - 16) > 1e-9 || Math.Abs(farCenter.Column - 34.5) > 1e-9)
+        throw new InvalidOperationException("由遠到近的第一個物件和 Python 不同");
+    if (nativeClosest[0].Area != 50 || Math.Abs(closeCenter.Row - 34.5) > 1e-9 || Math.Abs(closeCenter.Column - 24) > 1e-9)
+        throw new InvalidOperationException("最近物件和 Python 不同");
+    if (nativeFarthest[0].Area != 50 || Math.Abs(farMost.Row - 16) > 1e-9 || Math.Abs(farMost.Column - 34.5) > 1e-9)
+        throw new InvalidOperationException("最遠物件和 Python 不同");
+    if (nativeGap[0] != 100 || nativeGap[1] != 30 || nativeGap[2] != 80 || nativeGap[3] != 110)
+        throw new InvalidOperationException("空隙面積和 Python 不同");
+    if (nativeWide[0] != 10 || nativeWide[1] != 3 || nativeWide[2] != 8 || nativeWide[3] != 11)
+        throw new InvalidOperationException("空隙寬度和 Python 不同");
+    if (nativeSpace[0].Area != 100 || nativeSpace[0].Columns[0] != 40)
+        throw new InvalidOperationException("空隙區域和 Python 不同");
+    if (Operators.RegionAngle(refer, refer)[0] != 0)
+        throw new InvalidOperationException("中心重合的方位角應是 0");
+    if (Operators.SelectSide(above, refer, "right").Length != 0)
+        throw new InvalidOperationException("中心對齊的不應算在右側");
+    if (Operators.GapArea(touchA, touchB, "city-block")[0] != 0 || Operators.GapWidth(touchA, touchB, "city-block")[0] != 0
+        || Operators.GapRegion(touchA, touchB, "city-block").Length != 0)
+        throw new InvalidOperationException("相鄰物件不應留下空隙");
+    if (Operators.GapArea(touchA, touchA, "city-block")[0] != 0 || Operators.GapWidth(refer, refer, "city-block")[0] != 0)
+        throw new InvalidOperationException("重疊物件的空隙應是 0");
+    if (Math.Abs(nativeEuclid[0] - 3.996899604797363) > 1e-5)
+        throw new InvalidOperationException("斜向單點的歐氏空隙寬度和 OpenCV 5 不同");
+    if (Operators.GapArea(pointA, pointB, "chessboard")[0] != 6 || Operators.GapWidth(pointA, pointB, "chessboard")[0] != 3)
+        throw new InvalidOperationException("斜向單點的棋盤空隙和 Python 不同");
+    var tied = Operators.SortDistance(ties, tieRef, "near", "city-block");
+    if (tied.Length != 2 || tied[0].Columns[0] != 20)
+        throw new InvalidOperationException("距離一樣時應維持原來的順序");
+    if (Operators.NearestOne(ties, tieRef, "city-block")[0].Columns[0] != 20 || Operators.FarthestOne(ties, tieRef, "city-block")[0].Columns[0] != 20)
+        throw new InvalidOperationException("一樣近或一樣遠時應留原來排前面的物件");
+    try
+    {
+        Operators.RegionAngle(parts, new[] { refer, right });
+        throw new InvalidOperationException("物件數不同應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.RegionAngle(empty, refer);
+        throw new InvalidOperationException("空區域應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectSide(parts, refer, "beside");
+        throw new InvalidOperationException("無效 Side 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SortDistance(parts, refer, "middle", "city-block");
+        throw new InvalidOperationException("無效 Order 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.GapArea(right, refer, "diagonal");
+        throw new InvalidOperationException("無效 Metric 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectSide(refer, parts, "right");
         throw new InvalidOperationException("第一組只有一個物件時不應拿來篩選多個對照");
     }
     catch (ArgumentException)

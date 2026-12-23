@@ -2072,6 +2072,48 @@ sealed class ProgramRun
                 Set(args[2], facing);
                 Show(facing);
                 return;
+            case "region_angle":
+                Need(args, 3);
+                Set(args[2], Operators.RegionAngle(RegionsOf(args[0]), RegionsOf(args[1])));
+                return;
+            case "select_side":
+                Need(args, 4);
+                Region[] sideKept = Operators.SelectSide(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[3]));
+                Set(args[2], sideKept);
+                Show(sideKept);
+                return;
+            case "sort_distance":
+                Need(args, 5);
+                Region[] distSorted = Operators.SortDistance(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[3]), Word(args[4]));
+                Set(args[2], distSorted);
+                Show(distSorted);
+                return;
+            case "nearest_one":
+                Need(args, 4);
+                Region[] closest = Operators.NearestOne(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[3]));
+                Set(args[2], closest);
+                Show(closest);
+                return;
+            case "farthest_one":
+                Need(args, 4);
+                Region[] farthest = Operators.FarthestOne(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[3]));
+                Set(args[2], farthest);
+                Show(farthest);
+                return;
+            case "gap_region":
+                Need(args, 4);
+                Region[] gaps = Operators.GapRegion(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[3]));
+                Set(args[2], gaps);
+                Show(gaps);
+                return;
+            case "gap_area":
+                Need(args, 4);
+                Set(args[3], Operators.GapArea(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[2])));
+                return;
+            case "gap_width":
+                Need(args, 4);
+                Set(args[3], Operators.GapWidth(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[2])));
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;

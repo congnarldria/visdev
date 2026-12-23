@@ -490,6 +490,37 @@ public static class NativeCore
         int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_angle(
+        int[] rows1, int[] columns1, int[] lengths1, int count1,
+        int[] rows2, int[] columns2, int[] lengths2, int count2,
+        int width, int height, out double angle);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_select_side(
+        int[] rows1, int[] columns1, int[] lengths1, int count1,
+        int[] rows2, int[] columns2, int[] lengths2, int count2,
+        int width, int height, int side, out int keep);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gap_region(
+        int[] rows1, int[] columns1, int[] lengths1, int count1,
+        int[] rows2, int[] columns2, int[] lengths2, int count2,
+        int width, int height, int metric,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gap_area(
+        int[] rows1, int[] columns1, int[] lengths1, int count1,
+        int[] rows2, int[] columns2, int[] lengths2, int count2,
+        int width, int height, int metric, out double area);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gap_width(
+        int[] rows1, int[] columns1, int[] lengths1, int count1,
+        int[] rows2, int[] columns2, int[] lengths2, int count2,
+        int width, int height, int metric, out double gapWidth);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_from_runs(
         int[] rows, int[] begins, int[] ends, int count,
         int width, int height,
@@ -4134,4 +4165,58 @@ public static class NativeCore
             left.Rows, left.Columns, left.Lengths, left.Rows.Length,
             right.Rows, right.Columns, right.Lengths, right.Rows.Length,
             left.Width, left.Height, metric, r, c, l, cap, out written), left.Width, left.Height, out region);
+
+    public static bool TryRegionAngle(Region left, Region right, out double angle)
+    {
+        angle = 0;
+        double value = 0;
+        bool ok = TryDistanceCall(() => vizion_region_angle(
+            left.Rows, left.Columns, left.Lengths, left.Rows.Length,
+            right.Rows, right.Columns, right.Lengths, right.Rows.Length,
+            left.Width, left.Height, out value));
+        angle = value;
+        return ok;
+    }
+
+    public static bool TrySelectSide(Region left, Region right, int side, out int keep)
+    {
+        keep = 0;
+        int value = 0;
+        bool ok = TryDistanceCall(() => vizion_select_side(
+            left.Rows, left.Columns, left.Lengths, left.Rows.Length,
+            right.Rows, right.Columns, right.Lengths, right.Rows.Length,
+            left.Width, left.Height, side, out value));
+        keep = value;
+        return ok;
+    }
+
+    public static bool TryGapRegion(Region left, Region right, int metric, out Region region)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_gap_region(
+            left.Rows, left.Columns, left.Lengths, left.Rows.Length,
+            right.Rows, right.Columns, right.Lengths, right.Rows.Length,
+            left.Width, left.Height, metric, r, c, l, cap, out written), left.Width, left.Height, out region);
+
+    public static bool TryGapArea(Region left, Region right, int metric, out double area)
+    {
+        area = 0;
+        double value = 0;
+        bool ok = TryDistanceCall(() => vizion_gap_area(
+            left.Rows, left.Columns, left.Lengths, left.Rows.Length,
+            right.Rows, right.Columns, right.Lengths, right.Rows.Length,
+            left.Width, left.Height, metric, out value));
+        area = value;
+        return ok;
+    }
+
+    public static bool TryGapWidth(Region left, Region right, int metric, out double width)
+    {
+        width = 0;
+        double value = 0;
+        bool ok = TryDistanceCall(() => vizion_gap_width(
+            left.Rows, left.Columns, left.Lengths, left.Rows.Length,
+            right.Rows, right.Columns, right.Lengths, right.Rows.Length,
+            left.Width, left.Height, metric, out value));
+        width = value;
+        return ok;
+    }
 }
