@@ -2694,6 +2694,47 @@ sealed class ProgramRun
                 Set(args[1], crossingKept);
                 Show(crossingKept);
                 return;
+            case "test_region_points":
+                Need(args, 4);
+                double[] pointFlags = Operators.TestRegionPoints(RegionsOf(args[0]), NumList(args[1]), NumList(args[2]));
+                if (pointFlags.Length == 1 && Eval(args[1]) is double)
+                    Set(args[3], pointFlags[0]);
+                else
+                    Set(args[3], pointFlags);
+                return;
+            case "gen_region_polygon_filled":
+                Need(args, 3);
+                double[] filledRows = NumList(args[1]);
+                double[] filledColumns = NumList(args[2]);
+                var filledRegion = Image != null
+                    ? Operators.GenRegionPolygonFilled(Image, filledRows, filledColumns)
+                    : Operators.GenRegionPolygonFilled(filledRows, filledColumns);
+                Set(args[0], filledRegion);
+                Show(filledRegion);
+                return;
+            case "gen_region_polygon_xld":
+                Need(args, 2);
+                if (Eval(args[0]) is not EdgePoint[][] polygonContours)
+                    throw new InvalidOperationException(args[0] + " 必須是輪廓");
+                Region[] filledContours = Image != null
+                    ? Operators.GenRegionPolygonXld(polygonContours, Image)
+                    : Operators.GenRegionPolygonXld(polygonContours, null);
+                Set(args[1], filledContours);
+                Show(filledContours);
+                return;
+            case "remove_noise_region":
+                Need(args, 3);
+                string noiseKind = args.Length > 3 ? Word(args[2]) : "n_4";
+                Region[] cleaned = Operators.RemoveNoiseRegion(RegionsOf(args[0]), noiseKind);
+                Set(args[1], cleaned);
+                Show(cleaned);
+                return;
+            case "gen_region_hline":
+                Need(args, 5);
+                var hline = Operators.GenRegionHline(Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]));
+                Set(args[0], hline);
+                Show(hline);
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;

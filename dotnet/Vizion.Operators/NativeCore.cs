@@ -703,6 +703,39 @@ public static class NativeCore
         int[]? outOffsets, int[]? outCounts, int pieceCap, out int pieces);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_test_points_union(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height, int[] queryRows, int[] queryCols, int queryCount, int[] flags);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_fill_poly_cv(
+        double[] rows, double[] columns, int count,
+        int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_fill_poly_xld(
+        double[] rows, double[] columns, int pointCount,
+        int[] offsets, int[] counts, int contours,
+        int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written,
+        int[]? outOffsets, int[]? outCounts, int pieceCap, out int pieces);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_remove_noise(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height, int mode,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written,
+        int[]? outOffsets, int[]? outCounts, int pieceCap, out int pieces);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_gen_hline(
+        double phi, double distance, int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_nesting(
         int[] rows, int[] columns, int[] lengths, int runCount,
         int[] offsets, int[] counts, int objects,
@@ -5450,4 +5483,140 @@ public static class NativeCore
             return false;
         }
     }
+
+    internal static bool TryRegionTestPointsUnion(IReadOnlyList<Region> regions, int[] queryRows, int[] queryCols, out int[] flags)
+    {
+        flags = Array.Empty<int>();
+        if (!IsLoaded || !UseNative || regions == null || regions.Count == 0 || queryRows == null || queryCols == null)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            flags = new int[queryRows.Length];
+            return vizion_region_test_points_union(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                regions[0].Width, regions[0].Height, queryRows, queryCols, queryRows.Length, flags) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionFillPolyCv(double[] rows, double[] columns, int width, int height, out Region region)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_fill_poly_cv(rows, columns, rows.Length, width, height, r, c, l, cap, out written), width, height, out region);
+
+    internal static bool TryRegionFillPolyXld(EdgePoint[][] contours, int width, int height, out Region[] piecesOut)
+    {
+        piecesOut = Array.Empty<Region>();
+        if (!IsLoaded || !UseNative || contours == null || contours.Length == 0)
+            return false;
+        try
+        {
+            int pointCount = 0;
+            var offsets = new int[contours.Length];
+            var counts = new int[contours.Length];
+            for (int i = 0; i < contours.Length; i++)
+            {
+                if (contours[i] == null)
+                    return false;
+                offsets[i] = pointCount;
+                counts[i] = contours[i].Length;
+                pointCount += counts[i];
+            }
+            var rows = new double[Math.Max(pointCount, 1)];
+            var columns = new double[Math.Max(pointCount, 1)];
+            int cursor = 0;
+            for (int i = 0; i < contours.Length; i++)
+            {
+                for (int p = 0; p < contours[i].Length; p++)
+                {
+                    rows[cursor] = contours[i][p].Row;
+                    columns[cursor] = contours[i][p].Column;
+                    cursor++;
+                }
+            }
+            int code = vizion_region_fill_poly_xld(
+                rows, columns, pointCount, offsets, counts, contours.Length, width, height,
+                null, null, null, 0, out int written, null, null, 0, out int pieces);
+            if (code != 0 || written < 0 || pieces < 0)
+                return false;
+            var outRows = new int[Math.Max(written, 1)];
+            var outColumns = new int[Math.Max(written, 1)];
+            var outLengths = new int[Math.Max(written, 1)];
+            var outOffsets = new int[Math.Max(pieces, 1)];
+            var outCounts = new int[Math.Max(pieces, 1)];
+            code = vizion_region_fill_poly_xld(
+                rows, columns, pointCount, offsets, counts, contours.Length, width, height,
+                outRows, outColumns, outLengths, written, out int filled, outOffsets, outCounts, pieces, out int filledPieces);
+            if (code != 0 || filled != written || filledPieces != pieces)
+                return false;
+            piecesOut = pieces == 0 ? Array.Empty<Region>() : AlignPieces(width, height, outRows, outColumns, outLengths, outOffsets, outCounts, written, pieces);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool TryRegionRemoveNoise(IReadOnlyList<Region> regions, int mode, out Region[] piecesOut)
+    {
+        piecesOut = Array.Empty<Region>();
+        if (!IsLoaded || !UseNative || regions == null || regions.Count == 0)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            int code = vizion_region_remove_noise(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                regions[0].Width, regions[0].Height, mode,
+                null, null, null, 0, out int written, null, null, 0, out int pieces);
+            if (code != 0 || written < 0 || pieces < 0)
+                return false;
+            var outRows = new int[Math.Max(written, 1)];
+            var outColumns = new int[Math.Max(written, 1)];
+            var outLengths = new int[Math.Max(written, 1)];
+            var outOffsets = new int[Math.Max(pieces, 1)];
+            var outCounts = new int[Math.Max(pieces, 1)];
+            code = vizion_region_remove_noise(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                regions[0].Width, regions[0].Height, mode,
+                outRows, outColumns, outLengths, written, out int filled, outOffsets, outCounts, pieces, out int filledPieces);
+            if (code != 0 || filled != written || filledPieces != pieces)
+                return false;
+            piecesOut = pieces == 0 ? Array.Empty<Region>() : AlignPieces(regions[0].Width, regions[0].Height, outRows, outColumns, outLengths, outOffsets, outCounts, written, pieces);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionGenHline(double phi, double distance, int width, int height, out Region region)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_gen_hline(phi, distance, width, height, r, c, l, cap, out written), width, height, out region);
 }

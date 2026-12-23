@@ -682,6 +682,7 @@ static void SelfTest()
     CompareRegionEnd();
     CompareRegionHole();
     CompareRegionWindow();
+    CompareRegionFill();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2243,6 +2244,7 @@ static void MorphNativeCheck()
     CompareRegionEnd();
     CompareRegionHole();
     CompareRegionWindow();
+    CompareRegionFill();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -5375,6 +5377,159 @@ static void CompareRegionWindow()
     {
         Operators.WindowDepth(parts, 20, 20, 39, 39, "euclidean");
         throw new InvalidOperationException("無效 Metric 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+}
+
+static void CompareRegionFill()
+{
+    if (!NativeCore.IsLoaded)
+        throw new InvalidOperationException("找不到 vizion_core，無法比對原生填色");
+    var block = SplitRect(8, 8, 0, 0, 2, 2);
+    var other = SplitRect(8, 8, 4, 4, 5, 5);
+    Region[] parts = { block, other };
+    var empty = new Region(8, 8, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var noisy = new Region(6, 6, new[] { 0, 3, 3, 4, 4 }, new[] { 0, 3, 4, 3, 4 }, new[] { 1, 1, 1, 1, 1 });
+    var diag = new Region(5, 5, new[] { 1, 2 }, new[] { 1, 2 }, new[] { 1, 1 });
+    var pixel = new Region(4, 4, new[] { 1 }, new[] { 1 }, new[] { 1 });
+    var line = new Region(6, 4, new[] { 2 }, new[] { 1 }, new[] { 4 });
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    double[] managedHit = Operators.TestRegionPoints(parts, new[] { 1.0, 5.0, 4.4, -0.4 }, new[] { 1.0, 5.0, 4.4, 7.0 });
+    Region managedPoly = Operators.GenRegionPolygonFilled(new[] { 1.0, 1.0, 4.0, 4.0 }, new[] { 1.0, 5.0, 5.0, 1.0 });
+    Region managedHalf = Operators.GenRegionPolygonFilled(new[] { 1.5, 1.5, 4.5, 4.5 }, new[] { 1.5, 4.5, 4.5, 1.5 });
+    Region[] managedBox = Operators.GenRegionPolygonXld(new[]
+    {
+        new[] { new EdgePoint(0, 0), new EdgePoint(0, 4), new EdgePoint(4, 4), new EdgePoint(4, 0), new EdgePoint(0, 0) },
+    }, 5, 5);
+    Region[] managedClean = Operators.RemoveNoiseRegion(noisy, "n_4");
+    Region[] managedDiag4 = Operators.RemoveNoiseRegion(diag, "'n_4'");
+    Region[] managedDiag8 = Operators.RemoveNoiseRegion(diag, "n_8");
+    Region managedLine = Operators.GenRegionHline(Math.PI / 2, 2, 4, 5);
+    Region managedVert = Operators.GenRegionHline(0, 1, 4, 5);
+    NativeCore.UseNative = true;
+    double[] nativeHit = Operators.TestRegionPoints(parts, new[] { 1.0, 5.0, 4.4, -0.4 }, new[] { 1.0, 5.0, 4.4, 7.0 });
+    Region nativePoly = Operators.GenRegionPolygonFilled(new[] { 1.0, 1.0, 4.0, 4.0 }, new[] { 1.0, 5.0, 5.0, 1.0 });
+    Region nativeHalf = Operators.GenRegionPolygonFilled(new[] { 1.5, 1.5, 4.5, 4.5 }, new[] { 1.5, 4.5, 4.5, 1.5 });
+    Region[] nativeBox = Operators.GenRegionPolygonXld(new[]
+    {
+        new[] { new EdgePoint(0, 0), new EdgePoint(0, 4), new EdgePoint(4, 4), new EdgePoint(4, 0), new EdgePoint(0, 0) },
+    }, 5, 5);
+    Region[] nativeClean = Operators.RemoveNoiseRegion(noisy, "n_4");
+    Region[] nativeDiag4 = Operators.RemoveNoiseRegion(diag, "n_4");
+    Region[] nativeDiag8 = Operators.RemoveNoiseRegion(diag, "n_8");
+    Region nativeLine = Operators.GenRegionHline(Math.PI / 2, 2, 4, 5);
+    Region nativeVert = Operators.GenRegionHline(0, 1, 4, 5);
+    NativeCore.UseNative = previous;
+    if (!managedHit.SequenceEqual(nativeHit))
+        throw new InvalidOperationException("點測試和後備不同");
+    SameRegion(managedPoly, nativePoly, "多邊形後備");
+    SameRegion(managedHalf, nativeHalf, "半格多邊形後備");
+    SameObjects(managedBox, nativeBox, "輪廓填滿後備");
+    SameObjects(managedClean, nativeClean, "去雜點後備");
+    SameObjects(managedDiag4, nativeDiag4, "斜角 n_4 後備");
+    SameObjects(managedDiag8, nativeDiag8, "斜角 n_8 後備");
+    SameRegion(managedLine, nativeLine, "水平線後備");
+    SameRegion(managedVert, nativeVert, "垂直線後備");
+    if (nativeHit.Length != 4 || nativeHit[0] != 1 || nativeHit[1] != 1 || nativeHit[2] != 1 || nativeHit[3] != 0)
+        throw new InvalidOperationException("test_region_points 和 Python 不同");
+    if (nativePoly.Area != 20 || nativePoly.Width != 640 || nativePoly.Height != 480)
+        throw new InvalidOperationException("gen_region_polygon_filled 面積和 Python 不同");
+    if (Operators.Contains(nativePoly, 1, 1) != 1 || Operators.Contains(nativePoly, 4, 5) != 1 || Operators.Contains(nativePoly, 0, 0) != 0 || Operators.Contains(nativePoly, 5, 5) != 0)
+        throw new InvalidOperationException("填滿矩形的像素和 OpenCV 不同");
+    if (nativeHalf.Area != 9 || Operators.Contains(nativeHalf, 2, 2) != 1 || Operators.Contains(nativeHalf, 4, 4) != 1)
+        throw new InvalidOperationException("一半座標應依 Python round 取偶數");
+    if (nativeBox.Length != 1 || nativeBox[0].Area != 25)
+        throw new InvalidOperationException("gen_region_polygon_xld 面積和 Python 不同");
+    if (nativeClean.Length != 1 || nativeClean[0].Area != 4)
+        throw new InvalidOperationException("remove_noise_region 面積和 Python 不同");
+    if (nativeDiag4.Length != 0 || nativeDiag8.Length != 1 || nativeDiag8[0].Area != 2)
+        throw new InvalidOperationException("斜角鄰居的去雜點和 Python 不同");
+    if (nativeLine.Area != 4 || nativeLine.Rows.Length != 1 || nativeLine.Rows[0] != 2 || nativeLine.Lengths[0] != 4)
+        throw new InvalidOperationException("gen_region_hline 和 Python 不同");
+    if (nativeVert.Area != 5)
+        throw new InvalidOperationException("垂直線面積和 Python 不同");
+    if (Operators.TestRegionPoints(empty, new[] { 0.0 }, new[] { 0.0 })[0] != 0)
+        throw new InvalidOperationException("空區域的點應是 0");
+    if (Operators.RemoveNoiseRegion(pixel, "n_4").Length != 0 || Operators.RemoveNoiseRegion(pixel, "n_8").Length != 0)
+        throw new InvalidOperationException("單點應被當成雜點刪掉");
+    if (Operators.RemoveNoiseRegion(line, "n_4")[0].Area != 4)
+        throw new InvalidOperationException("細線的端點有鄰居，應留下");
+    Region grown = Operators.GenRegionPolygonFilled(new[] { 1.0, 1.0, 500.0 }, new[] { 1.0, 700.0, 10.0 });
+    if (grown.Width < 701 || grown.Height < 501)
+        throw new InvalidOperationException("多邊形超出預設畫布時應加大");
+    Region[] skipped = Operators.GenRegionPolygonXld(new[]
+    {
+        new[] { new EdgePoint(0, 0), new EdgePoint(1, 1) },
+        new[] { new EdgePoint(0, 0), new EdgePoint(0, 2), new EdgePoint(2, 2), new EdgePoint(2, 0) },
+    }, 4, 4);
+    if (skipped.Length != 1 || skipped[0].Area != 9)
+        throw new InvalidOperationException("少於三點的輪廓應略過");
+    Region far = Operators.GenRegionHline(Math.PI / 2, 20, 4, 5);
+    if (far.Area != 0)
+        throw new InvalidOperationException("直線完全在畫布外應是空區域");
+    try
+    {
+        Operators.TestRegionPoints(block, Array.Empty<double>(), Array.Empty<double>());
+        throw new InvalidOperationException("空點列應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.TestRegionPoints(block, new[] { 1.0 }, new[] { 1.0, 2.0 });
+        throw new InvalidOperationException("列和行長度不同應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.GenRegionPolygonFilled(new[] { 1.0, 2.0 }, new[] { 1.0, 2.0 });
+        throw new InvalidOperationException("少於三點應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.GenRegionPolygonFilled(new[] { -1.0, 1.0, 2.0 }, new[] { 0.0, 1.0, 0.0 });
+        throw new InvalidOperationException("負座標應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.GenRegionPolygonXld(Array.Empty<EdgePoint[]>(), 5, 5);
+        throw new InvalidOperationException("空輪廓應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.RemoveNoiseRegion(noisy, "n_6");
+        throw new InvalidOperationException("無效 Type 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.GenRegionHline(0, 1, 0, 5);
+        throw new InvalidOperationException("寬度 0 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.TestRegionPoints(block, new[] { double.NaN }, new[] { 1.0 });
+        throw new InvalidOperationException("非數字座標應失敗");
     }
     catch (ArgumentException)
     {

@@ -718,6 +718,41 @@ VIZION_EXPORT int VIZION_CALL vizion_region_window_overflow(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_window_selftest(void);
 
+/* 多個物件聯集後測試點。座標已四捨五入，越界寫 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_test_points_union(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, const int* query_rows, const int* query_cols, int query_count, int* flags);
+
+/* 依 OpenCV 5 填滿多邊形。座標會四捨五入。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_fill_poly_cv(
+    const double* rows, const double* columns, int count,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 每條輪廓各自填滿。最後一點若和起點相同會先拿掉。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_fill_poly_xld(
+    const double* rows, const double* columns, int point_count,
+    const int* offsets, const int* counts, int contours,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written,
+    int* out_offsets, int* out_counts, int piece_cap, int* pieces);
+
+/* 去掉沒有鄰居的像素。mode 0 是 n_4，1 是 n_8。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_remove_noise(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, int mode,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written,
+    int* out_offsets, int* out_counts, int piece_cap, int* pieces);
+
+/* 無限直線。距離不超過 0.5 的像素留下。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_gen_hline(
+    double phi, double distance, int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_fill_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */
