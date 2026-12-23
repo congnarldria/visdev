@@ -838,5 +838,43 @@ int vizion_image_geom_selftest(void)
         if (vizion_convert_pose_type(converted, 7, 0, 0, 0, pose) != -2)
             return 37;
     }
+    {
+        double ident[12];
+        double moved[12];
+        double spun[12];
+        double composed[12];
+        double inverted[12];
+        double pose[7];
+        double back[7];
+        double flipped[7];
+        double joined[7];
+        double qx[2], qy[2], qz[2];
+        double px[2] = {1.0, 2.0};
+        double py[2] = {0.0, 0.0};
+        double pz[2] = {0.0, 0.0};
+        double singular[12] = {0};
+        if (vizion_hom_mat3d_identity(ident) != 0 || ident[0] != 1.0 || ident[5] != 1.0 || ident[10] != 1.0 || ident[3] != 0.0)
+            return 38;
+        if (vizion_hom_mat3d_translate(ident, 12, 1.0, 2.0, 3.0, moved) != 0 || moved[3] != 1.0 || moved[7] != 2.0 || moved[11] != 3.0)
+            return 39;
+        if (vizion_hom_mat3d_rotate(ident, 12, 1.5707963267948966, 2, 0.0, 0.0, 0.0, spun) != 0 || spun[1] != -1.0 || spun[4] != 1.0)
+            return 40;
+        if (vizion_hom_mat3d_compose(spun, 12, moved, 12, composed) != 0 || composed[3] != -2.0 || composed[7] != 1.0)
+            return 41;
+        if (vizion_hom_mat3d_invert(moved, 12, inverted) != 0 || inverted[3] != -1.0 || inverted[7] != -2.0 || inverted[11] != -3.0)
+            return 42;
+        if (vizion_hom_mat3d_invert(singular, 12, inverted) != -2)
+            return 43;
+        if (vizion_create_pose(1.0, 2.0, 3.0, 0.2, -0.3, 0.4, 0, 0, 0, pose) != 0)
+            return 44;
+        if (vizion_pose_to_hom_mat3d(pose, 7, moved) != 0 || vizion_hom_mat3d_to_pose(moved, 12, back) != 0 || back[0] != 1.0 || back[6] != 0.0)
+            return 45;
+        if (vizion_pose_invert(pose, 7, flipped) != 0 || vizion_pose_compose(pose, 7, flipped, 7, joined) != 0 || joined[0] != 0.0 || joined[3] != 0.0)
+            return 46;
+        if (vizion_affine_trans_point_3d(spun, 12, px, py, pz, 2, qx, qy, qz) != 0 || qx[0] != 0.0 || qy[0] != 1.0 || qx[1] != 0.0 || qy[1] != 2.0)
+            return 47;
+        if (vizion_hom_mat3d_to_pose((double[]){2.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0}, 12, back) != -2)
+            return 48;
+    }
     return 0;
 }

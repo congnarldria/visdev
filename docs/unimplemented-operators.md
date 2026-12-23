@@ -2,10 +2,10 @@
 
 目錄共 1195 個，和 `dotnet/Photonix/operators.json` 同一份。Python 引擎裡每個都有函式。
 這裡的「還沒實作」是指 Photonix 執行到該行會停下來，訊息是「還沒接上這個算子」。
-已接上的 542 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
+已接上的 552 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
 `tuple_is_serializable` 是在問 tuple 能不能序列化，不是序列埠，所以留在 Tuple。
 
-還沒接上、且與硬體無關：626 個。排除的硬體算子：27 個。
+還沒接上、且與硬體無關：616 個。排除的硬體算子：27 個。
 
 ## 數量
 
@@ -14,7 +14,7 @@
 | 檔案 | 20 |
 | 系統 | 4 |
 | 灰階與濾波 | 0 |
-| 幾何 | 21 |
+| 幾何 | 11 |
 | 分割 | 0 |
 | 形態學 | 0 |
 | 區域 | 0 |
@@ -31,7 +31,7 @@
 | 顯示 | 10 |
 | 矩陣 | 65 |
 | Tuple | 148 |
-| 合計 | 626 |
+| 合計 | 616 |
 
 ## 已接上，不列入
 
@@ -612,6 +612,16 @@
 - Vizion.vector_angle_to_rigid
 - Vizion.create_pose
 - Vizion.convert_pose_type
+- Vizion.pose_to_hom_mat3d
+- Vizion.hom_mat3d_to_pose
+- Vizion.pose_invert
+- Vizion.pose_compose
+- Vizion.hom_mat3d_identity
+- Vizion.hom_mat3d_translate
+- Vizion.hom_mat3d_rotate
+- Vizion.hom_mat3d_compose
+- Vizion.hom_mat3d_invert
+- Vizion.affine_trans_point_3d
 
 ## 還沒接上
 
@@ -647,18 +657,8 @@
 
 ### 灰階與濾波（0）
 
-### 幾何（21）
+### 幾何（11）
 
-- Vizion.pose_to_hom_mat3d
-- Vizion.hom_mat3d_to_pose
-- Vizion.pose_invert
-- Vizion.pose_compose
-- Vizion.hom_mat3d_identity
-- Vizion.hom_mat3d_translate
-- Vizion.hom_mat3d_rotate
-- Vizion.hom_mat3d_compose
-- Vizion.hom_mat3d_invert
-- Vizion.affine_trans_point_3d
 - Vizion.axis_angle_to_quat
 - Vizion.quat_compose
 - Vizion.quat_conjugate

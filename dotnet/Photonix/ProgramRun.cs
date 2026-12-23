@@ -3715,6 +3715,78 @@ sealed class ProgramRun
                 Set(args[4], Operators.ConvertPoseType(NumList(args[0]), Word(args[1]), Word(args[2]), Word(args[3])));
                 return;
             }
+            case "pose_to_hom_mat3d":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.PoseToHomMat3d(NumList(args[0])));
+                return;
+            }
+            case "hom_mat3d_to_pose":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.HomMat3dToPose(NumList(args[0])));
+                return;
+            }
+            case "pose_invert":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.PoseInvert(NumList(args[0])));
+                return;
+            }
+            case "pose_compose":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.PoseCompose(NumList(args[0]), NumList(args[1])));
+                return;
+            }
+            case "hom_mat3d_identity":
+            {
+                Need(args, 1);
+                Set(args[0], Operators.HomMat3dIdentity());
+                return;
+            }
+            case "hom_mat3d_translate":
+            {
+                Need(args, 5);
+                Set(args[4], Operators.HomMat3dTranslate(NumList(args[0]), Num(args[1]), Num(args[2]), Num(args[3])));
+                return;
+            }
+            case "hom_mat3d_rotate":
+            {
+                Need(args, 7);
+                Set(args[6], Operators.HomMat3dRotate(NumList(args[0]), Num(args[1]), Word(args[2]), Num(args[3]), Num(args[4]), Num(args[5])));
+                return;
+            }
+            case "hom_mat3d_compose":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.HomMat3dCompose(NumList(args[0]), NumList(args[1])));
+                return;
+            }
+            case "hom_mat3d_invert":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.HomMat3dInvert(NumList(args[0])));
+                return;
+            }
+            case "affine_trans_point_3d":
+            {
+                Need(args, 7);
+                var moved = Operators.AffineTransPoint3d(NumList(args[0]), NumList(args[1]), NumList(args[2]), NumList(args[3]));
+                if (IsScalarNumber(args[1]) && IsScalarNumber(args[2]) && IsScalarNumber(args[3]) && moved.Qx.Length == 1)
+                {
+                    Set(args[4], moved.Qx[0]);
+                    Set(args[5], moved.Qy[0]);
+                    Set(args[6], moved.Qz[0]);
+                }
+                else
+                {
+                    Set(args[4], moved.Qx);
+                    Set(args[5], moved.Qy);
+                    Set(args[6], moved.Qz);
+                }
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }

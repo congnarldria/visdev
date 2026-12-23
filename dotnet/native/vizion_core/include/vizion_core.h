@@ -1975,6 +1975,43 @@ VIZION_EXPORT int VIZION_CALL vizion_create_pose(
 VIZION_EXPORT int VIZION_CALL vizion_convert_pose_type(
     const double* pose, int count, int order, int rotation_order, int view, double* out7);
 
+/* 姿態轉成 12 個數的三維矩陣。型別碼只接受 0、1、2。 */
+VIZION_EXPORT int VIZION_CALL vizion_pose_to_hom_mat3d(const double* pose, int count, double* out12);
+
+/* 剛性三維矩陣轉成姿態。不是剛性變換時回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_hom_mat3d_to_pose(const double* matrix, int count, double* out7);
+
+/* 姿態取反，結果仍是型別碼 0。型別碼無效回傳 -2，矩陣不能取反回傳 -3。 */
+VIZION_EXPORT int VIZION_CALL vizion_pose_invert(const double* pose, int count, double* out7);
+
+/* 合成兩個姿態。先套用右邊，再套用左邊。 */
+VIZION_EXPORT int VIZION_CALL vizion_pose_compose(
+    const double* left, int left_count, const double* right, int right_count, double* out7);
+
+/* 三維單位矩陣，十二個數。 */
+VIZION_EXPORT int VIZION_CALL vizion_hom_mat3d_identity(double* out12);
+
+/* 在固定座標系加上平移。先做原來的矩陣，再平移。 */
+VIZION_EXPORT int VIZION_CALL vizion_hom_mat3d_translate(
+    const double* matrix, int count, double tx, double ty, double tz, double* out12);
+
+/* 繞 x、y 或 z 旋轉。axis 0 是 x、1 是 y、2 是 z。先做原來的矩陣，再繞固定點轉。 */
+VIZION_EXPORT int VIZION_CALL vizion_hom_mat3d_rotate(
+    const double* matrix, int count, double phi, int axis, double px, double py, double pz, double* out12);
+
+/* 兩個三維矩陣相乘。先做右邊，再做左邊。 */
+VIZION_EXPORT int VIZION_CALL vizion_hom_mat3d_compose(
+    const double* left, int left_count, const double* right, int right_count, double* out12);
+
+/* 三維矩陣取反。不能取反時回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_hom_mat3d_invert(const double* matrix, int count, double* out12);
+
+/* 用三維矩陣轉換一批點。座標是 x、y、z。 */
+VIZION_EXPORT int VIZION_CALL vizion_affine_trans_point_3d(
+    const double* matrix, int count,
+    const double* px, const double* py, const double* pz, int point_count,
+    double* qx, double* qy, double* qz);
+
 VIZION_EXPORT int VIZION_CALL vizion_image_geom_selftest(void);
 
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);

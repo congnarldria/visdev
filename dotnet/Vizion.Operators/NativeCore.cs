@@ -7964,4 +7964,206 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_convert_pose_type(double[] pose, int count, int order, int rotation, int view, double[] out7);
+
+    public static bool TryPoseToHomMat3d(double[] pose, out double[] matrix, out int bad)
+    {
+        matrix = new double[12];
+        bad = 0;
+        if (!IsLoaded || !UseNative || pose == null)
+            return false;
+        try
+        {
+            int code = vizion_pose_to_hom_mat3d(pose, pose.Length, matrix);
+            if (code == -2 || code == -1)
+            {
+                bad = 2;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryHomMat3dToPose(double[] matrix, out double[] pose, out bool rigid)
+    {
+        pose = new double[7];
+        rigid = false;
+        if (!IsLoaded || !UseNative || matrix == null)
+            return false;
+        try
+        {
+            int code = vizion_hom_mat3d_to_pose(matrix, matrix.Length, pose);
+            if (code == -2)
+            {
+                rigid = true;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryPoseInvert(double[] pose, out double[] inverted, out int bad)
+    {
+        inverted = new double[7];
+        bad = 0;
+        if (!IsLoaded || !UseNative || pose == null)
+            return false;
+        try
+        {
+            int code = vizion_pose_invert(pose, pose.Length, inverted);
+            if (code == -2 || code == -1)
+            {
+                bad = 2;
+                return false;
+            }
+            if (code == -3)
+            {
+                bad = 3;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryPoseCompose(double[] left, double[] right, out double[] composed, out int bad)
+    {
+        composed = new double[7];
+        bad = 0;
+        if (!IsLoaded || !UseNative || left == null || right == null)
+            return false;
+        try
+        {
+            int code = vizion_pose_compose(left, left.Length, right, right.Length, composed);
+            if (code == -2 || code == -1)
+            {
+                bad = 2;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryHomMat3dIdentity(out double[] matrix)
+    {
+        matrix = new double[12];
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_hom_mat3d_identity(matrix) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryHomMat3dTranslate(double[] matrix, double tx, double ty, double tz, out double[] moved)
+    {
+        moved = new double[12];
+        if (!IsLoaded || !UseNative || matrix == null)
+            return false;
+        try
+        {
+            return vizion_hom_mat3d_translate(matrix, matrix.Length, tx, ty, tz, moved) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryHomMat3dRotate(double[] matrix, double phi, int axis, double px, double py, double pz, out double[] spun)
+    {
+        spun = new double[12];
+        if (!IsLoaded || !UseNative || matrix == null)
+            return false;
+        try
+        {
+            return vizion_hom_mat3d_rotate(matrix, matrix.Length, phi, axis, px, py, pz, spun) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryHomMat3dCompose(double[] left, double[] right, out double[] composed)
+    {
+        composed = new double[12];
+        if (!IsLoaded || !UseNative || left == null || right == null)
+            return false;
+        try
+        {
+            return vizion_hom_mat3d_compose(left, left.Length, right, right.Length, composed) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryHomMat3dInvert(double[] matrix, out double[] inverted, out bool singular)
+    {
+        inverted = new double[12];
+        singular = false;
+        if (!IsLoaded || !UseNative || matrix == null)
+            return false;
+        try
+        {
+            int code = vizion_hom_mat3d_invert(matrix, matrix.Length, inverted);
+            if (code == -2)
+            {
+                singular = true;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryAffineTransPoint3d(double[] matrix, double[] px, double[] py, double[] pz, out double[] qx, out double[] qy, out double[] qz)
+    {
+        qx = new double[px.Length];
+        qy = new double[px.Length];
+        qz = new double[px.Length];
+        if (!IsLoaded || !UseNative || matrix == null || px == null || py == null || pz == null)
+            return false;
+        try
+        {
+            return vizion_affine_trans_point_3d(matrix, matrix.Length, px, py, pz, px.Length, qx, qy, qz) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_pose_to_hom_mat3d(double[] pose, int count, double[] out12);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_hom_mat3d_to_pose(double[] matrix, int count, double[] out7);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_pose_invert(double[] pose, int count, double[] out7);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_pose_compose(double[] left, int leftCount, double[] right, int rightCount, double[] out7);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_hom_mat3d_identity(double[] out12);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_hom_mat3d_translate(double[] matrix, int count, double tx, double ty, double tz, double[] out12);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_hom_mat3d_rotate(double[] matrix, int count, double phi, int axis, double px, double py, double pz, double[] out12);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_hom_mat3d_compose(double[] left, int leftCount, double[] right, int rightCount, double[] out12);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_hom_mat3d_invert(double[] matrix, int count, double[] out12);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_affine_trans_point_3d(double[] matrix, int count, double[] px, double[] py, double[] pz, int pointCount, double[] qx, double[] qy, double[] qz);
 }

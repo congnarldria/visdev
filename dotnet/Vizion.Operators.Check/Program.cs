@@ -7688,8 +7688,9 @@ static void CompareGauge()
     double batch59 = CompareBatch59();
     double batch60 = CompareBatch60();
     double batch61 = CompareBatch61();
+    double batch62 = CompareBatch62();
 
-    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61);
+    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
 }
@@ -8217,6 +8218,139 @@ static double CompareBatch61()
     if (worst > 1e-6)
         throw new InvalidOperationException($"第 61 批原生與 C# 差 {worst}");
     Console.WriteLine($"第 61 批原生與 C# 最大差 {worst:0.0e+0}");
+    return worst;
+}
+
+static double CompareBatch62()
+{
+    double[] identity = Operators.HomMat3dIdentity();
+    ExpectGaugeNear("單位矩陣", identity[0], 1, 0);
+    ExpectGaugeNear("單位矩陣平移", identity[3], 0, 0);
+    double[] moved = Operators.HomMat3dTranslate(identity, 1, 2, 3);
+    ExpectGaugeNear("平移 x", moved[3], 1, 0);
+    double[] spun = Operators.HomMat3dRotate(identity, Math.PI / 2, "z", 0, 0, 0);
+    ExpectGaugeNear("繞 z 的第一列第二欄", spun[1], -1, 1e-12);
+    ExpectGaugeNear("繞 z 的第二列第一欄", spun[4], 1, 1e-12);
+    double[] around = Operators.HomMat3dRotate(identity, Math.PI / 2, "Z", 1, 0, 0);
+    var fixedPoint = Operators.AffineTransPoint3d(around, new[] { 1.0 }, new[] { 0.0 }, new[] { 0.0 });
+    ExpectGaugeNear("旋轉中心 x", fixedPoint.Qx[0], 1, 1e-12);
+    var turned = Operators.AffineTransPoint3d(around, new[] { 2.0 }, new[] { 0.0 }, new[] { 0.0 });
+    ExpectGaugeNear("繞中心後的 y", turned.Qy[0], 1, 1e-12);
+    double[] composed = Operators.HomMat3dCompose(spun, moved);
+    ExpectGaugeNear("先平移再旋轉的 x", composed[3], -2, 1e-12);
+    double[] inverted = Operators.HomMat3dInvert(moved);
+    ExpectGaugeNear("反平移", inverted[3], -1, 0);
+    double[] restored = Operators.HomMat3dCompose(moved, inverted);
+    ExpectGaugeNear("正反相乘", restored[0], 1, 1e-12);
+    ExpectGaugeThrow(() => Operators.HomMat3dInvert(new double[12]), "不能取反");
+    ExpectGaugeThrow(() => Operators.HomMat3dToPose(identity.Concat(new[] { 0.0, 0, 0, 1 }).ToArray()), "12 個數");
+    ExpectGaugeThrow(() => Operators.HomMat3dRotate(identity, 0.2, "w", 0, 0, 0), "x、y 或 z");
+    ExpectGaugeThrow(() => Operators.HomMat3dToPose(new[] { 2.0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 }), "剛性");
+
+    double[] pose = Operators.CreatePose(1, 2, 3, 0.2, -0.3, 0.4, "Rp+T", "gba", "point");
+    double[] matrix = Operators.PoseToHomMat3d(pose);
+    double[] back = Operators.HomMat3dToPose(matrix);
+    ExpectGaugeNear("來回 Tx", back[0], 1, 1e-12);
+    ExpectGaugeNear("來回 Rx", back[3], 0.2, 1e-12);
+    double[] shifted = Operators.ConvertPoseType(pose, "R(p-T)", "gba", "point");
+    double[] shiftedMatrix = Operators.PoseToHomMat3d(shifted);
+    for (int i = 0; i < 12; i++)
+        ExpectGaugeNear("R(p-T) 矩陣", shiftedMatrix[i], matrix[i], 1e-12);
+    double[] coord = Operators.ConvertPoseType(pose, "Rp+T", "gba", "coordinate_system");
+    double[] coordMatrix = Operators.PoseToHomMat3d(coord);
+    for (int i = 0; i < 12; i++)
+        ExpectGaugeNear("座標系矩陣", coordMatrix[i], matrix[i], 1e-12);
+    double[] poseInv = Operators.PoseInvert(pose);
+    double[] poseIdent = Operators.PoseCompose(pose, poseInv);
+    ExpectGaugeNear("姿態正反合成 Tx", poseIdent[0], 0, 1e-12);
+    ExpectGaugeNear("姿態正反合成 Rx", poseIdent[3], 0, 1e-12);
+    double[] gimbal = Operators.CreatePose(1, 2, 3, 0.3, Math.PI / 2, 0.4, "Rp+T", "gba", "point");
+    double[] gimbalBack = Operators.HomMat3dToPose(Operators.PoseToHomMat3d(gimbal));
+    ExpectGaugeNear("萬向節鎖 Rx", gimbalBack[3], 0, 1e-12);
+    ExpectGaugeNear("萬向節鎖 Rz", gimbalBack[5], 0.7, 1e-12);
+    ExpectGaugeThrow(() => Operators.PoseToHomMat3d(new[] { 0.0, 0, 0, 0, 0, 0, 3 }), "0、1 或 2");
+    ExpectGaugeThrow(() => Operators.PoseToHomMat3d(new[] { 1.0, 2, 3 }), "7 個數");
+
+    var batch = Operators.AffineTransPoint3d(moved, new[] { 1.0, 2 }, new[] { 0.0 }, new[] { 0.0, 1 });
+    if (batch.Qx.Length != 2 || batch.Qx[0] != 2 || batch.Qy[1] != 2 || batch.Qz[1] != 4)
+        throw new InvalidOperationException("長度 1 的座標應重複後再平移");
+    var empty = Operators.AffineTransPoint3d(identity, Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>());
+    if (empty.Qx.Length != 0 || empty.Qy.Length != 0 || empty.Qz.Length != 0)
+        throw new InvalidOperationException("空陣列應回傳空陣列");
+    ExpectGaugeThrow(() => Operators.AffineTransPoint3d(identity, new[] { 1.0, 2 }, new[] { 0.0, 1, 2 }, new[] { 0.0, 0 }), "長度要相同");
+    var nanPoint = Operators.AffineTransPoint3d(identity, new[] { double.NaN }, new[] { 0.0 }, new[] { 0.0 });
+    if (!double.IsNaN(nanPoint.Qx[0]))
+        throw new InvalidOperationException("NaN 點應得到 NaN");
+    var infPoint = Operators.AffineTransPoint3d(moved, new[] { double.PositiveInfinity }, new[] { 0.0 }, new[] { 0.0 });
+    if (!double.IsPositiveInfinity(infPoint.Qx[0]))
+        throw new InvalidOperationException("無限大的點應保持無限大");
+
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    double[] managedMatrix = Operators.PoseToHomMat3d(pose);
+    double[] managedBack = Operators.HomMat3dToPose(managedMatrix);
+    double[] managedInv = Operators.PoseInvert(pose);
+    double[] managedCompose = Operators.PoseCompose(
+        Operators.CreatePose(4, 0, 0, 0, 0, Math.PI / 2, "Rp+T", "gba", "point"), pose);
+    double[] managedMoved = Operators.HomMat3dTranslate(identity, 0.25, -1.5, 2.5);
+    double[] managedSpun = Operators.HomMat3dRotate(managedMoved, 0.4, "y", 1, 2, 3);
+    double[] managedHomInv = Operators.HomMat3dInvert(managedSpun);
+    var managedPoint = Operators.AffineTransPoint3d(managedSpun, new[] { 0.5, -1.25 }, new[] { 2.0, 0.75 }, new[] { -0.5, 1.5 });
+    double[] managedGimbal = Operators.HomMat3dToPose(Operators.PoseToHomMat3d(gimbal));
+    NativeCore.UseNative = true;
+    double[] nativeMatrix = Operators.PoseToHomMat3d(pose);
+    double[] nativeBack = Operators.HomMat3dToPose(nativeMatrix);
+    double[] nativeInv = Operators.PoseInvert(pose);
+    double[] nativeCompose = Operators.PoseCompose(
+        Operators.CreatePose(4, 0, 0, 0, 0, Math.PI / 2, "Rp+T", "gba", "point"), pose);
+    double[] nativeMoved = Operators.HomMat3dTranslate(identity, 0.25, -1.5, 2.5);
+    double[] nativeSpun = Operators.HomMat3dRotate(nativeMoved, 0.4, "y", 1, 2, 3);
+    double[] nativeHomInv = Operators.HomMat3dInvert(nativeSpun);
+    var nativePoint = Operators.AffineTransPoint3d(nativeSpun, new[] { 0.5, -1.25 }, new[] { 2.0, 0.75 }, new[] { -0.5, 1.5 });
+    double[] nativeGimbal = Operators.HomMat3dToPose(Operators.PoseToHomMat3d(gimbal));
+    NativeCore.UseNative = previous;
+
+    double worst = Hom3Diff(nativeMatrix, managedMatrix);
+    worst = Math.Max(worst, Hom3Diff(nativeHomInv, managedHomInv));
+    worst = Math.Max(worst, Hom3Diff(nativeSpun, managedSpun));
+    worst = Math.Max(worst, PoseDiff(nativeBack, managedBack));
+    worst = Math.Max(worst, PoseDiff(nativeInv, managedInv));
+    worst = Math.Max(worst, PoseDiff(nativeCompose, managedCompose));
+    worst = Math.Max(worst, PoseDiff(nativeGimbal, managedGimbal));
+    worst = Math.Max(worst, Point3Diff(nativePoint, managedPoint));
+    if (worst > 1e-9)
+        throw new InvalidOperationException($"第 62 批原生與 C# 差 {worst}");
+    Console.WriteLine($"第 62 批原生與 C# 最大差 {worst:0.0e+0}");
+    return worst;
+}
+
+static double Hom3Diff(double[] left, double[] right)
+{
+    double worst = 0;
+    for (int i = 0; i < 12; i++)
+        worst = Math.Max(worst, ProfileDiff(left[i], right[i]));
+    return worst;
+}
+
+static double PoseDiff(double[] left, double[] right)
+{
+    double worst = 0;
+    for (int i = 0; i < 7; i++)
+        worst = Math.Max(worst, ProfileDiff(left[i], right[i]));
+    return worst;
+}
+
+static double Point3Diff(AffinePoint3d left, AffinePoint3d right)
+{
+    if (left.Qx.Length != right.Qx.Length)
+        throw new InvalidOperationException("原生與 C# 的三維點數不同");
+    double worst = 0;
+    for (int i = 0; i < left.Qx.Length; i++)
+    {
+        worst = Math.Max(worst, ProfileDiff(left.Qx[i], right.Qx[i]));
+        worst = Math.Max(worst, ProfileDiff(left.Qy[i], right.Qy[i]));
+        worst = Math.Max(worst, ProfileDiff(left.Qz[i], right.Qz[i]));
+    }
     return worst;
 }
 

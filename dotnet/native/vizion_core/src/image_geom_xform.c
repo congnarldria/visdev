@@ -2194,3 +2194,378 @@ int vizion_convert_pose_type(
     out7[6] = (double)code;
     return 0;
 }
+
+/* HomMat3D 只收 12 個數：三列，每列四個。最後一列固定是 0、0、0、1。 */
+static int hom3_load(const double* nums, int count, double matrix[12])
+{
+    int index;
+    if (!nums || count != 12)
+        return -1;
+    for (index = 0; index < 12; index++)
+        matrix[index] = nums[index];
+    return 0;
+}
+
+static void hom3_store(const double matrix[12], double* out12)
+{
+    int index;
+    for (index = 0; index < 12; index++)
+        out12[index] = tidy_mat(matrix[index]);
+}
+
+/* 兩個 3×4 矩陣相乘。點的新座標是左邊乘右邊再乘點。 */
+static void hom3_mul(const double left[12], const double right[12], double out[12])
+{
+    int row, col, k;
+    for (row = 0; row < 3; row++) {
+        for (col = 0; col < 4; col++) {
+            double acc = col == 3 ? left[row * 4 + 3] : 0.0;
+            for (k = 0; k < 3; k++)
+                acc += left[row * 4 + k] * right[k * 4 + col];
+            out[row * 4 + col] = acc;
+        }
+    }
+}
+
+/* 4×4 取反。主元是 0 時視為奇異。NaN 主元不在這裡判成奇異，結果跟著變成非有限數。 */
+static int invert4(const double matrix[16], double inverse[16])
+{
+    double work[16];
+    double ident[16];
+    int row, col, k, pivot;
+    memcpy(work, matrix, sizeof(work));
+    for (row = 0; row < 4; row++) {
+        for (col = 0; col < 4; col++)
+            ident[row * 4 + col] = row == col ? 1.0 : 0.0;
+    }
+    for (col = 0; col < 4; col++) {
+        double best = 0.0;
+        int found = 0;
+        pivot = col;
+        for (row = col; row < 4; row++) {
+            double magnitude = fabs(work[row * 4 + col]);
+            if (!found || magnitude > best) {
+                best = magnitude;
+                pivot = row;
+                found = 1;
+            }
+        }
+        if (pivot != col) {
+            for (k = 0; k < 4; k++) {
+                double swap = work[col * 4 + k];
+                work[col * 4 + k] = work[pivot * 4 + k];
+                work[pivot * 4 + k] = swap;
+                swap = ident[col * 4 + k];
+                ident[col * 4 + k] = ident[pivot * 4 + k];
+                ident[pivot * 4 + k] = swap;
+            }
+        }
+        if (work[col * 4 + col] == 0.0)
+            return -1;
+        {
+            double diag = work[col * 4 + col];
+            for (k = 0; k < 4; k++) {
+                work[col * 4 + k] /= diag;
+                ident[col * 4 + k] /= diag;
+            }
+        }
+        for (row = 0; row < 4; row++) {
+            double factor;
+            if (row == col)
+                continue;
+            factor = work[row * 4 + col];
+            for (k = 0; k < 4; k++) {
+                work[row * 4 + k] -= factor * work[col * 4 + k];
+                ident[row * 4 + k] -= factor * ident[col * 4 + k];
+            }
+        }
+    }
+    memcpy(inverse, ident, sizeof(ident));
+    return 0;
+}
+
+static int hom3_invert(const double matrix[12], double out[12])
+{
+    double full[16];
+    double inverse[16];
+    int row, col;
+    for (row = 0; row < 3; row++) {
+        for (col = 0; col < 4; col++)
+            full[row * 4 + col] = matrix[row * 4 + col];
+    }
+    full[12] = 0.0;
+    full[13] = 0.0;
+    full[14] = 0.0;
+    full[15] = 1.0;
+    if (invert4(full, inverse) != 0)
+        return -1;
+    for (row = 0; row < 3; row++) {
+        for (col = 0; col < 4; col++)
+            out[row * 4 + col] = inverse[row * 4 + col];
+    }
+    return 0;
+}
+
+static int pose_code_of(double value, int* code)
+{
+    if (!isfinite(value))
+        return -1;
+    *code = (int)round_even(value);
+    return 0;
+}
+
+/* 把姿態收成點變換矩陣。型別碼 0 是 Rp+T，1 是 R(p-T)，2 是座標系的反變換。 */
+static int pose_matrix_of(const double pose[7], double matrix[12])
+{
+    double rotation[9], transposed[9], translation[3], moved[3];
+    int code, row, col;
+    if (pose_code_of(pose[6], &code) != 0)
+        return -1;
+    rotation_gba(pose[3], pose[4], pose[5], rotation);
+    translation[0] = pose[0];
+    translation[1] = pose[1];
+    translation[2] = pose[2];
+    if (code == 1) {
+        pose_mul3(rotation, translation, moved);
+        translation[0] = -moved[0];
+        translation[1] = -moved[1];
+        translation[2] = -moved[2];
+    } else if (code == 2) {
+        transpose3(rotation, transposed);
+        pose_mul3(transposed, translation, moved);
+        translation[0] = -moved[0];
+        translation[1] = -moved[1];
+        translation[2] = -moved[2];
+        memcpy(rotation, transposed, sizeof(rotation));
+    } else if (code != 0) {
+        return -2;
+    }
+    for (row = 0; row < 3; row++) {
+        for (col = 0; col < 3; col++)
+            matrix[row * 4 + col] = rotation[row * 3 + col];
+        matrix[row * 4 + 3] = translation[row];
+    }
+    return 0;
+}
+
+/* 剛性檢查對齊參考實作：行列式離 1 超過 1e-4，或 R×Rᵀ 超出 allclose 的預設容差，就不是剛性。 */
+static int rotation_is_rigid(const double matrix[12])
+{
+    double rotation[9];
+    double det;
+    int row, col, k;
+    for (row = 0; row < 3; row++) {
+        for (col = 0; col < 3; col++)
+            rotation[row * 3 + col] = matrix[row * 4 + col];
+    }
+    det = rotation[0] * (rotation[4] * rotation[8] - rotation[5] * rotation[7])
+        - rotation[1] * (rotation[3] * rotation[8] - rotation[5] * rotation[6])
+        + rotation[2] * (rotation[3] * rotation[7] - rotation[4] * rotation[6]);
+    if (!(fabs(det - 1.0) <= 1e-4))
+        return 0;
+    for (row = 0; row < 3; row++) {
+        for (col = 0; col < 3; col++) {
+            double acc = 0.0;
+            double want = row == col ? 1.0 : 0.0;
+            for (k = 0; k < 3; k++)
+                acc += rotation[row * 3 + k] * rotation[col * 3 + k];
+            if (!(fabs(acc - want) <= 1e-4 + 1e-5 * fabs(want)))
+                return 0;
+        }
+    }
+    return 1;
+}
+
+static void pose_store_point(const double matrix[12], double* out7)
+{
+    double rotation[9];
+    double rx, ry, rz;
+    int row, col;
+    for (row = 0; row < 3; row++) {
+        for (col = 0; col < 3; col++)
+            rotation[row * 3 + col] = matrix[row * 4 + col];
+    }
+    angles_gba(rotation, &rx, &ry, &rz);
+    out7[0] = tidy_mat(matrix[3]);
+    out7[1] = tidy_mat(matrix[7]);
+    out7[2] = tidy_mat(matrix[11]);
+    out7[3] = tidy_mat(rx);
+    out7[4] = tidy_mat(ry);
+    out7[5] = tidy_mat(rz);
+    out7[6] = 0.0;
+}
+
+/* 姿態轉成三維矩陣。點的新座標是 R×p+T。 */
+int vizion_pose_to_hom_mat3d(const double* pose, int count, double* out12)
+{
+    double matrix[12];
+    int code;
+    if (!pose || !out12 || count != 7)
+        return -1;
+    code = pose_matrix_of(pose, matrix);
+    if (code != 0)
+        return code;
+    hom3_store(matrix, out12);
+    return 0;
+}
+
+/* 剛性三維矩陣轉成姿態。旋轉用 gba 拆開，平移是 Rp+T，型別碼是 0。 */
+int vizion_hom_mat3d_to_pose(const double* matrix, int count, double* out7)
+{
+    double loaded[12];
+    if (!out7 || hom3_load(matrix, count, loaded) != 0)
+        return -1;
+    if (!rotation_is_rigid(loaded))
+        return -2;
+    pose_store_point(loaded, out7);
+    return 0;
+}
+
+/* 姿態取反。先還原點變換，再取反矩陣，最後收成型別碼 0。 */
+int vizion_pose_invert(const double* pose, int count, double* out7)
+{
+    double matrix[12], inverse[12];
+    int code;
+    if (!pose || !out7 || count != 7)
+        return -1;
+    code = pose_matrix_of(pose, matrix);
+    if (code != 0)
+        return code;
+    if (hom3_invert(matrix, inverse) != 0)
+        return -3;
+    pose_store_point(inverse, out7);
+    return 0;
+}
+
+/* 合成兩個姿態。先做右邊，再做左邊，結果是型別碼 0。 */
+int vizion_pose_compose(
+    const double* left, int left_count, const double* right, int right_count, double* out7)
+{
+    double left_matrix[12], right_matrix[12], composed[12];
+    int code;
+    if (!left || !right || !out7 || left_count != 7 || right_count != 7)
+        return -1;
+    code = pose_matrix_of(left, left_matrix);
+    if (code != 0)
+        return code;
+    code = pose_matrix_of(right, right_matrix);
+    if (code != 0)
+        return code;
+    hom3_mul(left_matrix, right_matrix, composed);
+    pose_store_point(composed, out7);
+    return 0;
+}
+
+/* 三維單位矩陣。平移是 0，旋轉是單位矩陣。 */
+int vizion_hom_mat3d_identity(double* out12)
+{
+    double matrix[12] = {1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0};
+    if (!out12)
+        return -1;
+    hom3_store(matrix, out12);
+    return 0;
+}
+
+/* 固定座標系平移。先做原來的矩陣，再把結果加上 Tx、Ty、Tz。 */
+int vizion_hom_mat3d_translate(
+    const double* matrix, int count, double tx, double ty, double tz, double* out12)
+{
+    double loaded[12], piece[12] = {1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0};
+    double result[12];
+    if (!out12 || hom3_load(matrix, count, loaded) != 0)
+        return -1;
+    piece[3] = tx;
+    piece[7] = ty;
+    piece[11] = tz;
+    hom3_mul(piece, loaded, result);
+    hom3_store(result, out12);
+    return 0;
+}
+
+/* 繞固定點與座標軸旋轉。先做原來的矩陣，再轉。axis 0、1、2 分別是 x、y、z。 */
+int vizion_hom_mat3d_rotate(
+    const double* matrix, int count, double phi, int axis, double px, double py, double pz, double* out12)
+{
+    double loaded[12], piece[12], rotation[9], center[3], moved[3], result[12];
+    double cosine = cos(phi), sine = sin(phi);
+    int row, col;
+    if (!out12 || hom3_load(matrix, count, loaded) != 0 || axis < 0 || axis > 2)
+        return -1;
+    if (axis == 0) {
+        double rx[9] = {1.0, 0.0, 0.0, 0.0, cosine, -sine, 0.0, sine, cosine};
+        memcpy(rotation, rx, sizeof(rotation));
+    } else if (axis == 1) {
+        double ry[9] = {cosine, 0.0, sine, 0.0, 1.0, 0.0, -sine, 0.0, cosine};
+        memcpy(rotation, ry, sizeof(rotation));
+    } else {
+        double rz[9] = {cosine, -sine, 0.0, sine, cosine, 0.0, 0.0, 0.0, 1.0};
+        memcpy(rotation, rz, sizeof(rotation));
+    }
+    center[0] = px;
+    center[1] = py;
+    center[2] = pz;
+    pose_mul3(rotation, center, moved);
+    for (row = 0; row < 3; row++) {
+        for (col = 0; col < 3; col++)
+            piece[row * 4 + col] = rotation[row * 3 + col];
+        piece[row * 4 + 3] = center[row] - moved[row];
+    }
+    hom3_mul(piece, loaded, result);
+    hom3_store(result, out12);
+    return 0;
+}
+
+/* 兩個三維矩陣相乘。先做右邊，再做左邊。 */
+int vizion_hom_mat3d_compose(
+    const double* left, int left_count, const double* right, int right_count, double* out12)
+{
+    double left_matrix[12], right_matrix[12], result[12];
+    if (!out12 || hom3_load(left, left_count, left_matrix) != 0 || hom3_load(right, right_count, right_matrix) != 0)
+        return -1;
+    hom3_mul(left_matrix, right_matrix, result);
+    hom3_store(result, out12);
+    return 0;
+}
+
+/* 三維矩陣取反。主元是 0 時回傳 -2。 */
+int vizion_hom_mat3d_invert(const double* matrix, int count, double* out12)
+{
+    double loaded[12], inverse[12];
+    if (!out12 || hom3_load(matrix, count, loaded) != 0)
+        return -1;
+    if (hom3_invert(loaded, inverse) != 0)
+        return -2;
+    hom3_store(inverse, out12);
+    return 0;
+}
+
+/* 用三維矩陣轉換點。這是 x、y、z。齊次座標的最後一個分量若遠離 0，就除回去。 */
+int vizion_affine_trans_point_3d(
+    const double* matrix, int count,
+    const double* px, const double* py, const double* pz, int point_count,
+    double* qx, double* qy, double* qz)
+{
+    double loaded[12];
+    int index;
+    if (hom3_load(matrix, count, loaded) != 0 || point_count < 0)
+        return -1;
+    if (point_count == 0)
+        return 0;
+    if (!px || !py || !pz || !qx || !qy || !qz)
+        return -1;
+    for (index = 0; index < point_count; index++) {
+        double x = loaded[0] * px[index] + loaded[1] * py[index] + loaded[2] * pz[index] + loaded[3];
+        double y = loaded[4] * px[index] + loaded[5] * py[index] + loaded[6] * pz[index] + loaded[7];
+        double z = loaded[8] * px[index] + loaded[9] * py[index] + loaded[10] * pz[index] + loaded[11];
+        double w = 1.0;
+        if (fabs(w) > 1e-12) {
+            x /= w;
+            y /= w;
+            z /= w;
+        }
+        qx[index] = tidy_mat(x);
+        qy[index] = tidy_mat(y);
+        qz[index] = tidy_mat(z);
+    }
+    return 0;
+}
