@@ -1639,4 +1639,234 @@ public static partial class Operators
             }
         }
     }
+
+    static readonly string[] GraySideNames = { "center", "right", "left", "below", "above" };
+
+    static int GrayFactsManaged(
+        byte[] gray, Region region,
+        out double drow, out double dcol, out double distance, out double balance, out double phi,
+        out int side, out double grow, out double gcol)
+    {
+        byte[] mask = FeatureMask(region);
+        int width = region.Width;
+        int height = region.Height;
+        double mass = 0, sumR = 0, sumC = 0, bright = 0, brightR = 0, brightC = 0;
+        int row1 = height, col1 = width, row2 = -1, col2 = -1;
+        drow = dcol = distance = phi = grow = gcol = 0;
+        balance = 1;
+        side = 0;
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                int at = y * width + x;
+                if (mask[at] == 0)
+                    continue;
+                mass += 1;
+                sumR += y;
+                sumC += x;
+                double value = gray[at];
+                bright += value;
+                brightR += value * y;
+                brightC += value * x;
+                if (y < row1) row1 = y;
+                if (y > row2) row2 = y;
+                if (x < col1) col1 = x;
+                if (x > col2) col2 = x;
+            }
+        }
+        if (mass <= 0)
+            return 1;
+        grow = sumR / mass;
+        gcol = sumC / mass;
+        if (bright > 1e-9)
+        {
+            drow = brightR / bright - grow;
+            dcol = brightC / bright - gcol;
+        }
+        GrayBalanceManaged(drow, dcol, row1, col1, row2, col2, grow, gcol, out distance, out balance, out side);
+        phi = GrayBearingManaged(drow, dcol);
+        return 0;
+    }
+
+    static void GrayBalanceManaged(
+        double drow, double dcol, double row1, double col1, double row2, double col2, double grow, double gcol,
+        out double distance, out double balance, out int side)
+    {
+        distance = GrayHypot(drow, dcol);
+        if (distance < 1e-9)
+        {
+            balance = 1;
+            side = 0;
+            return;
+        }
+        if (Math.Abs(drow) > Math.Abs(dcol))
+            side = drow > 0 ? 3 : 4;
+        else if (Math.Abs(dcol) > Math.Abs(drow))
+            side = dcol > 0 ? 1 : 2;
+        else
+            side = drow > 0 ? 3 : 4;
+        double unitRow = drow / distance;
+        double unitCol = dcol / distance;
+        double reach = distance;
+        bool have = false;
+        if (unitRow > 1e-12)
+        {
+            reach = (row2 - grow) / unitRow;
+            have = true;
+        }
+        else if (unitRow < -1e-12)
+        {
+            reach = (row1 - grow) / unitRow;
+            have = true;
+        }
+        if (unitCol > 1e-12)
+        {
+            double limit = (col2 - gcol) / unitCol;
+            reach = have ? Math.Min(reach, limit) : limit;
+            have = true;
+        }
+        else if (unitCol < -1e-12)
+        {
+            double limit = (col1 - gcol) / unitCol;
+            reach = have ? Math.Min(reach, limit) : limit;
+        }
+        balance = reach > 1e-12 ? 1.0 - distance / reach : 0.0;
+        if (balance < 0) balance = 0;
+        if (balance > 1) balance = 1;
+    }
+
+    static double GrayHypot(double drow, double dcol)
+    {
+        double row = Math.Abs(drow);
+        double col = Math.Abs(dcol);
+        if (row < col)
+        {
+            double swap = row;
+            row = col;
+            col = swap;
+        }
+        if (row == 0)
+            return col;
+        double ratio = col / row;
+        return row * Math.Sqrt(1.0 + ratio * ratio);
+    }
+
+    static double GrayBearingManaged(double drow, double dcol)
+    {
+        if (Math.Abs(drow) < 1e-9 && Math.Abs(dcol) < 1e-9)
+            return 0;
+        double deg = Math.Atan2(drow, dcol) * (180.0 / FeaturePi);
+        if (deg < 0)
+            deg += 360;
+        return deg;
+    }
+
+    static int GrayHalfManaged(byte[] gray, Region region, bool dark, out Region half)
+    {
+        half = new Region(region.Width, region.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        int code = GrayFactsManaged(gray, region, out _, out _, out _, out _, out _, out int side, out double grow, out double gcol);
+        if (code != 0)
+            return code;
+        if (dark)
+            side = side == 1 ? 2 : side == 2 ? 1 : side == 3 ? 4 : side == 4 ? 3 : 0;
+        byte[] mask = FeatureMask(region);
+        var kept = new byte[mask.Length];
+        if (side == 0)
+        {
+            Buffer.BlockCopy(mask, 0, kept, 0, mask.Length);
+        }
+        else
+        {
+            for (int y = 0; y < region.Height; y++)
+            {
+                for (int x = 0; x < region.Width; x++)
+                {
+                    int at = y * region.Width + x;
+                    if (mask[at] == 0)
+                        continue;
+                    bool keep = side == 1 ? x > gcol : side == 2 ? x < gcol : side == 3 ? y > grow : y < grow;
+                    if (keep)
+                        kept[at] = 255;
+                }
+            }
+        }
+        half = RegionFromMask(region.Width, region.Height, kept);
+        return 0;
+    }
+
+    static int EdgeContrastManaged(byte[] gray, Region region, out double contrast)
+    {
+        contrast = 0;
+        byte[] mask = FeatureMask(region);
+        int width = region.Width;
+        int height = region.Height;
+        double innerSum = 0, outerSum = 0, objectSum = 0;
+        int innerN = 0, outerN = 0, objectN = 0;
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                int at = y * width + x;
+                if (mask[at] != 0)
+                {
+                    objectSum += gray[at];
+                    objectN++;
+                }
+                bool eroded = GrayErodePixel(mask, width, height, y, x);
+                bool dilated = GrayDilatePixel(mask, width, height, y, x);
+                if (mask[at] != 0 && !eroded)
+                {
+                    innerSum += gray[at];
+                    innerN++;
+                }
+                if (mask[at] == 0 && dilated)
+                {
+                    outerSum += gray[at];
+                    outerN++;
+                }
+            }
+        }
+        if (objectN == 0)
+            return 1;
+        if (outerN == 0)
+            return 2;
+        double innerMean = innerN > 0 ? innerSum / innerN : objectSum / objectN;
+        contrast = innerMean - outerSum / outerN;
+        return 0;
+    }
+
+    static bool GrayErodePixel(byte[] mask, int width, int height, int y, int x)
+    {
+        for (int dy = -1; dy <= 1; dy++)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int ny = y + dy;
+                int nx = x + dx;
+                if ((uint)ny >= (uint)height || (uint)nx >= (uint)width)
+                    continue;
+                if (mask[ny * width + nx] == 0)
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    static bool GrayDilatePixel(byte[] mask, int width, int height, int y, int x)
+    {
+        for (int dy = -1; dy <= 1; dy++)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int ny = y + dy;
+                int nx = x + dx;
+                if ((uint)ny >= (uint)height || (uint)nx >= (uint)width)
+                    continue;
+                if (mask[ny * width + nx] != 0)
+                    return true;
+            }
+        }
+        return false;
+    }
 }

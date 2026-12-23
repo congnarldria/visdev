@@ -8897,4 +8897,67 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_feature_percentile(double[] values, int count, double percent, ref double cutoff);
+
+    public static int GrayFactsNative(
+        byte[] gray, Region region,
+        out double drow, out double dcol, out double distance, out double balance, out double phi,
+        out int side, out double grow, out double gcol)
+    {
+        drow = dcol = distance = balance = phi = grow = gcol = 0;
+        side = 0;
+        if (!IsLoaded || !UseNative || gray == null || region == null)
+            return -99;
+        try
+        {
+            return vizion_gray_facts(
+                gray, region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height,
+                ref drow, ref dcol, ref distance, ref balance, ref phi, ref side, ref grow, ref gcol);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    public static int GrayHalfNative(
+        byte[] gray, Region region, bool dark,
+        int[] outRows, int[] outColumns, int[] outLengths, out int outCount)
+    {
+        outCount = 0;
+        if (!IsLoaded || !UseNative || gray == null || region == null || outRows == null || outColumns == null || outLengths == null)
+            return -99;
+        try
+        {
+            return vizion_gray_half(
+                gray, region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, dark ? 1 : 0,
+                outRows, outColumns, outLengths, outRows.Length, ref outCount);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    public static int EdgeContrastNative(byte[] gray, Region region, out double contrast)
+    {
+        contrast = 0;
+        if (!IsLoaded || !UseNative || gray == null || region == null)
+            return -99;
+        try
+        {
+            return vizion_edge_contrast(gray, region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, ref contrast);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gray_facts(
+        byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height,
+        ref double drow, ref double dcol, ref double distance, ref double balance, ref double phi,
+        ref int side, ref double grow, ref double gcol);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gray_half(
+        byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height, int dark,
+        int[] outRows, int[] outColumns, int[] outLengths, int capacity, ref int outCount);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_edge_contrast(byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height, ref double contrast);
 }

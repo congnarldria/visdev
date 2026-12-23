@@ -4266,6 +4266,74 @@ sealed class ProgramRun
                 Set(args[3], range.Maximum);
                 return;
             }
+            case "gray_offset":
+            {
+                Need(args, 4);
+                var offset = Operators.GrayOffset(RegionsOf(args[0]), ImageOf(args[1]));
+                Set(args[2], offset.DRow);
+                Set(args[3], offset.DColumn);
+                return;
+            }
+            case "gray_shift":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.GrayShift(RegionsOf(args[0]), ImageOf(args[1])));
+                return;
+            }
+            case "gray_direction":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.GrayDirection(RegionsOf(args[0]), ImageOf(args[1])));
+                return;
+            }
+            case "bright_side":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.BrightSide(RegionsOf(args[0]), ImageOf(args[1])));
+                return;
+            }
+            case "gray_balance":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.GrayBalance(RegionsOf(args[0]), ImageOf(args[1])));
+                return;
+            }
+            case "bright_half":
+            {
+                Need(args, 3);
+                Region[] brightHalf = Operators.BrightHalf(RegionsOf(args[0]), ImageOf(args[1]));
+                Set(args[2], brightHalf);
+                Show(brightHalf);
+                return;
+            }
+            case "dark_half":
+            {
+                Need(args, 3);
+                Region[] darkHalf = Operators.DarkHalf(RegionsOf(args[0]), ImageOf(args[1]));
+                Set(args[2], darkHalf);
+                Show(darkHalf);
+                return;
+            }
+            case "select_bright":
+            {
+                Need(args, 5);
+                Region[] brightKept = Operators.SelectBright(RegionsOf(args[0]), ImageOf(args[1]), Word(args[3]), Num(args[4]));
+                Set(args[2], brightKept);
+                Show(brightKept);
+                return;
+            }
+            case "edge_contrast":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.EdgeContrast(RegionsOf(args[0]), ImageOf(args[1])));
+                return;
+            }
+            case "edge_abs":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.EdgeAbs(RegionsOf(args[0]), ImageOf(args[1])));
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }

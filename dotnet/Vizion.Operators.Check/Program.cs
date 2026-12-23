@@ -7695,8 +7695,9 @@ static void CompareGauge()
     double batch66 = CompareBatch66();
     double batch67 = CompareBatch67();
     double batch68 = CompareBatch68();
+    double batch69 = CompareBatch69();
 
-    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66), batch67), batch68);
+    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66), batch67), batch68), batch69);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
 }
@@ -9291,6 +9292,183 @@ static double CompareBatch68()
     if (worst > 0)
         throw new InvalidOperationException($"第 68 批原生與 C# 差 {worst}");
     Console.WriteLine($"第 68 批原生與 C# 最大差 {worst:0.0e+0}");
+    return worst;
+}
+
+static double CompareBatch69()
+{
+    var blank = new byte[80 * 60];
+    for (int row = 10; row <= 29; row++)
+    {
+        for (int col = 10; col <= 19; col++)
+            blank[row * 80 + col] = 50;
+        for (int col = 20; col <= 29; col++)
+            blank[row * 80 + col] = 200;
+        for (int col = 40; col <= 59; col++)
+            blank[row * 80 + col] = 100;
+    }
+    for (int row = 40; row <= 49; row++)
+        for (int col = 40; col <= 59; col++)
+            blank[row * 80 + col] = 200;
+    for (int row = 50; row <= 59; row++)
+        for (int col = 40; col <= 59; col++)
+            blank[row * 80 + col] = 50;
+    ImageBuffer picture = ImageBuffer.Gray(80, 60, blank);
+    Region rightLeft = Operators.Rectangle(picture, 10, 10, 29, 19);
+    Region rightRight = Operators.Rectangle(picture, 10, 20, 29, 29);
+    Region right = Operators.Union(rightLeft, rightRight);
+    Region flat = Operators.Rectangle(picture, 10, 40, 19, 59);
+    Region top = Operators.Union(Operators.Rectangle(picture, 40, 40, 49, 59), Operators.Rectangle(picture, 50, 40, 59, 59));
+    Region[] parts = { right, flat, top };
+
+    var offset = Operators.GrayOffset(parts, picture);
+    ExpectGaugeNear("右亮列", offset.DRow[0], 0, 1e-12);
+    ExpectGaugeNear("右亮行", offset.DColumn[0], 3, 1e-12);
+    ExpectGaugeNear("均勻列", offset.DRow[1], 0, 1e-12);
+    ExpectGaugeNear("上亮列", offset.DRow[2], -3, 1e-12);
+    double[] shift = Operators.GrayShift(parts, picture);
+    if (shift[0] != 3 || shift[1] != 0 || shift[2] != 3)
+        throw new InvalidOperationException("gray_shift 不對");
+    double[] phi = Operators.GrayDirection(parts, picture);
+    if (phi[0] != 0 || phi[1] != 0 || phi[2] != 270)
+        throw new InvalidOperationException("gray_direction 不對");
+    string[] sides = Operators.BrightSide(parts, picture);
+    if (sides[0] != "right" || sides[1] != "center" || sides[2] != "above")
+        throw new InvalidOperationException("bright_side 不對");
+    double[] balance = Operators.GrayBalance(parts, picture);
+    ExpectGaugeNear("右亮平衡", balance[0], 1.0 - 3.0 / 9.5, 1e-12);
+    if (balance[1] != 1)
+        throw new InvalidOperationException("均勻平衡應是 1");
+    Region[] bright = Operators.BrightHalf(parts, picture);
+    Region[] dark = Operators.DarkHalf(parts, picture);
+    if (bright[0].Area != 200 || dark[0].Area != 200)
+        throw new InvalidOperationException("亮暗半邊面積不對");
+    Region[] kept = Operators.SelectBright(parts, picture, "right", 1);
+    if (kept.Length != 1 || kept[0].Area != 400)
+        throw new InvalidOperationException("select_bright right 不對");
+    Region[] middle = Operators.SelectBright(parts, picture, "'center'", 0.5);
+    if (middle.Length != 1 || middle[0].Area != 200)
+        throw new InvalidOperationException("select_bright center 不對");
+
+    var edgeBlank = new byte[80 * 60];
+    for (int row = 10; row <= 29; row++)
+        for (int col = 10; col <= 29; col++)
+            edgeBlank[row * 80 + col] = 200;
+    for (int row = 8; row <= 31; row++)
+        for (int col = 38; col <= 61; col++)
+            edgeBlank[row * 80 + col] = 100;
+    for (int row = 10; row <= 29; row++)
+        for (int col = 40; col <= 59; col++)
+            edgeBlank[row * 80 + col] = 100;
+    for (int row = 38; row <= 59; row++)
+        for (int col = 8; col <= 31; col++)
+            edgeBlank[row * 80 + col] = 180;
+    for (int row = 40; row <= 59; row++)
+        for (int col = 10; col <= 29; col++)
+            edgeBlank[row * 80 + col] = 20;
+    ImageBuffer edgePic = ImageBuffer.Gray(80, 60, edgeBlank);
+    Region sharp = Operators.Rectangle(edgePic, 10, 10, 29, 29);
+    Region flatEdge = Operators.Rectangle(edgePic, 10, 40, 29, 59);
+    Region darkObj = Operators.Rectangle(edgePic, 40, 10, 59, 29);
+    Region[] edgeParts = { sharp, flatEdge, darkObj };
+    double[] contrast = Operators.EdgeContrast(edgeParts, edgePic);
+    double[] absContrast = Operators.EdgeAbs(edgeParts, edgePic);
+    if (contrast[0] != 200 || contrast[1] != 0 || contrast[2] != -160)
+        throw new InvalidOperationException($"edge_contrast 不對 {contrast[0]} {contrast[1]} {contrast[2]}");
+    if (absContrast[0] != 200 || absContrast[1] != 0 || absContrast[2] != 160)
+        throw new InvalidOperationException("edge_abs 不對");
+
+    ImageBuffer black = ImageBuffer.Gray(20, 20, new byte[400]);
+    Region box = Operators.Rectangle(black, 2, 2, 11, 11);
+    var blackOffset = Operators.GrayOffset(box, black);
+    if (blackOffset.DRow[0] != 0 || Operators.GrayBalance(box, black)[0] != 1 || Operators.BrightSide(box, black)[0] != "center")
+        throw new InvalidOperationException("全黑應在正中間");
+    if (Operators.BrightHalf(box, black)[0].Area != 100)
+        throw new InvalidOperationException("全黑的亮半邊應是整個物件");
+
+    var oddPixels = new byte[81];
+    for (int i = 0; i < oddPixels.Length; i++)
+        oddPixels[i] = 10;
+    for (int row = 1; row <= 7; row++)
+        for (int col = 5; col <= 7; col++)
+            oddPixels[row * 9 + col] = 200;
+    ImageBuffer oddPic = ImageBuffer.Gray(9, 9, oddPixels);
+    Region odd = Operators.Rectangle(oddPic, 1, 1, 7, 7);
+    if (Operators.BrightHalf(odd, oddPic)[0].Area != 21)
+        throw new InvalidOperationException("奇數寬的中心行不應留在半邊");
+
+    var leftPixels = new byte[80 * 60];
+    for (int row = 10; row <= 29; row++)
+    {
+        for (int col = 10; col <= 19; col++)
+            leftPixels[row * 80 + col] = 200;
+        for (int col = 20; col <= 29; col++)
+            leftPixels[row * 80 + col] = 50;
+    }
+    ImageBuffer leftPic = ImageBuffer.Gray(80, 60, leftPixels);
+    Region leftBlock = Operators.Rectangle(leftPic, 10, 10, 29, 29);
+    if (Operators.BrightSide(leftBlock, leftPic)[0] != "left" || Operators.GrayDirection(leftBlock, leftPic)[0] != 180)
+        throw new InvalidOperationException("左亮應是 left、180 度");
+
+    var belowPixels = new byte[80 * 60];
+    for (int row = 10; row <= 19; row++)
+        for (int col = 10; col <= 29; col++)
+            belowPixels[row * 80 + col] = 50;
+    for (int row = 20; row <= 29; row++)
+        for (int col = 10; col <= 29; col++)
+            belowPixels[row * 80 + col] = 200;
+    ImageBuffer belowPic = ImageBuffer.Gray(80, 60, belowPixels);
+    Region belowBlock = Operators.Rectangle(belowPic, 10, 10, 29, 29);
+    if (Operators.BrightSide(belowBlock, belowPic)[0] != "below" || Operators.GrayDirection(belowBlock, belowPic)[0] != 90)
+        throw new InvalidOperationException("下亮應是 below、90 度");
+
+    var colorPixels = new byte[80 * 60 * 3];
+    for (int i = 0; i < blank.Length; i++)
+    {
+        colorPixels[i * 3] = blank[i];
+        colorPixels[i * 3 + 1] = blank[i];
+        colorPixels[i * 3 + 2] = blank[i];
+    }
+    ImageBuffer colorPic = ImageBuffer.Bgr(80, 60, colorPixels);
+    ExpectGaugeNear("彩色右亮行", Operators.GrayOffset(right, colorPic).DColumn[0], 3, 1e-12);
+
+    ImageBuffer pixelPic = ImageBuffer.Gray(8, 8, new byte[64]);
+    Region pixel = Operators.Rectangle(pixelPic, 3, 3, 3, 3);
+    if (Operators.EdgeContrast(pixel, pixelPic)[0] != 0)
+        throw new InvalidOperationException("單像素內外都是 0 時對比應是 0");
+
+    ImageBuffer fullPic = ImageBuffer.Gray(8, 8, new byte[64]);
+    Region full = Operators.Rectangle(fullPic, 0, 0, 7, 7);
+    ExpectGaugeThrow(() => Operators.EdgeContrast(full, fullPic), "外側");
+    ExpectGaugeThrow(() => Operators.GrayOffset(Array.Empty<Region>(), picture), "空");
+    ExpectGaugeThrow(() => Operators.GrayOffset(new Region(80, 60, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>()), picture), "空");
+    ExpectGaugeThrow(() => Operators.GrayOffset(right, ImageBuffer.Gray(20, 10, new byte[200])), "尺寸");
+    ExpectGaugeThrow(() => Operators.SelectBright(parts, picture, "mid", 1), "Side");
+    ExpectGaugeThrow(() => Operators.SelectBright(parts, picture, "right", -1), "MinShift");
+
+    double[] nativeShift = shift;
+    double[] nativeContrast = contrast;
+    double worst = 0;
+    NativeCore.UseNative = false;
+    try
+    {
+        worst = Math.Max(worst, FeatureDiff(nativeShift, Operators.GrayShift(parts, picture)));
+        worst = Math.Max(worst, FeatureDiff(offset.DColumn, Operators.GrayOffset(parts, picture).DColumn));
+        worst = Math.Max(worst, FeatureDiff(balance, Operators.GrayBalance(parts, picture)));
+        worst = Math.Max(worst, FeatureDiff(phi, Operators.GrayDirection(parts, picture)));
+        worst = Math.Max(worst, FeatureDiff(nativeContrast, Operators.EdgeContrast(edgeParts, edgePic)));
+        if (Operators.BrightHalf(parts, picture)[0].Area != 200)
+            throw new InvalidOperationException("C# 後備的亮半邊面積不同");
+        if (Operators.BrightSide(parts, picture)[0] != "right")
+            throw new InvalidOperationException("C# 後備的側邊不同");
+    }
+    finally
+    {
+        NativeCore.UseNative = true;
+    }
+    if (worst > 0)
+        throw new InvalidOperationException($"第 69 批原生與 C# 差 {worst}");
+    Console.WriteLine($"第 69 批原生與 C# 最大差 {worst:0.0e+0}");
     return worst;
 }
 

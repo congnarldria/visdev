@@ -2223,6 +2223,35 @@ VIZION_EXPORT int VIZION_CALL vizion_feature_percentile(
 
 VIZION_EXPORT int VIZION_CALL vizion_feature_rank_selftest(void);
 
+/* 亮度重心相對形狀中心。side：0 center、1 right、2 left、3 below、4 above。空物件回 1。 */
+VIZION_EXPORT int VIZION_CALL vizion_gray_facts(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    double* drow, double* dcol, double* distance, double* balance, double* phi,
+    int* side, double* grow, double* gcol);
+
+/* 用形狀中心留下偏亮或偏暗的一半。dark 0 亮、1 暗。空物件回 1。 */
+VIZION_EXPORT int VIZION_CALL vizion_gray_half(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int dark,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* out_count);
+
+/* 內圈平均減外圈平均。空物件回 1。貼滿影像沒有外圈回 2。 */
+VIZION_EXPORT int VIZION_CALL vizion_edge_contrast(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double* contrast);
+
+/* 內外圈灰階差的絕對值。 */
+VIZION_EXPORT int VIZION_CALL vizion_edge_abs(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double* contrast);
+
+VIZION_EXPORT int VIZION_CALL vizion_feature_gray_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);
 
 #ifdef __cplusplus

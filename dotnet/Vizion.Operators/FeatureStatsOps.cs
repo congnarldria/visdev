@@ -1259,4 +1259,428 @@ public static partial class Operators
             kept[i] = regions[indexes[i]] ?? throw new ArgumentNullException(nameof(regions));
         return kept;
     }
+
+    /// <summary>亮度重心偏離形狀中心多少。</summary>
+    /// <remarks>
+    /// 亮度重心偏離形狀中心多少。原理：先算形狀重心，再以區域內灰階加權算亮度重心。DRow 是亮度重心減形狀中心的列，正的表示偏下。DColumn 是行，正的表示偏右。全黑或灰階總和不大於 1e-9 時兩個值都是 0。彩色先轉成亮度。區域和影像尺寸必須相同。沒有物件或某個物件是空的會失敗。沒有可向量化的像素濾波，加權加總走純量。
+    /// 用途：看亮的部分相對形狀中心偏了多少。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.gray_offset (Region, Image, DRow, DColumn)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件的列偏移與行偏移。</returns>
+    public static (double[] DRow, double[] DColumn) GrayOffset(IReadOnlyList<Region> regions, ImageBuffer image)
+    {
+        GrayFactSet facts = GrayFactSet.Build(regions, image);
+        return (facts.DRow, facts.DColumn);
+    }
+
+    /// <summary>亮度重心偏離形狀中心多少。</summary>
+    /// <remarks>
+    /// 亮度重心偏離形狀中心多少。原理：正的列偏下，正的行偏右。全黑當成在正中間。
+    /// 用途：看亮的部分相對形狀中心偏了多少。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.gray_offset (Region, Image, DRow, DColumn)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>列偏移與行偏移。</returns>
+    public static (double[] DRow, double[] DColumn) GrayOffset(Region region, ImageBuffer image) =>
+        GrayOffset(new[] { region }, image);
+
+    /// <summary>亮度重心偏了多遠。</summary>
+    /// <remarks>
+    /// 亮度重心偏了多遠。原理：偏移的直線距離，也就是 hypot(DRow, DColumn)。均勻或全黑是 0。一個結果也是陣列。
+    /// 用途：看亮度重心離開形狀中心的距離。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.gray_shift (Region, Image, Distance)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件的偏移距離。</returns>
+    public static double[] GrayShift(IReadOnlyList<Region> regions, ImageBuffer image) =>
+        GrayFactSet.Build(regions, image).Distance;
+
+    /// <summary>亮度重心偏了多遠。</summary>
+    /// <remarks>
+    /// 亮度重心偏了多遠。原理：均勻或全黑是 0。
+    /// 用途：看亮度重心離開形狀中心的距離。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.gray_shift (Region, Image, Distance)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>偏移距離。</returns>
+    public static double[] GrayShift(Region region, ImageBuffer image) =>
+        GrayShift(new[] { region }, image);
+
+    /// <summary>亮度往哪個方向偏。</summary>
+    /// <remarks>
+    /// 亮度往哪個方向偏。原理：atan2(DRow, DColumn) 轉成度。0 度向右，90 度向下，180 度向左，270 度向上。沒有偏移時是 0。負角會加上 360。
+    /// 用途：看偏亮的方向。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.gray_direction (Region, Image, Phi)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件的方向，單位是度。</returns>
+    public static double[] GrayDirection(IReadOnlyList<Region> regions, ImageBuffer image) =>
+        GrayFactSet.Build(regions, image).Phi;
+
+    /// <summary>亮度往哪個方向偏。</summary>
+    /// <remarks>
+    /// 亮度往哪個方向偏。原理：0 度向右，90 度向下。沒有偏移時是 0。
+    /// 用途：看偏亮的方向。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.gray_direction (Region, Image, Phi)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>方向，單位是度。</returns>
+    public static double[] GrayDirection(Region region, ImageBuffer image) =>
+        GrayDirection(new[] { region }, image);
+
+    /// <summary>亮的部分在哪一側。</summary>
+    /// <remarks>
+    /// 亮的部分在哪一側。原理：看偏移比較大的那個方向。列和行一樣大時先算 below 或 above。距離小於 1e-9 就是 center。結果是 right、left、below、above 或 center。
+    /// 用途：看亮部落在物件的哪一側。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.bright_side (Region, Image, Side)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件的側邊名稱。</returns>
+    public static string[] BrightSide(IReadOnlyList<Region> regions, ImageBuffer image) =>
+        GrayFactSet.Build(regions, image).Side;
+
+    /// <summary>亮的部分在哪一側。</summary>
+    /// <remarks>
+    /// 亮的部分在哪一側。原理：幾乎沒偏就是 center。
+    /// 用途：看亮部落在物件的哪一側。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.bright_side (Region, Image, Side)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>側邊名稱。</returns>
+    public static string[] BrightSide(Region region, ImageBuffer image) =>
+        BrightSide(new[] { region }, image);
+
+    /// <summary>亮度有多靠中間。</summary>
+    /// <remarks>
+    /// 亮度有多靠中間。原理：1 是亮度重心和形狀中心重疊，0 是再偏就出了外接矩形。沿偏移方向走到外接框邊緣，用 1 減去距離除以這段可走距離，再夾在 0 到 1。方塊右半邊較亮時大約是 0.68。
+    /// 用途：看亮度重心有多靠近形狀中心。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.gray_balance (Region, Image, Balance)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件的平衡值。</returns>
+    public static double[] GrayBalance(IReadOnlyList<Region> regions, ImageBuffer image) =>
+        GrayFactSet.Build(regions, image).Balance;
+
+    /// <summary>亮度有多靠中間。</summary>
+    /// <remarks>
+    /// 亮度有多靠中間。原理：1 在正中間，0 全擠在邊緣。
+    /// 用途：看亮度重心有多靠近形狀中心。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.gray_balance (Region, Image, Balance)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>平衡值。</returns>
+    public static double[] GrayBalance(Region region, ImageBuffer image) =>
+        GrayBalance(new[] { region }, image);
+
+    /// <summary>留下物件裡較亮的那一半。</summary>
+    /// <remarks>
+    /// 留下物件裡較亮的那一半。原理：用形狀中心切開，留下偏亮的那一側。right 留下行大於中心行的像素，left、below、above 同樣用嚴格不等。剛好在中心線上的像素不留下。亮度在中間時留下整個物件。切開後沒有像素的物件會略過。
+    /// 用途：取出物件裡偏亮的那一半。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.bright_half (Region, Image, Half)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件較亮的那一半。</returns>
+    public static Region[] BrightHalf(IReadOnlyList<Region> regions, ImageBuffer image) =>
+        GrayHalfSet(regions, image, false);
+
+    /// <summary>留下物件裡較亮的那一半。</summary>
+    /// <remarks>
+    /// 留下物件裡較亮的那一半。原理：亮度在中間時留下整個物件。
+    /// 用途：取出物件裡偏亮的那一半。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.bright_half (Region, Image, Half)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>較亮的那一半。</returns>
+    public static Region[] BrightHalf(Region region, ImageBuffer image) =>
+        BrightHalf(new[] { region }, image);
+
+    /// <summary>留下物件裡較暗的那一半。</summary>
+    /// <remarks>
+    /// 留下物件裡較暗的那一半。原理：和 bright_half 相反的那一側。亮度在中間時同樣留下整個物件。切開後沒有像素的物件會略過。
+    /// 用途：取出物件裡偏暗的那一半。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.dark_half (Region, Image, Half)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件較暗的那一半。</returns>
+    public static Region[] DarkHalf(IReadOnlyList<Region> regions, ImageBuffer image) =>
+        GrayHalfSet(regions, image, true);
+
+    /// <summary>留下物件裡較暗的那一半。</summary>
+    /// <remarks>
+    /// 留下物件裡較暗的那一半。原理：亮度在中間時留下整個物件。
+    /// 用途：取出物件裡偏暗的那一半。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.dark_half (Region, Image, Half)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>較暗的那一半。</returns>
+    public static Region[] DarkHalf(Region region, ImageBuffer image) =>
+        DarkHalf(new[] { region }, image);
+
+    /// <summary>留下亮部在某一側的物件。</summary>
+    /// <remarks>
+    /// 留下亮部在某一側的物件。原理：Side 只接受 right、left、below、above 或 center，大小寫不拘。MinShift 不能是負的。right 這類方向要側邊相同，而且距離加上 1e-9 仍達到 MinShift。center 則是距離小於 MinShift 加 1e-9。留下的是原來的物件。沒有物件會失敗。
+    /// 用途：依亮部位置篩選物件。用法：給物件、影像、側邊與最小偏移。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_bright (Region, Image, Selected, 'right', 1)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="side">right、left、below、above 或 center。</param>
+    /// <param name="minShift">方向側至少要偏這麼遠；center 則是不能超過。</param>
+    /// <returns>符合條件的原來物件。</returns>
+    public static Region[] SelectBright(IReadOnlyList<Region> regions, ImageBuffer image, string side, double minShift)
+    {
+        GrayFactSet facts = GrayFactSet.Build(regions, image);
+        string kind = FeatureToken(side);
+        if (kind != "right" && kind != "left" && kind != "below" && kind != "above" && kind != "center")
+            throw new ArgumentException("Side 只能是 right、left、below、above 或 center");
+        if (!(minShift >= 0) || double.IsNaN(minShift) || double.IsInfinity(minShift))
+            throw new ArgumentException("MinShift 不能是負的");
+        var kept = new List<Region>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            bool matched = kind == "center"
+                ? facts.Distance[i] < minShift + 1e-9
+                : facts.Side[i] == kind && facts.Distance[i] + 1e-9 >= minShift;
+            if (matched)
+                kept.Add(regions[i]);
+        }
+        return kept.ToArray();
+    }
+
+    /// <summary>留下亮部在某一側的物件。</summary>
+    /// <remarks>
+    /// 留下亮部在某一側的物件。原理：center 看偏移是否小於 MinShift。
+    /// 用途：依亮部位置篩選物件。用法：給物件、影像、側邊與最小偏移。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_bright (Region, Image, Selected, 'right', 1)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="side">側邊名稱。</param>
+    /// <param name="minShift">最小偏移。</param>
+    /// <returns>符合條件的物件。</returns>
+    public static Region[] SelectBright(Region region, ImageBuffer image, string side, double minShift) =>
+        SelectBright(new[] { region }, image, side, minShift);
+
+    /// <summary>邊緣內外側差多少灰階。</summary>
+    /// <remarks>
+    /// 邊緣內外側差多少灰階。原理：用 3×3 全 1 結構元素做侵蝕與膨脹，邊界對齊 OpenCV 預設：侵蝕時圖外當前景，膨脹時圖外當背景。內圈是物件像素且侵蝕後消失的點，外圈是不屬於物件但膨脹後被蓋到的點。對比是內圈平均減外圈平均。正的表示物件比較亮。內圈是空的時候改用整個物件的平均。物件貼滿影像、沒有外圈會失敗。彩色先轉成亮度。
+    /// 用途：看物件邊緣內外差多少灰階。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.edge_contrast (Region, Image, Contrast)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件的內外圈灰階差。</returns>
+    public static double[] EdgeContrast(IReadOnlyList<Region> regions, ImageBuffer image) =>
+        EdgeContrastSet(regions, image, false);
+
+    /// <summary>邊緣內外側差多少灰階。</summary>
+    /// <remarks>
+    /// 邊緣內外側差多少灰階。原理：內圈平均減外圈平均。
+    /// 用途：看物件邊緣內外差多少灰階。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.edge_contrast (Region, Image, Contrast)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>內外圈灰階差。</returns>
+    public static double[] EdgeContrast(Region region, ImageBuffer image) =>
+        EdgeContrast(new[] { region }, image);
+
+    /// <summary>邊緣有多清楚。</summary>
+    /// <remarks>
+    /// 邊緣有多清楚。原理：內外圈灰階差的絕對值。0 是邊界兩邊一樣。
+    /// 用途：看邊緣清楚程度，不管哪一邊比較亮。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.edge_abs (Region, Image, Contrast)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件的灰階差絕對值。</returns>
+    public static double[] EdgeAbs(IReadOnlyList<Region> regions, ImageBuffer image) =>
+        EdgeContrastSet(regions, image, true);
+
+    /// <summary>邊緣有多清楚。</summary>
+    /// <remarks>
+    /// 邊緣有多清楚。原理：只看差多少，不管正負。
+    /// 用途：看邊緣清楚程度，不管哪一邊比較亮。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.edge_abs (Region, Image, Contrast)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>灰階差絕對值。</returns>
+    public static double[] EdgeAbs(Region region, ImageBuffer image) =>
+        EdgeAbs(new[] { region }, image);
+
+    static Region[] GrayHalfSet(IReadOnlyList<Region> regions, ImageBuffer image, bool dark)
+    {
+        byte[] gray = GrayImageBytes(regions, image);
+        var kept = new List<Region>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            Region half;
+            int capacity = region.Width * region.Height;
+            var rows = new int[capacity];
+            var columns = new int[capacity];
+            var lengths = new int[capacity];
+            int code = NativeCore.GrayHalfNative(gray, region, dark, rows, columns, lengths, out int count);
+            if (code == -99)
+            {
+                code = GrayHalfManaged(gray, region, dark, out half);
+                if (code == 1)
+                    throw new ArgumentException($"第 {i + 1} 個物件是空的");
+                if (half.Area > 0)
+                    kept.Add(half);
+                continue;
+            }
+            if (code == 1)
+                throw new ArgumentException($"第 {i + 1} 個物件是空的");
+            if (code != 0)
+                throw new ArgumentException("無法切開亮暗半邊");
+            if (count > 0)
+            {
+                Array.Resize(ref rows, count);
+                Array.Resize(ref columns, count);
+                Array.Resize(ref lengths, count);
+                kept.Add(new Region(region.Width, region.Height, rows, columns, lengths));
+            }
+        }
+        return kept.ToArray();
+    }
+
+    static double[] EdgeContrastSet(IReadOnlyList<Region> regions, ImageBuffer image, bool absolute)
+    {
+        byte[] gray = GrayImageBytes(regions, image);
+        var values = new double[regions.Count];
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            int code = NativeCore.EdgeContrastNative(gray, region, out double contrast);
+            if (code == -99)
+                code = EdgeContrastManaged(gray, region, out contrast);
+            if (code == 1)
+                throw new ArgumentException($"第 {i + 1} 個物件是空的");
+            if (code == 2)
+                throw new ArgumentException($"第 {i + 1} 個物件貼滿影像，沒有外側可比較");
+            if (code != 0)
+                throw new ArgumentException("無法計算邊緣對比");
+            values[i] = absolute ? Math.Abs(contrast) : contrast;
+        }
+        return values;
+    }
+
+    static byte[] GrayImageBytes(IReadOnlyList<Region> regions, ImageBuffer image)
+    {
+        if (regions == null)
+            throw new ArgumentNullException(nameof(regions));
+        if (image == null)
+            throw new ArgumentNullException(nameof(image));
+        if (regions.Count == 0)
+            throw new ArgumentException("區域是空的");
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            if (region.Width != image.Width || region.Height != image.Height)
+                throw new ArgumentException("區域和影像的尺寸要相同");
+        }
+        return image.GrayBytes();
+    }
+
+    sealed class GrayFactSet
+    {
+        public double[] DRow = Array.Empty<double>();
+        public double[] DColumn = Array.Empty<double>();
+        public double[] Distance = Array.Empty<double>();
+        public double[] Balance = Array.Empty<double>();
+        public double[] Phi = Array.Empty<double>();
+        public string[] Side = Array.Empty<string>();
+
+        public static GrayFactSet Build(IReadOnlyList<Region> regions, ImageBuffer image)
+        {
+            byte[] gray = GrayImageBytes(regions, image);
+            var facts = new GrayFactSet
+            {
+                DRow = new double[regions.Count],
+                DColumn = new double[regions.Count],
+                Distance = new double[regions.Count],
+                Balance = new double[regions.Count],
+                Phi = new double[regions.Count],
+                Side = new string[regions.Count],
+            };
+            for (int i = 0; i < regions.Count; i++)
+            {
+                Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+                int code = NativeCore.GrayFactsNative(
+                    gray, region,
+                    out double drow, out double dcol, out double distance, out double balance, out double phi,
+                    out int side, out _, out _);
+                if (code == -99)
+                    code = GrayFactsManaged(gray, region, out drow, out dcol, out distance, out balance, out phi, out side, out _, out _);
+                if (code == 1)
+                    throw new ArgumentException($"第 {i + 1} 個物件是空的");
+                if (code != 0)
+                    throw new ArgumentException("無法計算亮度偏移");
+                facts.DRow[i] = drow;
+                facts.DColumn[i] = dcol;
+                facts.Distance[i] = distance;
+                facts.Balance[i] = balance;
+                facts.Phi[i] = phi;
+                facts.Side[i] = GraySideNames[side];
+            }
+            return facts;
+        }
+    }
 }

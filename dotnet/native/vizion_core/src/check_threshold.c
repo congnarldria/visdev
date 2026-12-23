@@ -245,5 +245,11 @@ int main(void)
         return 1;
     }
     printf("特徵排名自我檢查通過\n");
+    code = vizion_feature_gray_selftest();
+    if (code != 0) {
+        fprintf(stderr, "特徵灰階自我檢查失敗 %d\n", code);
+        return 1;
+    }
+    printf("特徵灰階自我檢查通過\n");
     return 0;
 }
