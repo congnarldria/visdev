@@ -204,6 +204,54 @@ public static class NativeCore
         int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_affine(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height,
+        double m00, double m01, double m02, double m10, double m11, double m12,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_clip(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, int row1, int column1, int row2, int column2,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_fill_polygon(
+        double[] rows, double[] columns, int count,
+        int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_gen_rect2(
+        double row, double column, double phi, double length1, double length2,
+        int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_gen_ellipse(
+        double row, double column, double phi, double radius1, double radius2,
+        int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_enumerate_points(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int[]? outRows, int[]? outColumns, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_from_points(
+        int[] rows, int[] columns, int count,
+        int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_shape_trans(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, int mode,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_gray_rect(byte[] source, byte[] destination, int width, int height, int maskHeight, int maskWidth, int dilate);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3038,4 +3086,91 @@ public static class NativeCore
             return false;
         }
     }
+
+    delegate int RegionRunsQuery(int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    static bool TryRegionRuns(RegionRunsQuery query, int width, int height, out Region region)
+    {
+        region = new Region(width, height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = query(null, null, null, 0, out int count);
+            if (code != 0)
+                return false;
+            if (count == 0)
+                return true;
+            var outRows = new int[count];
+            var outColumns = new int[count];
+            var outLengths = new int[count];
+            code = query(outRows, outColumns, outLengths, count, out int written);
+            if (code != 0 || written != count)
+                return false;
+            region = new Region(width, height, outRows, outColumns, outLengths);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionAffine(Region region, double m00, double m01, double m02, double m10, double m11, double m12, out Region transformed)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_affine(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height,
+            m00, m01, m02, m10, m11, m12, r, c, l, cap, out written), region.Width, region.Height, out transformed);
+
+    public static bool TryRegionClip(Region region, int row1, int column1, int row2, int column2, out Region clipped)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_clip(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, row1, column1, row2, column2, r, c, l, cap, out written), region.Width, region.Height, out clipped);
+
+    public static bool TryRegionFillPolygon(double[] rows, double[] columns, int width, int height, out Region region)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_fill_polygon(rows, columns, rows.Length, width, height, r, c, l, cap, out written), width, height, out region);
+
+    public static bool TryRegionGenRect2(double row, double column, double phi, double length1, double length2, int width, int height, out Region region)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_gen_rect2(row, column, phi, length1, length2, width, height, r, c, l, cap, out written), width, height, out region);
+
+    public static bool TryRegionGenEllipse(double row, double column, double phi, double radius1, double radius2, int width, int height, out Region region)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_gen_ellipse(row, column, phi, radius1, radius2, width, height, r, c, l, cap, out written), width, height, out region);
+
+    public static bool TryRegionEnumeratePoints(Region region, out int[] rows, out int[] columns)
+    {
+        rows = Array.Empty<int>();
+        columns = Array.Empty<int>();
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = vizion_region_enumerate_points(region.Rows, region.Columns, region.Lengths, region.Rows.Length, null, null, 0, out int count);
+            if (code != 0)
+                return false;
+            if (count == 0)
+                return true;
+            rows = new int[count];
+            columns = new int[count];
+            code = vizion_region_enumerate_points(region.Rows, region.Columns, region.Lengths, region.Rows.Length, rows, columns, count, out int written);
+            if (code != 0 || written != count)
+                return false;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionFromPoints(int[] rows, int[] columns, int width, int height, out Region region)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_from_points(rows, columns, rows.Length, width, height, r, c, l, cap, out written), width, height, out region);
+
+    public static bool TryRegionShapeTrans(Region region, int mode, out Region shaped)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_shape_trans(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, mode, r, c, l, cap, out written), region.Width, region.Height, out shaped);
 }

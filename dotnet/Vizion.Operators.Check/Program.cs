@@ -2202,6 +2202,7 @@ static void MorphNativeCheck()
     if (painted.Pixels[3 * 9 + 3] != 220 || painted.Pixels[0] != 0)
         throw new InvalidOperationException("paint_region 和預期不同");
     CompareRegionXform(block);
+    CompareRegionGeom(block);
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -2236,6 +2237,24 @@ static void CompareRegionXform(Region block)
     var relative = Operators.CropDomainRel(image, 1, 1, 1, 1);
     if (relative.Width != 4 || relative.Height != 3 || relative.Pixels[0] != 8)
         throw new InvalidOperationException("crop_domain_rel 和預期不同");
+}
+
+static void CompareRegionGeom(Region block)
+{
+    bool previous = NativeCore.UseNative;
+    double[] identity = { 1, 0, 0, 0, 1, 0 };
+    NativeCore.UseNative = false;
+    Region[] managedAffine = Operators.AffineTransRegion(new[] { block }, identity, "nearest_neighbor");
+    Region[] managedClip = Operators.ClipRegion(new[] { block }, 2, 2, 4, 6);
+    Region managedPoints = Operators.GenRegionPoints(new[] { 3, 3 }, new[] { 4, 5 });
+    NativeCore.UseNative = true;
+    Region[] nativeAffine = Operators.AffineTransRegion(new[] { block }, identity, "nearest_neighbor");
+    Region[] nativeClip = Operators.ClipRegion(new[] { block }, 2, 2, 4, 6);
+    Region nativePoints = Operators.GenRegionPoints(new[] { 3, 3 }, new[] { 4, 5 });
+    NativeCore.UseNative = previous;
+    SameRegion(managedAffine[0], nativeAffine[0], "仿射後備");
+    SameRegion(managedClip[0], nativeClip[0], "裁切後備");
+    SameRegion(managedPoints, nativePoints, "點區域後備");
 }
 
 static void CompareRegionGenCircle(ImageBuffer canvas)

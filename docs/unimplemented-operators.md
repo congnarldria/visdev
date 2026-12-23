@@ -2,10 +2,10 @@
 
 目錄共 1195 個，和 `dotnet/Photonix/operators.json` 同一份。Python 引擎裡每個都有函式。
 這裡的「還沒實作」是指 Photonix 執行到該行會停下來，訊息是「還沒接上這個算子」。
-已接上的 239 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
+已接上的 249 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
 `tuple_is_serializable` 是在問 tuple 能不能序列化，不是序列埠，所以留在 Tuple。
 
-還沒接上、且與硬體無關：929 個。排除的硬體算子：27 個。
+還沒接上、且與硬體無關：919 個。排除的硬體算子：27 個。
 
 ## 數量
 
@@ -17,7 +17,7 @@
 | 幾何 | 57 |
 | 分割 | 3 |
 | 形態學 | 0 |
-| 區域 | 186 |
+| 區域 | 176 |
 | 特徵 | 100 |
 | 輪廓 | 91 |
 | 量測 | 64 |
@@ -31,7 +31,7 @@
 | 顯示 | 10 |
 | 矩陣 | 65 |
 | Tuple | 148 |
-| 合計 | 929 |
+| 合計 | 919 |
 
 ## 已接上，不列入
 
@@ -274,6 +274,16 @@
 - Vizion.move_region
 - Vizion.mirror_region
 - Vizion.zoom_region
+- Vizion.affine_trans_region
+- Vizion.shape_trans
+- Vizion.sort_region
+- Vizion.clip_region
+- Vizion.gen_rectangle2
+- Vizion.gen_ellipse
+- Vizion.get_region_points
+- Vizion.gen_region_polygon
+- Vizion.partition_rectangle
+- Vizion.gen_region_points
 
 ## 排除的硬體
 
@@ -425,18 +435,8 @@
 - Vizion.watersheds
 - Vizion.watersheds_threshold
 
-### 區域（186）
+### 區域（176）
 
-- Vizion.affine_trans_region
-- Vizion.shape_trans
-- Vizion.sort_region
-- Vizion.clip_region
-- Vizion.gen_rectangle2
-- Vizion.gen_ellipse
-- Vizion.get_region_points
-- Vizion.gen_region_polygon
-- Vizion.partition_rectangle
-- Vizion.gen_region_points
 - Vizion.gen_region_line
 - Vizion.test_region_point
 - Vizion.get_region_contour

@@ -122,6 +122,56 @@ VIZION_EXPORT int VIZION_CALL vizion_region_zoom(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_xform_selftest(void);
 
+/* 仿射最近鄰轉換區域行程，畫布大小不變。hom 為六個仿射係數。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_affine(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    double m00, double m01, double m02, double m10, double m11, double m12,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 矩形裁切行程。座標含頭含尾。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_clip(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int row1, int column1, int row2, int column2,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 多邊形頂點填滿區域。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_fill_polygon(
+    const double* rows, const double* columns, int count,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 旋轉矩形。角度弳度，兩半軸非負。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_gen_rect2(
+    double row, double column, double phi, double length1, double length2,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 實心橢圓，半軸須大於 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_gen_ellipse(
+    double row, double column, double phi, double radius1, double radius2,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 依列再行列出前景像素。out 傳 NULL 時只回傳點數。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_enumerate_points(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int* out_rows, int* out_columns, int capacity, int* written);
+
+/* 離散點收成區域。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_from_points(
+    const int* rows, const int* columns, int count,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* mode 0 rectangle1、1 convex、2 outer_circle、3 inner_circle、4 rectangle2、5 ellipse。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_shape_trans(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int mode,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_geom_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */

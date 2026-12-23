@@ -1681,6 +1681,78 @@ sealed class ProgramRun
                 Set(args[1], zoomed);
                 Show(zoomed);
                 return;
+            case "affine_trans_region":
+                Need(args, 4);
+                Region[] affined = Operators.AffineTransRegion(RegionsOf(args[0]), NumList(args[2]), Word(args[3]));
+                Set(args[1], affined);
+                Show(affined);
+                return;
+            case "shape_trans":
+                Need(args, 3);
+                Region[] shaped = Operators.ShapeTrans(RegionsOf(args[0]), Word(args[2]));
+                Set(args[1], shaped);
+                Show(shaped);
+                return;
+            case "sort_region":
+                Need(args, 5);
+                Region[] sorted = Operators.SortRegion(RegionsOf(args[0]), Word(args[2]), Word(args[3]), Word(args[4]));
+                Set(args[1], sorted);
+                Show(sorted);
+                return;
+            case "clip_region":
+                Need(args, 6);
+                Region[] clipped = Operators.ClipRegion(RegionsOf(args[0]), IntOf(args[2]), IntOf(args[3]), IntOf(args[4]), IntOf(args[5]));
+                Set(args[1], clipped);
+                Show(clipped);
+                return;
+            case "gen_rectangle2":
+                Need(args, 6);
+                var rect2 = Image != null
+                    ? Operators.GenRectangle2(Image, Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]))
+                    : Operators.GenRectangle2(Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]));
+                Set(args[0], rect2);
+                Show(rect2);
+                return;
+            case "gen_ellipse":
+                Need(args, 6);
+                var ellipse = Image != null
+                    ? Operators.GenEllipse(Image, Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]))
+                    : Operators.GenEllipse(Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]));
+                Set(args[0], ellipse);
+                Show(ellipse);
+                return;
+            case "get_region_points":
+                Need(args, 3);
+                Operators.GetRegionPoints(RegionOf(args[0]), out int[] pointRows, out int[] pointColumns);
+                Set(args[1], pointRows.Select(item => (double)item).ToArray());
+                Set(args[2], pointColumns.Select(item => (double)item).ToArray());
+                return;
+            case "gen_region_polygon":
+                Need(args, 3);
+                double[] polygonRows = NumList(args[1]);
+                double[] polygonColumns = NumList(args[2]);
+                var polygonRegion = Image != null
+                    ? Operators.GenRegionPolygon(Image, polygonRows, polygonColumns)
+                    : Operators.GenRegionPolygon(polygonRows, polygonColumns);
+                Set(args[0], polygonRegion);
+                Show(polygonRegion);
+                return;
+            case "partition_rectangle":
+                Need(args, 4);
+                Region[] parts = Operators.PartitionRectangle(RegionsOf(args[0]), IntOf(args[2]), IntOf(args[3]));
+                Set(args[1], parts);
+                Show(parts);
+                return;
+            case "gen_region_points":
+                Need(args, 3);
+                int[] seedRows = NumList(args[1]).Select(item => (int)Math.Round(item)).ToArray();
+                int[] seedColumns = NumList(args[2]).Select(item => (int)Math.Round(item)).ToArray();
+                var pointRegion = Image != null
+                    ? Operators.GenRegionPoints(Image, seedRows, seedColumns)
+                    : Operators.GenRegionPoints(seedRows, seedColumns);
+                Set(args[0], pointRegion);
+                Show(pointRegion);
+                return;
             case "difference":
                 Need(args, 3);
                 var diff = Operators.Difference(RegionOf(args[0]), RegionOf(args[1]));
