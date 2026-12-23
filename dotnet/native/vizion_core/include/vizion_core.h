@@ -632,6 +632,24 @@ VIZION_EXPORT int VIZION_CALL vizion_region_grid_label(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_grid_selftest(void);
 
+/* 每個物件的橫條數、直條數、最長高度、最長寬度與空隙次數。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_stripe_facts(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height,
+    int* row_runs, int* col_runs, int* longest_rows, int* longest_cols,
+    int* row_gaps, int* col_gaps);
+
+/* 留下最長的橫條或直條，一樣長時留上面或左邊，空白不補。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_stripe_keep(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, int direction,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written,
+    int* out_offsets, int* out_counts, int piece_cap, int* pieces);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_stripe_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */

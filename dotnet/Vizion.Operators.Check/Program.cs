@@ -677,6 +677,7 @@ static void SelfTest()
     CompareRegionMatch();
     CompareRegionAlign();
     CompareRegionGrid();
+    CompareRegionStripe();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2233,6 +2234,7 @@ static void MorphNativeCheck()
     CompareRegionMatch();
     CompareRegionAlign();
     CompareRegionGrid();
+    CompareRegionStripe();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -4536,6 +4538,154 @@ static void CompareRegionGrid()
     try
     {
         Operators.GridSize(new[] { a, SplitRect(40, 20, 0, 0, 3, 3) }, 0, out _, out _);
+        throw new InvalidOperationException("尺寸不同應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+}
+
+static void CompareRegionStripe()
+{
+    var bars = Operators.Union(new[]
+    {
+        SplitRect(80, 60, 10, 10, 12, 29),
+        SplitRect(80, 60, 17, 10, 19, 29),
+        SplitRect(80, 60, 24, 10, 29, 29),
+    });
+    var verts = Operators.Union(new[]
+    {
+        SplitRect(80, 60, 40, 10, 54, 13),
+        SplitRect(80, 60, 40, 17, 54, 20),
+        SplitRect(80, 60, 40, 24, 54, 29),
+    });
+    var solid = SplitRect(80, 60, 10, 40, 19, 49);
+    Region[] parts = { bars, verts, solid };
+    var pixel = new Region(8, 8, new[] { 3 }, new[] { 3 }, new[] { 1 });
+    var line = new Region(10, 10, new[] { 4 }, new[] { 2 }, new[] { 6 });
+    var split = new Region(12, 8, new[] { 3, 3 }, new[] { 1, 8 }, new[] { 2, 3 });
+    var tieTop = SplitRect(12, 12, 1, 1, 2, 3);
+    var tieBottom = SplitRect(12, 12, 6, 1, 7, 3);
+    var tie = Operators.Union(new[] { tieTop, tieBottom });
+    var empty = new Region(80, 60, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    double[] managedRow = Operators.RowRuns(parts);
+    double[] managedCol = Operators.ColRuns(parts);
+    double[] managedLongRow = Operators.LongestRows(parts);
+    double[] managedLongCol = Operators.LongestCols(parts);
+    double[] managedRowGap = Operators.RowGaps(parts);
+    double[] managedColGap = Operators.ColGaps(parts);
+    Region[] managedRow3 = Operators.SelectStripes(parts, "row", 3);
+    Region[] managedCol3 = Operators.SelectStripes(parts, "column", 3);
+    Region[] managedRowStripe = Operators.StripeRegion(parts, "row");
+    Region[] managedColStripe = Operators.StripeRegion(parts, "column");
+    NativeCore.UseNative = true;
+    double[] nativeRow = Operators.RowRuns(parts);
+    double[] nativeCol = Operators.ColRuns(parts);
+    double[] nativeLongRow = Operators.LongestRows(parts);
+    double[] nativeLongCol = Operators.LongestCols(parts);
+    double[] nativeRowGap = Operators.RowGaps(parts);
+    double[] nativeColGap = Operators.ColGaps(parts);
+    Region[] nativeRow3 = Operators.SelectStripes(parts, "row", 3);
+    Region[] nativeCol3 = Operators.SelectStripes(parts, "column", 3);
+    Region[] nativeRowStripe = Operators.StripeRegion(parts, "row");
+    Region[] nativeColStripe = Operators.StripeRegion(parts, "column");
+    NativeCore.UseNative = previous;
+    if (!managedRow.SequenceEqual(nativeRow) || !managedCol.SequenceEqual(nativeCol) || !managedLongRow.SequenceEqual(nativeLongRow) || !managedLongCol.SequenceEqual(nativeLongCol) || !managedRowGap.SequenceEqual(nativeRowGap) || !managedColGap.SequenceEqual(nativeColGap))
+        throw new InvalidOperationException("條帶數字和後備不同");
+    SameObjects(managedRow3, nativeRow3, "橫條篩選後備");
+    SameObjects(managedCol3, nativeCol3, "直條篩選後備");
+    SameObjects(managedRowStripe, nativeRowStripe, "最長橫條後備");
+    SameObjects(managedColStripe, nativeColStripe, "最長直條後備");
+    if (nativeRow[0] != 3 || nativeRow[1] != 1 || nativeRow[2] != 1)
+        throw new InvalidOperationException("橫條數和 Python 不同");
+    if (nativeCol[0] != 1 || nativeCol[1] != 3 || nativeCol[2] != 1)
+        throw new InvalidOperationException("直條數和 Python 不同");
+    if (nativeLongRow[0] != 6 || nativeLongRow[1] != 15 || nativeLongRow[2] != 10)
+        throw new InvalidOperationException("最長橫條和 Python 不同");
+    if (nativeLongCol[0] != 20 || nativeLongCol[1] != 6 || nativeLongCol[2] != 10)
+        throw new InvalidOperationException("最長直條和 Python 不同");
+    if (nativeRowGap[0] != 2 || nativeRowGap[1] != 0 || nativeColGap[1] != 2 || nativeColGap[2] != 0)
+        throw new InvalidOperationException("空隙次數和 Python 不同");
+    if (nativeRow3.Length != 1 || nativeRow3[0].Area != 240)
+        throw new InvalidOperationException("正好 3 條橫的和 Python 不同");
+    var row3Center = Operators.AreaCenterOf(nativeRow3);
+    if (Math.Abs(row3Center[0].Row - 20.5) > 1e-9 || Math.Abs(row3Center[0].Column - 19.5) > 1e-9)
+        throw new InvalidOperationException("留下的橫條物件和 Python 不同");
+    if (nativeCol3.Length != 1 || nativeCol3[0].Area != 210)
+        throw new InvalidOperationException("正好 3 條直的和 Python 不同");
+    var thick = Operators.AreaCenterOf(nativeRowStripe[0]);
+    if (nativeRowStripe[0].Area != 120 || Math.Abs(thick[0].Row - 26.5) > 1e-9 || Math.Abs(thick[0].Column - 19.5) > 1e-9)
+        throw new InvalidOperationException("最長橫條和 Python 不同");
+    var wide = Operators.AreaCenterOf(nativeColStripe[1]);
+    if (nativeColStripe[1].Area != 90 || Math.Abs(wide[0].Row - 47) > 1e-9 || Math.Abs(wide[0].Column - 26.5) > 1e-9)
+        throw new InvalidOperationException("最長直條和 Python 不同");
+    if (Operators.RowRuns(pixel)[0] != 1 || Operators.ColRuns(pixel)[0] != 1 || Operators.RowGaps(pixel)[0] != 0)
+        throw new InvalidOperationException("單點應是 1 條、0 個空隙");
+    if (Operators.LongestRows(line)[0] != 1 || Operators.LongestCols(line)[0] != 6)
+        throw new InvalidOperationException("細線的最長條和預期不同");
+    if (Operators.RowRuns(split)[0] != 1 || Operators.ColRuns(split)[0] != 2 || Operators.LongestCols(split)[0] != 3)
+        throw new InvalidOperationException("同一列左右分開仍應是一條橫的");
+    Region[] tieStripe = Operators.StripeRegion(new[] { tie }, "row");
+    if (tieStripe.Length != 1 || tieStripe[0].Rows[0] != 1)
+        throw new InvalidOperationException("一樣高時應留上面那一條");
+    if (Operators.SelectStripes(parts, "ROW", 1.5).Length != 0)
+        throw new InvalidOperationException("1.5 應依 Python round 取偶數成 2");
+    var clipped = MatchRuns(80, 60, new[] { -1, 10, 11, 12, 60 }, new[] { 0, 10, 10, 10, 0 }, new[] { 4, 20, 20, 20, 4 });
+    if (Operators.RowRuns(clipped)[0] != 1 || Operators.LongestRows(clipped)[0] != 3 || Operators.LongestCols(clipped)[0] != 20)
+        throw new InvalidOperationException("越界行程裁切後仍應能量條帶");
+    try
+    {
+        Operators.RowRuns(Array.Empty<Region>());
+        throw new InvalidOperationException("空清單應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.RowRuns(empty);
+        throw new InvalidOperationException("空物件應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectStripes(parts, "row", 0);
+        throw new InvalidOperationException("Count 0 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectStripes(parts, "diag", 1);
+        throw new InvalidOperationException("無效 Direction 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectStripes(parts, "row", double.NaN);
+        throw new InvalidOperationException("NaN 的 Count 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.StripeRegion(parts, "spin");
+        throw new InvalidOperationException("無效 Direction 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.RowRuns(new[] { bars, SplitRect(40, 20, 0, 0, 3, 3) });
         throw new InvalidOperationException("尺寸不同應失敗");
     }
     catch (ArgumentException)

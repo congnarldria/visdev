@@ -2470,6 +2470,42 @@ sealed class ProgramRun
                 Set(args[1], gridLabel);
                 Image = gridLabel;
                 return;
+            case "row_runs":
+                Need(args, 2);
+                Set(args[1], Operators.RowRuns(RegionsOf(args[0])));
+                return;
+            case "col_runs":
+                Need(args, 2);
+                Set(args[1], Operators.ColRuns(RegionsOf(args[0])));
+                return;
+            case "longest_rows":
+                Need(args, 2);
+                Set(args[1], Operators.LongestRows(RegionsOf(args[0])));
+                return;
+            case "longest_cols":
+                Need(args, 2);
+                Set(args[1], Operators.LongestCols(RegionsOf(args[0])));
+                return;
+            case "row_gaps":
+                Need(args, 2);
+                Set(args[1], Operators.RowGaps(RegionsOf(args[0])));
+                return;
+            case "col_gaps":
+                Need(args, 2);
+                Set(args[1], Operators.ColGaps(RegionsOf(args[0])));
+                return;
+            case "select_stripes":
+                Need(args, 4);
+                Region[] stripeSelected = Operators.SelectStripes(RegionsOf(args[0]), Word(args[2]), Num(args[3]));
+                Set(args[1], stripeSelected);
+                Show(stripeSelected);
+                return;
+            case "stripe_region":
+                Need(args, 2);
+                Region[] stripeKept = Operators.StripeRegion(RegionsOf(args[0]), args.Length > 2 ? Word(args[2]) : "row");
+                Set(args[1], stripeKept);
+                Show(stripeKept);
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;

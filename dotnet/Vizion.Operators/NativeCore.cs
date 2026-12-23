@@ -627,6 +627,22 @@ public static class NativeCore
         int width, int height, double gap, byte[] label);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_stripe_facts(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height,
+        int[] rowRuns, int[] colRuns, int[] longestRows, int[] longestCols,
+        int[] rowGaps, int[] colGaps);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_stripe_keep(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height, int direction,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written,
+        int[]? outOffsets, int[]? outCounts, int pieceCap, out int pieces);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_nesting(
         int[] rows, int[] columns, int[] lengths, int runCount,
         int[] offsets, int[] counts, int objects,
@@ -4968,6 +4984,89 @@ public static class NativeCore
             return false;
         }
         catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool TryRegionStripeFacts(IReadOnlyList<Region> regions, out Operators.StripeFacts facts)
+    {
+        facts = new Operators.StripeFacts();
+        if (!IsLoaded || !UseNative || regions == null || regions.Count == 0)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            int objects = regions.Count;
+            var rowRuns = new int[objects];
+            var colRuns = new int[objects];
+            var longestRows = new int[objects];
+            var longestCols = new int[objects];
+            var rowGaps = new int[objects];
+            var colGaps = new int[objects];
+            int code = vizion_region_stripe_facts(
+                rows, columns, lengths, rows.Length, offsets, counts, objects,
+                regions[0].Width, regions[0].Height,
+                rowRuns, colRuns, longestRows, longestCols, rowGaps, colGaps);
+            if (code != 0)
+                return false;
+            facts.RowRuns = rowRuns;
+            facts.ColRuns = colRuns;
+            facts.LongestRows = longestRows;
+            facts.LongestCols = longestCols;
+            facts.RowGaps = rowGaps;
+            facts.ColGaps = colGaps;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool TryRegionStripeKeep(IReadOnlyList<Region> regions, int direction, out Region[] stripes)
+    {
+        stripes = Array.Empty<Region>();
+        if (!IsLoaded || !UseNative || regions == null || regions.Count == 0)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            int code = vizion_region_stripe_keep(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                regions[0].Width, regions[0].Height, direction,
+                null, null, null, 0, out int written, null, null, 0, out int pieces);
+            if (code != 0 || written < 0 || pieces < 0)
+                return false;
+            var outRows = new int[Math.Max(written, 1)];
+            var outColumns = new int[Math.Max(written, 1)];
+            var outLengths = new int[Math.Max(written, 1)];
+            var outOffsets = new int[Math.Max(pieces, 1)];
+            var outCounts = new int[Math.Max(pieces, 1)];
+            code = vizion_region_stripe_keep(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                regions[0].Width, regions[0].Height, direction,
+                outRows, outColumns, outLengths, written, out int filled, outOffsets, outCounts, pieces, out int filledPieces);
+            if (code != 0 || filled != written || filledPieces != pieces)
+                return false;
+            stripes = pieces == 0 ? Array.Empty<Region>() : AlignPieces(regions[0].Width, regions[0].Height, outRows, outColumns, outLengths, outOffsets, outCounts, written, pieces);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException)
         {
             return false;
         }
