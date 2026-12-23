@@ -2948,6 +2948,100 @@ sealed class ProgramRun
             case "dev_set_draw":
                 Operators.DevSetDraw();
                 return;
+            case "gauge_point":
+            {
+                string[] filled = FillGauge(args, 10, 14, 4, "1", "8", "'all'", "'best'");
+                var point = Operators.GaugePoint(ImageOf(filled[0]), Num(filled[2]), Num(filled[3]), Num(filled[4]), Num(filled[5]), Num(filled[6]), Num(filled[7]), Word(filled[8]), Word(filled[9]));
+                Set(filled[1], point.Cross);
+                Set(filled[10], point.Hits.Select(hit => hit.Row).ToArray());
+                Set(filled[11], point.Hits.Select(hit => hit.Column).ToArray());
+                Set(filled[12], point.Hits.Select(hit => hit.Amplitude).ToArray());
+                Set(filled[13], point.Hits.Select(hit => hit.Distance).ToArray());
+                ShowEdges(point.Cross);
+                return;
+            }
+            case "gauge_line":
+            {
+                string[] filled = FillGauge(args, 13, 17, 6, "1", "8", "'all'", "'best'");
+                var line = Operators.GaugeLine(ImageOf(filled[0]), Num(filled[2]), Num(filled[3]), Num(filled[4]), Num(filled[5]), Num(filled[6]), Num(filled[7]), Num(filled[8]), Word(filled[9]), Word(filled[10]));
+                Set(filled[1], new[] { line.Contour });
+                Set(filled[11], line.Row1);
+                Set(filled[12], line.Column1);
+                Set(filled[13], line.Row2);
+                Set(filled[14], line.Column2);
+                Set(filled[15], line.Angle);
+                Set(filled[16], (double)line.Used);
+                ShowEdges(new[] { line.Contour });
+                return;
+            }
+            case "gauge_circle":
+            {
+                string[] filled = FillGauge(args, 10, 14, 4, "1", "8", "'all'", "'best'");
+                var circle = Operators.GaugeCircle(ImageOf(filled[0]), Num(filled[2]), Num(filled[3]), Num(filled[4]), Num(filled[5]), Num(filled[6]), Num(filled[7]), Word(filled[8]), Word(filled[9]));
+                Set(filled[1], new[] { circle.Contour });
+                Set(filled[10], circle.Row);
+                Set(filled[11], circle.Column);
+                Set(filled[12], circle.Radius);
+                Set(filled[13], (double)circle.Used);
+                ShowEdges(new[] { circle.Contour });
+                return;
+            }
+            case "gauge_rectangle":
+            {
+                string[] filled = FillGauge(args, 14, 18, 6, "1", "8", "'all'", "'best'");
+                var rect = Operators.GaugeRectangle(ImageOf(filled[0]), Num(filled[2]), Num(filled[3]), Num(filled[4]), Num(filled[5]), Num(filled[6]), Num(filled[7]), Num(filled[8]), Num(filled[9]), Word(filled[10]), Word(filled[11]));
+                Set(filled[1], new[] { rect.Contour });
+                Set(filled[12], rect.Row);
+                Set(filled[13], rect.Column);
+                Set(filled[14], rect.Phi);
+                Set(filled[15], rect.Length1);
+                Set(filled[16], rect.Length2);
+                Set(filled[17], (double)rect.Used);
+                ShowEdges(new[] { rect.Contour });
+                return;
+            }
+            case "gauge_wedge":
+            {
+                string[] filled = FillGauge(args, 16, 20, 7, "1", "8", "'all'", "'best'");
+                var wedge = Operators.GaugeWedge(ImageOf(filled[0]), Num(filled[2]), Num(filled[3]), Num(filled[4]), Num(filled[5]), Num(filled[6]), Num(filled[7]), Num(filled[8]), Num(filled[9]), Num(filled[10]), Word(filled[11]), Word(filled[12]));
+                Set(filled[1], new[] { wedge.Contour });
+                Set(filled[13], wedge.Row);
+                Set(filled[14], wedge.Column);
+                Set(filled[15], wedge.Radius1);
+                Set(filled[16], wedge.Radius2);
+                Set(filled[17], wedge.AngleStart);
+                Set(filled[18], wedge.AngleExtent);
+                Set(filled[19], (double)wedge.Used);
+                ShowEdges(new[] { wedge.Contour });
+                return;
+            }
+            case "gauge_polygon":
+            {
+                string[] filled = FillGauge(args, 8, 13, 3, "1", "8", "'all'", "'best'", "1");
+                var polygon = Operators.GaugePolygon(ImageOf(filled[0]), NumList(filled[2]), NumList(filled[3]), Num(filled[4]), Num(filled[5]), Num(filled[6]), Word(filled[7]), Word(filled[8]), IntOf(filled[9]));
+                Set(filled[1], new[] { polygon.Contour });
+                Set(filled[10], polygon.Rows);
+                Set(filled[11], polygon.Columns);
+                Set(filled[12], (double)polygon.Used);
+                ShowEdges(new[] { polygon.Contour });
+                return;
+            }
+            case "distance_pp":
+                Need(args, 5);
+                Set(args[4], Operators.DistancePp(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3])));
+                return;
+            case "distance_pl":
+                Need(args, 7);
+                Set(args[6], Operators.DistancePl(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5])));
+                return;
+            case "distance_ps":
+                Need(args, 7);
+                Set(args[6], Operators.DistancePs(Num(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5])));
+                return;
+            case "distance_lr":
+                Need(args, 6);
+                Set(args[5], Operators.DistanceLr(RegionsOf(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4])));
+                return;
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }
@@ -3064,12 +3158,38 @@ sealed class ProgramRun
 
     double[] NumList(string token)
     {
+        string text = token.Trim();
+        if (text.Length >= 2 && text[0] == '[' && text[^1] == ']')
+        {
+            string body = text[1..^1].Trim();
+            if (body.Length == 0)
+                return Array.Empty<double>();
+            return OperatorCall.SplitCall(body).Select(Num).ToArray();
+        }
         object value = Eval(token);
         if (value is double number)
             return new[] { number };
         if (value is double[] many)
             return many;
         throw new InvalidOperationException(token + " 必須是數字");
+    }
+
+    static string[] FillGauge(string[] args, int minimum, int maximum, int outputs, params string[] defaults)
+    {
+        if (args.Length < minimum || args.Length > maximum)
+            throw new InvalidOperationException("參數個數不對");
+        if (args.Length == maximum)
+            return args;
+        int missing = maximum - args.Length;
+        if (missing > defaults.Length)
+            throw new InvalidOperationException("參數個數不對");
+        var filled = new string[maximum];
+        int head = args.Length - outputs;
+        Array.Copy(args, filled, head);
+        for (int i = 0; i < missing; i++)
+            filled[head + i] = defaults[defaults.Length - missing + i];
+        Array.Copy(args, head, filled, head + missing, outputs);
+        return filled;
     }
 
     double Num(string token)

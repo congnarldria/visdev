@@ -6153,4 +6153,210 @@ public static class NativeCore
             return false;
         }
     }
+
+    public static bool TryGaugePoint(byte[] gray, byte[]? domain, int width, int height, double row1, double column1, double row2, double column2, double sigma, double threshold, int transition, int select, out GaugeHit[] hits)
+    {
+        hits = Array.Empty<GaugeHit>();
+        if (!IsLoaded || !UseNative || gray == null || width < 1 || height < 1)
+            return false;
+        try
+        {
+            if (vizion_gauge_point(gray, domain, width, height, row1, column1, row2, column2, sigma, threshold, transition, select, null, null, null, null, 0, out int count) != 0 || count < 1)
+                return false;
+            var rows = new double[count];
+            var columns = new double[count];
+            var amps = new double[count];
+            var dists = new double[count];
+            if (vizion_gauge_point(gray, domain, width, height, row1, column1, row2, column2, sigma, threshold, transition, select, rows, columns, amps, dists, count, out int written) != 0 || written != count)
+                return false;
+            hits = new GaugeHit[count];
+            for (int i = 0; i < count; i++)
+                hits[i] = new GaugeHit(rows[i], columns[i], amps[i], dists[i]);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryGaugeLine(byte[] gray, byte[]? domain, int width, int height, double row1, double column1, double row2, double column2, double tolerance, double sigma, double threshold, int transition, int select, out GaugeLineResult result)
+    {
+        result = default;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            if (vizion_gauge_line(gray, domain, width, height, row1, column1, row2, column2, tolerance, sigma, threshold, transition, select, out double outRow1, out double outColumn1, out double outRow2, out double outColumn2, out double angle, out int used) != 0)
+                return false;
+            result = new GaugeLineResult(outRow1, outColumn1, outRow2, outColumn2, angle, used, new[] { new EdgePoint(outRow1, outColumn1), new EdgePoint(outRow2, outColumn2) });
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryGaugeCircle(byte[] gray, byte[]? domain, int width, int height, double row, double column, double radius, double tolerance, double sigma, double threshold, int transition, int select, out GaugeCircleResult result)
+    {
+        result = default;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            if (vizion_gauge_circle(gray, domain, width, height, row, column, radius, tolerance, sigma, threshold, transition, select, out double outRow, out double outColumn, out double outRadius, out int used) != 0)
+                return false;
+            result = new GaugeCircleResult(outRow, outColumn, outRadius, used, GaugeArcPoints(outRow, outColumn, outRadius, 0, Math.Tau, 96));
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryGaugeRectangle(byte[] gray, byte[]? domain, int width, int height, double row, double column, double phi, double length1, double length2, double tolerance, double sigma, double threshold, int transition, int select, out GaugeRectResult result)
+    {
+        result = default;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            var corners = new double[8];
+            if (vizion_gauge_rectangle(gray, domain, width, height, row, column, phi, length1, length2, tolerance, sigma, threshold, transition, select, out double outRow, out double outColumn, out double outPhi, out double outLength1, out double outLength2, out int used, corners) != 0)
+                return false;
+            var contour = new EdgePoint[5];
+            for (int i = 0; i < 4; i++)
+                contour[i] = new EdgePoint(corners[i * 2 + 1], corners[i * 2]);
+            contour[4] = contour[0];
+            result = new GaugeRectResult(outRow, outColumn, outPhi, outLength1, outLength2, used, contour);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryGaugeWedge(byte[] gray, byte[]? domain, int width, int height, double row, double column, double radius1, double radius2, double angleStart, double angleExtent, double tolerance, double sigma, double threshold, int transition, int select, out GaugeWedgeResult result)
+    {
+        result = default;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            if (vizion_gauge_wedge(gray, domain, width, height, row, column, radius1, radius2, angleStart, angleExtent, tolerance, sigma, threshold, transition, select, out double outRow, out double outColumn, out double outRadius1, out double outRadius2, out double outStart, out double outExtent, out int used) != 0)
+                return false;
+            var contour = GaugeArcPoints(outRow, outColumn, outRadius2, outStart, outExtent, 48).ToList();
+            EdgePoint[] inner = GaugeArcPoints(outRow, outColumn, outRadius1, outStart, outExtent, 32);
+            Array.Reverse(inner);
+            contour.AddRange(inner);
+            contour.Add(contour[0]);
+            result = new GaugeWedgeResult(outRow, outColumn, outRadius1, outRadius2, outStart, outExtent, used, contour.ToArray());
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryGaugePolygon(byte[] gray, byte[]? domain, int width, int height, double[] rows, double[] columns, double tolerance, double sigma, double threshold, int transition, int select, bool closed, out GaugePolygonResult result)
+    {
+        result = default;
+        if (!IsLoaded || !UseNative || rows == null || columns == null)
+            return false;
+        try
+        {
+            if (vizion_gauge_polygon(gray, domain, width, height, rows, columns, rows.Length, tolerance, sigma, threshold, transition, select, closed ? 1 : 0, null, null, 0, out int count, out int used) != 0 || count < 1)
+                return false;
+            var outRows = new double[count];
+            var outColumns = new double[count];
+            if (vizion_gauge_polygon(gray, domain, width, height, rows, columns, rows.Length, tolerance, sigma, threshold, transition, select, closed ? 1 : 0, outRows, outColumns, count, out int written, out used) != 0 || written != count)
+                return false;
+            var contour = new List<EdgePoint>();
+            for (int i = 0; i < count; i++)
+                contour.Add(new EdgePoint(outRows[i], outColumns[i]));
+            bool drawClosed = closed || (rows.Length >= 2 && Math.Abs(rows[0] - rows[^1]) < 1e-3 && Math.Abs(columns[0] - columns[^1]) < 1e-3);
+            if (drawClosed)
+                contour.Add(contour[0]);
+            result = new GaugePolygonResult(outRows, outColumns, used, contour.ToArray());
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryDistancePp(double row1, double column1, double row2, double column2, out double distance)
+    {
+        distance = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try { return vizion_distance_pp(row1, column1, row2, column2, out distance) == 0; }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryDistancePl(double row, double column, double row1, double column1, double row2, double column2, out double distance)
+    {
+        distance = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try { return vizion_distance_pl(row, column, row1, column1, row2, column2, out distance) == 0; }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryDistancePs(double row, double column, double row1, double column1, double row2, double column2, out double distance)
+    {
+        distance = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try { return vizion_distance_ps(row, column, row1, column1, row2, column2, out distance) == 0; }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryDistanceLr(Region region, double row1, double column1, double row2, double column2, out double distance)
+    {
+        distance = 0;
+        if (!IsLoaded || !UseNative || region == null)
+            return false;
+        try { return vizion_distance_lr(region.Rows, region.Columns, region.Lengths, region.Rows.Length, row1, column1, row2, column2, out distance) == 0; }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    static EdgePoint[] GaugeArcPoints(double row, double column, double radius, double start, double extent, int count)
+    {
+        count = Math.Max(8, count);
+        var points = new EdgePoint[count + 1];
+        for (int index = 0; index <= count; index++)
+        {
+            double angle = start + extent * index / count;
+            points[index] = new EdgePoint(row + radius * Math.Sin(angle), column + radius * Math.Cos(angle));
+        }
+        return points;
+    }
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gauge_point(byte[] gray, byte[]? domain, int width, int height, double row1, double column1, double row2, double column2, double sigma, double threshold, int transition, int select, double[]? rows, double[]? columns, double[]? amplitudes, double[]? distances, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gauge_line(byte[] gray, byte[]? domain, int width, int height, double row1, double column1, double row2, double column2, double tolerance, double sigma, double threshold, int transition, int select, out double outRow1, out double outColumn1, out double outRow2, out double outColumn2, out double angle, out int used);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gauge_circle(byte[] gray, byte[]? domain, int width, int height, double row, double column, double radius, double tolerance, double sigma, double threshold, int transition, int select, out double outRow, out double outColumn, out double outRadius, out int used);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gauge_rectangle(byte[] gray, byte[]? domain, int width, int height, double row, double column, double phi, double length1, double length2, double tolerance, double sigma, double threshold, int transition, int select, out double outRow, out double outColumn, out double outPhi, out double outLength1, out double outLength2, out int used, double[] corners);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gauge_wedge(byte[] gray, byte[]? domain, int width, int height, double row, double column, double radius1, double radius2, double angleStart, double angleExtent, double tolerance, double sigma, double threshold, int transition, int select, out double outRow, out double outColumn, out double outRadius1, out double outRadius2, out double outStart, out double outExtent, out int used);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gauge_polygon(byte[] gray, byte[]? domain, int width, int height, double[] rows, double[] columns, int count, double tolerance, double sigma, double threshold, int transition, int select, int closed, double[]? outRows, double[]? outColumns, int capacity, out int outCount, out int used);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_distance_pp(double row1, double column1, double row2, double column2, out double distance);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_distance_pl(double row, double column, double row1, double column1, double row2, double column2, out double distance);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_distance_ps(double row, double column, double row1, double column1, double row2, double column2, out double distance);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_distance_lr(int[] rows, int[] columns, int[] lengths, int runCount, double row1, double column1, double row2, double column2, out double distance);
 }

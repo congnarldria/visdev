@@ -1499,6 +1499,66 @@ VIZION_EXPORT int VIZION_CALL vizion_watersheds_threshold(
 
 VIZION_EXPORT int VIZION_CALL vizion_segment_split_selftest(void);
 
+/* 點量規。transition 0 全部、1 由暗到亮、2 由亮到暗。select 0 全部、1 最強、2 第一個、3 最後一個。 */
+VIZION_EXPORT int VIZION_CALL vizion_gauge_point(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row1, double column1, double row2, double column2,
+    double sigma, double threshold, int transition, int select,
+    double* out_rows, double* out_columns, double* out_amps, double* out_dists,
+    int capacity, int* written);
+
+/* 直線量規。角度 0 指向右方，列增加為正。 */
+VIZION_EXPORT int VIZION_CALL vizion_gauge_line(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row1, double column1, double row2, double column2, double tolerance,
+    double sigma, double threshold, int transition, int select,
+    double* out_row1, double* out_column1, double* out_row2, double* out_column2, double* out_angle, int* used);
+
+/* 圓量規。名義圓心會被限制在 Tolerance 之內。 */
+VIZION_EXPORT int VIZION_CALL vizion_gauge_circle(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row, double column, double radius, double tolerance,
+    double sigma, double threshold, int transition, int select,
+    double* out_row, double* out_column, double* out_radius, int* used);
+
+/* 矩形量規。out_corners 可為空；有給時寫入 4 個交點的行、列。 */
+VIZION_EXPORT int VIZION_CALL vizion_gauge_rectangle(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row, double column, double phi, double length1, double length2, double tolerance,
+    double sigma, double threshold, int transition, int select,
+    double* out_row, double* out_column, double* out_phi, double* out_length1, double* out_length2, int* used,
+    double* out_corners);
+
+/* 扇形量規。張角為正時角度沿列增加的方向增加。 */
+VIZION_EXPORT int VIZION_CALL vizion_gauge_wedge(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row, double column, double radius1, double radius2, double angle_start, double angle_extent, double tolerance,
+    double sigma, double threshold, int transition, int select,
+    double* out_row, double* out_column, double* out_radius1, double* out_radius2, double* out_start, double* out_extent, int* used);
+
+/* 多邊形量規。closed 非 0 表示封閉。 */
+VIZION_EXPORT int VIZION_CALL vizion_gauge_polygon(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    const double* rows, const double* columns, int count, double tolerance,
+    double sigma, double threshold, int transition, int select, int closed,
+    double* out_rows, double* out_columns, int capacity, int* out_count, int* used);
+
+/* 兩點距離。 */
+VIZION_EXPORT int VIZION_CALL vizion_distance_pp(double row1, double column1, double row2, double column2, double* distance);
+
+/* 點到無限長直線的距離。 */
+VIZION_EXPORT int VIZION_CALL vizion_distance_pl(double row, double column, double row1, double column1, double row2, double column2, double* distance);
+
+/* 點到線段的距離。 */
+VIZION_EXPORT int VIZION_CALL vizion_distance_ps(double row, double column, double row1, double column1, double row2, double column2, double* distance);
+
+/* 區域到無限長直線的最短距離。 */
+VIZION_EXPORT int VIZION_CALL vizion_distance_lr(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    double row1, double column1, double row2, double column2, double* distance);
+
+VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);
+
 #ifdef __cplusplus
 }
 #endif

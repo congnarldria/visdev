@@ -689,6 +689,7 @@ static void SelfTest()
     CompareOpticalFlow();
     CompareFft();
     CompareSegmentSplit();
+    CompareGauge();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -1398,6 +1399,7 @@ static void GrayNativeCheck()
     CompareOpticalFlow();
     CompareFft();
     CompareSegmentSplit();
+    CompareGauge();
     Console.WriteLine("灰階原生檢查通過");
     Console.WriteLine($"1920×1080 彩色轉灰階共 8 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -2002,6 +2004,7 @@ static void FilterNativeCheck()
     CompareOpticalFlow();
     CompareFft();
     CompareSegmentSplit();
+    CompareGauge();
     Console.WriteLine("濾波原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 平均共 4 次：原生 {nativeMean:0.0} ms，C# {managedMean:0.0} ms，加速 {managedMean / nativeMean:0.0} 倍");
     Console.WriteLine($"1920x1080 的 5x5 高斯共 4 次：原生 {nativeGauss:0.0} ms，C# {managedGauss:0.0} ms，加速 {managedGauss / nativeGauss:0.0} 倍");
@@ -2265,6 +2268,7 @@ static void MorphNativeCheck()
     CompareOpticalFlow();
     CompareFft();
     CompareSegmentSplit();
+    CompareGauge();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -7148,6 +7152,182 @@ static byte[] SplitMaskOf(Region region)
             mask[region.Rows[i] * region.Width + region.Columns[i] + column] = 255;
     }
     return mask;
+}
+
+static void CompareGauge()
+{
+    if (!NativeCore.IsLoaded)
+        throw new InvalidOperationException("沒有載入 vizion_core：" + NativeCore.LoadDetail);
+
+    ExpectGaugeNear("兩點距離", Operators.DistancePp(0, 0, 3, 4), 5, 1e-12);
+    ExpectGaugeNear("點線距離", Operators.DistancePl(20, 0, 0, 10, 50, 10), 10, 1e-12);
+    ExpectGaugeNear("延長線上的點線距離", Operators.DistancePl(0, 0, 0, 10, 0, 20), 0, 1e-12);
+    ExpectGaugeNear("線段外的點段距離", Operators.DistancePs(0, 0, 0, 10, 0, 20), 10, 1e-12);
+    ExpectGaugeNear("線段上的點段距離", Operators.DistancePs(0, 15, 0, 10, 0, 20), 0, 1e-12);
+    ExpectGaugeNear("退化線段", Operators.DistancePs(5, 5, 1, 1, 1, 1), Math.Sqrt(32), 1e-12);
+    ExpectGaugeThrow(() => Operators.DistancePl(0, 0, 1, 1, 1, 1), "重疊");
+    if (!double.IsNaN(Operators.DistancePp(double.NaN, 0, 1, 1)))
+        throw new InvalidOperationException("NaN 座標的兩點距離應是 NaN");
+    if (!double.IsPositiveInfinity(Operators.DistancePp(0, 0, double.PositiveInfinity, 0)))
+        throw new InvalidOperationException("無限大座標的兩點距離應是無限大");
+
+    var near = new Region(8, 8, new[] { 2 }, new[] { 4 }, new[] { 3 });
+    var far = new Region(8, 8, new[] { 6 }, new[] { 1 }, new[] { 1 });
+    var empty = new Region(8, 8, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    ExpectGaugeNear("區域到直線", Operators.DistanceLr(new[] { near }, 0, 0, 0, 10)[0], 2, 1e-12);
+    double[] both = Operators.DistanceLr(new[] { empty, near, far }, 0, 0, 0, 10);
+    if (both.Length != 2 || Math.Abs(both[0] - 2) > 1e-12 || Math.Abs(both[1] - 6) > 1e-12)
+        throw new InvalidOperationException($"多物件距離應是 2 與 6，得到 {string.Join(",", both)}");
+    ExpectGaugeThrow(() => Operators.DistanceLr(new[] { empty }, 0, 0, 0, 10), "空");
+    ExpectGaugeThrow(() => Operators.DistanceLr(new[] { near }, 1, 1, 1, 1), "重疊");
+
+    var step = new byte[30 * 180];
+    Array.Fill(step, (byte)20);
+    for (int row = 0; row < 30; row++)
+        for (int col = 100; col < 180; col++)
+            step[row * 180 + col] = 200;
+    var stepImage = ImageBuffer.Gray(180, 30, step);
+    var hit = Operators.GaugePoint(stepImage, 15, 40, 15, 160, 1, 8, "all", "best");
+    if (hit.Hits.Length != 1 || Math.Abs(hit.Hits[0].Column - 99.5) > 0.45)
+        throw new InvalidOperationException($"合成階躍應在行 99.5，得到 {hit.Hits[0].Column}");
+    ExpectGaugeThrow(() => Operators.GaugePoint(stepImage, 15, 40, 15, 160, 1, 8, "negative", "best"), "找不到邊緣");
+    ExpectGaugeThrow(() => Operators.GaugePoint(stepImage, 15, -20, 15, 20, 1, 8, "all", "best"), "找不到邊緣");
+    var blocked = Operators.ReduceDomain(stepImage, Operators.Rectangle(stepImage, 0, 0, 29, 90));
+    ExpectGaugeThrow(() => Operators.GaugePoint(blocked, 15, 40, 15, 160, 1, 8, "all", "best"), "找不到邊緣");
+    ExpectGaugeThrow(() => Operators.GaugeCircle(stepImage, 15, 90, 0, 8), "Radius");
+    ExpectGaugeThrow(() => Operators.GaugeLine(stepImage, 15, 40, 15, 40, 8), "直線量規");
+
+    var image = Operators.ReadImage(SampleFile("gauge.png"));
+    var point = Operators.GaugePoint(image, 110, 80, 110, 220, 1, 8, "all", "first");
+    ExpectGaugeNear("點的列", point.Hits[0].Row, 110.0, 1e-9);
+    ExpectGaugeNear("點的行", point.Hits[0].Column, 107.5, 1e-9);
+    ExpectGaugeNear("點的梯度", point.Hits[0].Amplitude, 74.42597255672143, 1e-9);
+    ExpectGaugeNear("點的距離", point.Hits[0].Distance, 27.5, 1e-9);
+    var line = Operators.GaugeLine(image, 200, 380, 200, 480, 12, 1, 8, "all", "best");
+    ExpectGaugeNear("直線列1", line.Row1, 199.5, 1e-9);
+    ExpectGaugeNear("直線行1", line.Column1, 380.0, 1e-9);
+    ExpectGaugeNear("直線列2", line.Row2, 199.5, 1e-9);
+    ExpectGaugeNear("直線行2", line.Column2, 480.0, 1e-9);
+    ExpectGaugeNear("直線角", line.Angle, 0.0, 1e-9);
+    if (line.Used != 26)
+        throw new InvalidOperationException($"直線點數應是 26，得到 {line.Used}");
+    var shortLine = Operators.GaugeLine(image, 200, 400, 200, 401, 12, 1, 8, "all", "best");
+    ExpectGaugeNear("短直線列", shortLine.Row1, 199.5, 1e-6);
+    var circle = Operators.GaugeCircle(image, 110, 150, 42, 12, 1, 8, "all", "best");
+    ExpectGaugeNear("圓心列", circle.Row, 109.99810886686654, 1e-8);
+    ExpectGaugeNear("圓心行", circle.Column, 149.99937420773622, 1e-8);
+    ExpectGaugeNear("半徑", circle.Radius, 41.96384152183942, 1e-8);
+    if (circle.Used != 66)
+        throw new InvalidOperationException($"圓點數應是 66，得到 {circle.Used}");
+    var rect = Operators.GaugeRectangle(image, 244.5, 429.5, 0, 70, 45, 12, 1, 8, "all", "best");
+    ExpectGaugeNear("矩形列", rect.Row, 244.5, 1e-8);
+    ExpectGaugeNear("矩形行", rect.Column, 429.5, 1e-8);
+    ExpectGaugeNear("矩形角", rect.Phi, 0.0, 1e-8);
+    ExpectGaugeNear("矩形半長", rect.Length1, 70.0, 1e-8);
+    ExpectGaugeNear("矩形半寬", rect.Length2, 45.0, 1e-8);
+    if (rect.Used != 100)
+        throw new InvalidOperationException($"矩形點數應是 100，得到 {rect.Used}");
+    var wedge = Operators.GaugeWedge(image, 340, 170, 24, 58, 0.35, 1.8, 10, 1, 8, "all", "best");
+    ExpectGaugeNear("扇形列", wedge.Row, 339.6266792413941, 1e-8);
+    ExpectGaugeNear("扇形行", wedge.Column, 169.97019350751626, 1e-8);
+    ExpectGaugeNear("內半徑", wedge.Radius1, 24.280332822757654, 1e-8);
+    ExpectGaugeNear("外半徑", wedge.Radius2, 58.34835310108747, 1e-8);
+    ExpectGaugeNear("扇形起角", wedge.AngleStart, 0.3574274036228304, 1e-8);
+    ExpectGaugeNear("扇形張角", wedge.AngleExtent, 1.7899241551174587, 1e-8);
+    if (wedge.Used != 51)
+        throw new InvalidOperationException($"扇形點數應是 51，得到 {wedge.Used}");
+    var polygon = Operators.GaugePolygon(image, new[] { 200.0, 200, 290, 290 }, new[] { 360.0, 500, 500, 360 }, 12, 1, 8, "all", "best", 1);
+    double[] expectRows = { 199.5, 199.5, 289.5, 289.5 };
+    double[] expectCols = { 359.5, 499.5, 499.5, 359.5 };
+    if (polygon.Rows.Length != 4 || polygon.Used != 100)
+        throw new InvalidOperationException($"多邊形應有 4 點、用 100 點，得到 {polygon.Rows.Length} {polygon.Used}");
+    for (int i = 0; i < 4; i++)
+    {
+        ExpectGaugeNear("多邊形列 " + i, polygon.Rows[i], expectRows[i], 1e-8);
+        ExpectGaugeNear("多邊形行 " + i, polygon.Columns[i], expectCols[i], 1e-8);
+    }
+    var opened = Operators.GaugePolygon(image, new[] { 200.0, 200, 290 }, new[] { 360.0, 500, 500 }, 12, 1, 8, "all", "best", 0);
+    ExpectGaugeNear("開放端點列", opened.Rows[0], 199.5, 1e-8);
+    ExpectGaugeNear("開放端點行", opened.Columns[0], 360.0, 1e-8);
+    if (opened.Used != 50)
+        throw new InvalidOperationException($"開放多邊形點數應是 50，得到 {opened.Used}");
+
+    double nativeManaged = CompareGaugeNativeManaged(image, stepImage, near);
+    Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
+    Console.WriteLine("量測自我檢查通過");
+}
+
+static double CompareGaugeNativeManaged(ImageBuffer image, ImageBuffer stepImage, Region near)
+{
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    var managedPoint = Operators.GaugePoint(image, 110, 80, 110, 220, 1, 8, "all", "first");
+    var managedLine = Operators.GaugeLine(image, 200, 380, 200, 480, 12);
+    var managedCircle = Operators.GaugeCircle(image, 110, 150, 42, 12);
+    var managedRect = Operators.GaugeRectangle(image, 244.5, 429.5, 0, 70, 45, 12);
+    var managedWedge = Operators.GaugeWedge(image, 340, 170, 24, 58, 0.35, 1.8, 10);
+    var managedPoly = Operators.GaugePolygon(image, new[] { 200.0, 200, 290, 290 }, new[] { 360.0, 500, 500, 360 }, 12);
+    var managedStep = Operators.GaugePoint(stepImage, 15, 40, 15, 160);
+    double managedPp = Operators.DistancePp(0, 0, 3, 4);
+    double managedPl = Operators.DistancePl(20, 0, 0, 10, 50, 10);
+    double managedPs = Operators.DistancePs(0, 0, 0, 10, 0, 20);
+    double managedLr = Operators.DistanceLr(new[] { near }, 0, 0, 0, 10)[0];
+    NativeCore.UseNative = true;
+    var nativePoint = Operators.GaugePoint(image, 110, 80, 110, 220, 1, 8, "all", "first");
+    var nativeLine = Operators.GaugeLine(image, 200, 380, 200, 480, 12);
+    var nativeCircle = Operators.GaugeCircle(image, 110, 150, 42, 12);
+    var nativeRect = Operators.GaugeRectangle(image, 244.5, 429.5, 0, 70, 45, 12);
+    var nativeWedge = Operators.GaugeWedge(image, 340, 170, 24, 58, 0.35, 1.8, 10);
+    var nativePoly = Operators.GaugePolygon(image, new[] { 200.0, 200, 290, 290 }, new[] { 360.0, 500, 500, 360 }, 12);
+    var nativeStep = Operators.GaugePoint(stepImage, 15, 40, 15, 160);
+    double nativePp = Operators.DistancePp(0, 0, 3, 4);
+    double nativePl = Operators.DistancePl(20, 0, 0, 10, 50, 10);
+    double nativePs = Operators.DistancePs(0, 0, 0, 10, 0, 20);
+    double nativeLr = Operators.DistanceLr(new[] { near }, 0, 0, 0, 10)[0];
+    NativeCore.UseNative = previous;
+    double worst = 0;
+    worst = Math.Max(worst, Math.Abs(nativePoint.Hits[0].Column - managedPoint.Hits[0].Column));
+    worst = Math.Max(worst, Math.Abs(nativePoint.Hits[0].Amplitude - managedPoint.Hits[0].Amplitude));
+    worst = Math.Max(worst, Math.Abs(nativeLine.Row1 - managedLine.Row1));
+    worst = Math.Max(worst, Math.Abs(nativeLine.Angle - managedLine.Angle));
+    worst = Math.Max(worst, Math.Abs(nativeCircle.Row - managedCircle.Row));
+    worst = Math.Max(worst, Math.Abs(nativeCircle.Radius - managedCircle.Radius));
+    worst = Math.Max(worst, Math.Abs(nativeRect.Row - managedRect.Row));
+    worst = Math.Max(worst, Math.Abs(nativeRect.Length1 - managedRect.Length1));
+    worst = Math.Max(worst, Math.Abs(nativeWedge.Row - managedWedge.Row));
+    worst = Math.Max(worst, Math.Abs(nativeWedge.AngleExtent - managedWedge.AngleExtent));
+    worst = Math.Max(worst, Math.Abs(nativePoly.Rows[0] - managedPoly.Rows[0]));
+    worst = Math.Max(worst, Math.Abs(nativeStep.Hits[0].Column - managedStep.Hits[0].Column));
+    worst = Math.Max(worst, Math.Abs(nativePp - managedPp));
+    worst = Math.Max(worst, Math.Abs(nativePl - managedPl));
+    worst = Math.Max(worst, Math.Abs(nativePs - managedPs));
+    worst = Math.Max(worst, Math.Abs(nativeLr - managedLr));
+    if (nativeLine.Used != managedLine.Used || nativeCircle.Used != managedCircle.Used || nativeRect.Used != managedRect.Used || nativeWedge.Used != managedWedge.Used || nativePoly.Used != managedPoly.Used)
+        throw new InvalidOperationException("原生與 C# 的擬合點數不同");
+    if (worst > 1e-8)
+        throw new InvalidOperationException($"量測原生與 C# 差 {worst}");
+    return worst;
+}
+
+static void ExpectGaugeNear(string name, double actual, double expected, double tol)
+{
+    if (Math.Abs(actual - expected) > tol)
+        throw new InvalidOperationException($"{name} 得到 {actual}，預期 {expected} ± {tol}");
+}
+
+static void ExpectGaugeThrow(Action action, string part)
+{
+    try
+    {
+        action();
+    }
+    catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or ArgumentOutOfRangeException)
+    {
+        if (ex.Message.Contains(part, StringComparison.Ordinal))
+            return;
+        throw new InvalidOperationException($"錯誤訊息沒有「{part}」：{ex.Message}");
+    }
+    throw new InvalidOperationException("應該失敗：" + part);
 }
 
 sealed class CompareFile

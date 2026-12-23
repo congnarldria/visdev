@@ -1,0 +1,1340 @@
+#include "vizion_core.h"
+
+#include <math.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* 剖面取樣在沒有定義域時可走既有 SSE2／AVX2；峰值、擬合與距離因分支與精度固定走純量。 */
+
+void vizion_sample_line_scalar(const uint8_t* gray, int width, int height, double x0, double y0, double dx, double dy, const double* ts, int count, double* values);
+void vizion_sample_line_sse2(const uint8_t* gray, int width, int height, double x0, double y0, double dx, double dy, const double* ts, int count, double* values);
+void vizion_sample_line_avx2(const uint8_t* gray, int width, int height, double x0, double y0, double dx, double dy, const double* ts, int count, double* values);
+
+#define GAUGE_PI 3.14159265358979323846
+#define GAUGE_TAU 6.28318530717958647692
+
+typedef struct GaugeHit {
+    double row;
+    double column;
+    double amplitude;
+    double distance;
+} GaugeHit;
+
+typedef struct GaugeBuf {
+    double* data;
+    int count;
+    int capacity;
+} GaugeBuf;
+
+static int gauge_round_even(double value)
+{
+    double base = floor(value);
+    double diff = value - base;
+    int whole = (int)base;
+    if (diff > 0.5)
+        return whole + 1;
+    if (diff < 0.5)
+        return whole;
+    return (whole & 1) ? whole + 1 : whole;
+}
+
+static int gauge_pixels(int width, int height, int* pixels)
+{
+    if (width < 1 || height < 1 || !pixels)
+        return -1;
+    if (width > 2147483647 / height)
+        return -1;
+    *pixels = width * height;
+    return 0;
+}
+
+static double gauge_sample(const uint8_t* gray, const uint8_t* domain, int width, int height, double x, double y)
+{
+    int x0, y0, x1, y1, ix, iy;
+    double dx, dy, top, bottom;
+    if (x < 0.0 || y < 0.0 || x > (double)width - 1.0 || y > (double)height - 1.0)
+        return nan("");
+    if (domain) {
+        ix = gauge_round_even(x);
+        iy = gauge_round_even(y);
+        if (ix < 0)
+            ix = 0;
+        if (iy < 0)
+            iy = 0;
+        if (ix > width - 1)
+            ix = width - 1;
+        if (iy > height - 1)
+            iy = height - 1;
+        if (domain[iy * width + ix] <= 0)
+            return nan("");
+    }
+    x0 = (int)floor(x);
+    y0 = (int)floor(y);
+    x1 = x0 + 1 < width ? x0 + 1 : width - 1;
+    y1 = y0 + 1 < height ? y0 + 1 : height - 1;
+    dx = x - x0;
+    dy = y - y0;
+    top = gray[y0 * width + x0] * (1.0 - dx) + gray[y0 * width + x1] * dx;
+    bottom = gray[y1 * width + x0] * (1.0 - dx) + gray[y1 * width + x1] * dx;
+    return top * (1.0 - dy) + bottom * dy;
+}
+
+static void gauge_sample_line(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double x0, double y0, double dx, double dy, const double* ts, int count, double* values)
+{
+    int index;
+    int flags;
+    if (domain) {
+        for (index = 0; index < count; index++)
+            values[index] = gauge_sample(gray, domain, width, height, x0 + dx * ts[index], y0 + dy * ts[index]);
+        return;
+    }
+    flags = vizion_cpu_flags();
+    if (flags & VIZION_CPU_SELECTED_AVX2) {
+        vizion_sample_line_avx2(gray, width, height, x0, y0, dx, dy, ts, count, values);
+        return;
+    }
+    if (flags & VIZION_CPU_SELECTED_SSE2) {
+        vizion_sample_line_sse2(gray, width, height, x0, y0, dx, dy, ts, count, values);
+        return;
+    }
+    vizion_sample_line_scalar(gray, width, height, x0, y0, dx, dy, ts, count, values);
+}
+
+static int gauge_smooth(double* values, int count, double sigma_px, double step)
+{
+    double sigma;
+    int radius;
+    int kernel_len;
+    double* kernel;
+    double* number;
+    double* weight;
+    double sum;
+    int i;
+    int offset;
+    if (sigma_px <= 0.05 || count < 5)
+        return 0;
+    sigma = fmax(sigma_px / step, 0.25);
+    radius = gauge_round_even(sigma * 3.0);
+    if (radius < 1)
+        radius = 1;
+    if (radius > (count - 1) / 2)
+        radius = (count - 1) / 2;
+    kernel_len = radius * 2 + 1;
+    kernel = (double*)malloc((size_t)kernel_len * sizeof(double));
+    number = (double*)calloc((size_t)count, sizeof(double));
+    weight = (double*)calloc((size_t)count, sizeof(double));
+    if (!kernel || !number || !weight) {
+        free(kernel);
+        free(number);
+        free(weight);
+        return -1;
+    }
+    sum = 0.0;
+    for (offset = -radius; offset <= radius; offset++) {
+        double tap = exp(-0.5 * ((double)offset / sigma) * ((double)offset / sigma));
+        kernel[offset + radius] = tap;
+        sum += tap;
+    }
+    for (offset = 0; offset < kernel_len; offset++)
+        kernel[offset] /= sum;
+    for (i = 0; i < count; i++) {
+        double filled = isfinite(values[i]) ? values[i] : 0.0;
+        double mask = isfinite(values[i]) ? 1.0 : 0.0;
+        for (offset = -radius; offset <= radius; offset++) {
+            int at = i + offset;
+            if (at < 0 || at >= count)
+                continue;
+            number[at] += filled * kernel[offset + radius];
+            weight[at] += mask * kernel[offset + radius];
+        }
+    }
+    for (i = 0; i < count; i++)
+        values[i] = weight[i] > 0.5 ? number[i] / weight[i] : nan("");
+    free(kernel);
+    free(number);
+    free(weight);
+    return 0;
+}
+
+static int gauge_locate(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double x0, double y0, double x1, double y1,
+    double sigma, double threshold, int transition,
+    GaugeHit* hits, int capacity, int* written)
+{
+    double length = hypot(x1 - x0, y1 - y0);
+    double step = 0.5;
+    int count;
+    double* ts = 0;
+    double* xs = 0;
+    double* ys = 0;
+    double* values = 0;
+    double* grad = 0;
+    double dx, dy, spacing;
+    int index;
+    int found = 0;
+    if (!written)
+        return -1;
+    *written = 0;
+    if (length < 1.5)
+        return 0;
+    count = (int)(length / step) + 1;
+    ts = (double*)malloc((size_t)count * sizeof(double));
+    xs = (double*)malloc((size_t)count * sizeof(double));
+    ys = (double*)malloc((size_t)count * sizeof(double));
+    values = (double*)malloc((size_t)count * sizeof(double));
+    grad = (double*)malloc((size_t)count * sizeof(double));
+    if (!ts || !xs || !ys || !values || !grad)
+        goto fail;
+    dx = (x1 - x0) / length;
+    dy = (y1 - y0) / length;
+    for (index = 0; index < count; index++) {
+        ts[index] = length * (double)index / (double)(count - 1);
+        xs[index] = x0 + dx * ts[index];
+        ys[index] = y0 + dy * ts[index];
+        grad[index] = nan("");
+    }
+    spacing = ts[1] - ts[0];
+    gauge_sample_line(gray, domain, width, height, x0, y0, dx, dy, ts, count, values);
+    if (gauge_smooth(values, count, sigma, step) != 0)
+        goto fail;
+    for (index = 1; index < count - 1; index++) {
+        if (isfinite(values[index - 1]) && isfinite(values[index + 1]))
+            grad[index] = (values[index + 1] - values[index - 1]) / (2.0 * step);
+    }
+    for (index = 2; index < count - 2; index++) {
+        double left = grad[index - 1];
+        double mid = grad[index];
+        double right = grad[index + 1];
+        int positive;
+        int negative;
+        double denom;
+        double delta;
+        double at;
+        int i0;
+        int i1;
+        double frac;
+        if (!isfinite(left) || !isfinite(mid) || !isfinite(right))
+            continue;
+        positive = mid >= threshold && mid >= left && mid > right;
+        negative = mid <= -threshold && mid <= left && mid < right;
+        if (transition == 1 && !positive)
+            continue;
+        if (transition == 2 && !negative)
+            continue;
+        if (transition == 0 && !(positive || negative))
+            continue;
+        denom = left - 2.0 * mid + right;
+        delta = fabs(denom) < 1e-9 ? 0.0 : 0.5 * (left - right) / denom;
+        if (delta < -1.0)
+            delta = -1.0;
+        if (delta > 1.0)
+            delta = 1.0;
+        at = index + delta;
+        i0 = (int)floor(at);
+        i1 = i0 + 1 < count ? i0 + 1 : count - 1;
+        frac = at - i0;
+        if (hits && found < capacity) {
+            hits[found].row = ys[i0] * (1.0 - frac) + ys[i1] * frac;
+            hits[found].column = xs[i0] * (1.0 - frac) + xs[i1] * frac;
+            hits[found].amplitude = mid;
+            hits[found].distance = at * spacing;
+        }
+        found++;
+    }
+    *written = found;
+    free(ts);
+    free(xs);
+    free(ys);
+    free(values);
+    free(grad);
+    if (hits && found > capacity)
+        return -2;
+    return 0;
+fail:
+    free(ts);
+    free(xs);
+    free(ys);
+    free(values);
+    free(grad);
+    return -1;
+}
+
+static int gauge_hit_cmp(const void* left, const void* right)
+{
+    const GaugeHit* a = (const GaugeHit*)left;
+    const GaugeHit* b = (const GaugeHit*)right;
+    if (a->distance < b->distance)
+        return -1;
+    if (a->distance > b->distance)
+        return 1;
+    return 0;
+}
+
+/* select：0 全部、1 最強、2 第一個、3 最後一個。 */
+static int gauge_pick(GaugeHit* hits, int count, int select, GaugeHit* out, int* written)
+{
+    int index;
+    int best = 0;
+    if (!written)
+        return -1;
+    *written = 0;
+    if (count <= 0)
+        return 0;
+    qsort(hits, (size_t)count, sizeof(GaugeHit), gauge_hit_cmp);
+    if (select == 0) {
+        if (out) {
+            for (index = 0; index < count; index++)
+                out[index] = hits[index];
+        }
+        *written = count;
+        return 0;
+    }
+    if (select == 2)
+        best = 0;
+    else if (select == 3)
+        best = count - 1;
+    else {
+        for (index = 1; index < count; index++) {
+            if (fabs(hits[index].amplitude) > fabs(hits[best].amplitude))
+                best = index;
+        }
+    }
+    if (out)
+        out[0] = hits[best];
+    *written = 1;
+    return 0;
+}
+
+static int gauge_unit(double dx, double dy, double* ux, double* uy, double* length)
+{
+    double span = hypot(dx, dy);
+    if (span < 1e-6)
+        return -1;
+    *ux = dx / span;
+    *uy = dy / span;
+    *length = span;
+    return 0;
+}
+
+static int gauge_buf_push(GaugeBuf* buf, double x, double y)
+{
+    double* grown;
+    int next;
+    if (buf->count + 2 > buf->capacity) {
+        next = buf->capacity == 0 ? 32 : buf->capacity * 2;
+        grown = (double*)realloc(buf->data, (size_t)next * sizeof(double));
+        if (!grown)
+            return -1;
+        buf->data = grown;
+        buf->capacity = next;
+    }
+    buf->data[buf->count++] = x;
+    buf->data[buf->count++] = y;
+    return 0;
+}
+
+static int gauge_search_one(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double x0, double y0, double x1, double y1,
+    double sigma, double threshold, int transition, int select,
+    GaugeHit* picked, int* pick_n)
+{
+    double length = hypot(x1 - x0, y1 - y0);
+    int room = (int)(length / 0.5) + 4;
+    GaugeHit* raw;
+    int raw_n = 0;
+    int code;
+    if (room < 8)
+        room = 8;
+    raw = (GaugeHit*)malloc((size_t)room * sizeof(GaugeHit));
+    if (!raw)
+        return -1;
+    code = gauge_locate(gray, domain, width, height, x0, y0, x1, y1, sigma, threshold, transition, raw, room, &raw_n);
+    if (code == 0)
+        code = gauge_pick(raw, raw_n, select, picked, pick_n);
+    free(raw);
+    return code;
+}
+
+static int gauge_along(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double x0, double y0, double x1, double y1,
+    double tolerance, double sigma, double threshold, int transition, int select,
+    GaugeBuf* points)
+{
+    double dx, dy, length, nx, ny;
+    int count;
+    int index;
+    int choice = select == 0 ? 1 : select;
+    if (gauge_unit(x1 - x0, y1 - y0, &dx, &dy, &length) != 0)
+        return -1;
+    nx = -dy;
+    ny = dx;
+    count = gauge_round_even(length / 3.5);
+    if (count < 8)
+        count = 8;
+    if (count > 56)
+        count = 56;
+    for (index = 0; index < count; index++) {
+        double t = length * ((double)index + 0.5) / (double)count;
+        double cx = x0 + dx * t;
+        double cy = y0 + dy * t;
+        GaugeHit picked;
+        int pick_n = 0;
+        if (gauge_search_one(
+                gray, domain, width, height,
+                cx - nx * tolerance, cy - ny * tolerance,
+                cx + nx * tolerance, cy + ny * tolerance,
+                sigma, threshold, transition, choice, &picked, &pick_n) != 0)
+            return -1;
+        if (pick_n > 0 && gauge_buf_push(points, picked.column, picked.row) != 0)
+            return -1;
+    }
+    return 0;
+}
+
+static void gauge_shrink(double x0, double y0, double x1, double y1, double pixels, double* ox0, double* oy0, double* ox1, double* oy1)
+{
+    double dx, dy, length;
+    if (gauge_unit(x1 - x0, y1 - y0, &dx, &dy, &length) != 0 || length <= pixels * 2.0 + 2.0) {
+        *ox0 = x0;
+        *oy0 = y0;
+        *ox1 = x1;
+        *oy1 = y1;
+        return;
+    }
+    *ox0 = x0 + dx * pixels;
+    *oy0 = y0 + dy * pixels;
+    *ox1 = x1 - dx * pixels;
+    *oy1 = y1 - dy * pixels;
+}
+
+static int gauge_svd_line(const double* points, int count, double nx, double ny, double* ox, double* oy, double* dx, double* dy)
+{
+    double cx = 0.0;
+    double cy = 0.0;
+    double xx = 0.0;
+    double xy = 0.0;
+    double yy = 0.0;
+    double disc;
+    double lambda;
+    double vx;
+    double vy;
+    double norm;
+    int index;
+    if (count < 1)
+        return -1;
+    for (index = 0; index < count; index++) {
+        cx += points[index * 2];
+        cy += points[index * 2 + 1];
+    }
+    cx /= count;
+    cy /= count;
+    for (index = 0; index < count; index++) {
+        double px = points[index * 2] - cx;
+        double py = points[index * 2 + 1] - cy;
+        xx += px * px;
+        xy += px * py;
+        yy += py * py;
+    }
+    disc = sqrt((xx - yy) * (xx - yy) + 4.0 * xy * xy);
+    lambda = 0.5 * (xx + yy + disc);
+    if (sqrt(lambda) < 1e-6)
+        return -1;
+    if (fabs(xy) > 1e-15 || fabs(lambda - yy) > 1e-15) {
+        vx = lambda - yy;
+        vy = xy;
+        if (fabs(vx) < 1e-15 && fabs(vy) < 1e-15) {
+            vx = xy;
+            vy = lambda - xx;
+        }
+    } else if (xx >= yy) {
+        vx = 1.0;
+        vy = 0.0;
+    } else {
+        vx = 0.0;
+        vy = 1.0;
+    }
+    norm = hypot(vx, vy);
+    if (norm < 1e-15)
+        return -1;
+    vx /= norm;
+    vy /= norm;
+    if (vx * nx + vy * ny < 0.0) {
+        vx = -vx;
+        vy = -vy;
+    }
+    *ox = cx;
+    *oy = cy;
+    *dx = vx;
+    *dy = vy;
+    return 0;
+}
+
+static int gauge_refit_line(const double* points, int count, double nx, double ny, double* ox, double* oy, double* dx, double* dy, int* used)
+{
+    double* kept;
+    int kept_n = 0;
+    int index;
+    if (gauge_svd_line(points, count, nx, ny, ox, oy, dx, dy) != 0)
+        return -1;
+    kept = (double*)malloc((size_t)count * 2 * sizeof(double));
+    if (!kept)
+        return -1;
+    for (index = 0; index < count; index++) {
+        double dist = fabs((points[index * 2] - *ox) * (*dy) - (points[index * 2 + 1] - *oy) * (*dx));
+        if (dist <= 2.0) {
+            kept[kept_n * 2] = points[index * 2];
+            kept[kept_n * 2 + 1] = points[index * 2 + 1];
+            kept_n++;
+        }
+    }
+    if (kept_n >= 2 && kept_n < count) {
+        if (gauge_svd_line(kept, kept_n, nx, ny, ox, oy, dx, dy) != 0) {
+            free(kept);
+            return -1;
+        }
+        *used = kept_n;
+    } else {
+        *used = count;
+    }
+    free(kept);
+    return 0;
+}
+
+static void gauge_project(double ox, double oy, double dx, double dy, double x, double y, double* px, double* py)
+{
+    double t = (x - ox) * dx + (y - oy) * dy;
+    *px = ox + dx * t;
+    *py = oy + dy * t;
+}
+
+static int gauge_solve3(double a[3][3], double b[3], double x[3])
+{
+    int i, j, k, pivot;
+    for (i = 0; i < 3; i++) {
+        pivot = i;
+        for (j = i + 1; j < 3; j++) {
+            if (fabs(a[j][i]) > fabs(a[pivot][i]))
+                pivot = j;
+        }
+        if (fabs(a[pivot][i]) < 1e-18)
+            return -1;
+        if (pivot != i) {
+            for (k = 0; k < 3; k++) {
+                double swap = a[i][k];
+                a[i][k] = a[pivot][k];
+                a[pivot][k] = swap;
+            }
+            {
+                double swap = b[i];
+                b[i] = b[pivot];
+                b[pivot] = swap;
+            }
+        }
+        for (j = i + 1; j < 3; j++) {
+            double factor = a[j][i] / a[i][i];
+            for (k = i; k < 3; k++)
+                a[j][k] -= factor * a[i][k];
+            b[j] -= factor * b[i];
+        }
+    }
+    for (i = 2; i >= 0; i--) {
+        double sum = b[i];
+        for (j = i + 1; j < 3; j++)
+            sum -= a[i][j] * x[j];
+        x[i] = sum / a[i][i];
+    }
+    return isfinite(x[0]) && isfinite(x[1]) && isfinite(x[2]) ? 0 : -1;
+}
+
+static int gauge_fit_circle(const double* points, int count, double guess_row, double guess_col, double guess_radius, double* row, double* col, double* radius)
+{
+    double cx = guess_col;
+    double cy = guess_row;
+    double rad = guess_radius;
+    int iter;
+    int index;
+    for (iter = 0; iter < 12; iter++) {
+        double ata[3][3] = {{0}};
+        double atb[3] = {0};
+        double step[3] = {0};
+        double move;
+        for (index = 0; index < count; index++) {
+            double dx = points[index * 2] - cx;
+            double dy = points[index * 2 + 1] - cy;
+            double dist = hypot(dx, dy);
+            double jac[3];
+            double residual;
+            int r, c;
+            if (dist < 1e-6)
+                dist = 1e-6;
+            residual = dist - rad;
+            jac[0] = -dx / dist;
+            jac[1] = -dy / dist;
+            jac[2] = -1.0;
+            for (r = 0; r < 3; r++) {
+                atb[r] += jac[r] * residual;
+                for (c = 0; c < 3; c++)
+                    ata[r][c] += jac[r] * jac[c];
+            }
+        }
+        if (gauge_solve3(ata, atb, step) != 0)
+            break;
+        move = hypot(step[0], step[1]);
+        if (move > 6.0) {
+            step[0] *= 6.0 / move;
+            step[1] *= 6.0 / move;
+            step[2] *= 6.0 / move;
+            move = 6.0;
+        }
+        cx -= step[0];
+        cy -= step[1];
+        rad = fmax(0.5, rad - step[2]);
+        if (move < 1e-4 && fabs(step[2]) < 1e-4)
+            break;
+    }
+    *row = cy;
+    *col = cx;
+    *radius = rad;
+    return 0;
+}
+
+static void gauge_clamp_center(double row, double col, double nominal_row, double nominal_col, double tolerance, double* out_row, double* out_col)
+{
+    double dr = row - nominal_row;
+    double dc = col - nominal_col;
+    double dist = hypot(dr, dc);
+    if (dist <= tolerance || dist < 1e-9) {
+        *out_row = row;
+        *out_col = col;
+        return;
+    }
+    *out_row = nominal_row + dr * (tolerance / dist);
+    *out_col = nominal_col + dc * (tolerance / dist);
+}
+
+static int gauge_refit_circle(
+    const double* points, int count, double row, double col, double radius, double tolerance,
+    double* out_row, double* out_col, double* out_radius, double* kept, int* used)
+{
+    double fitted_row, fitted_col, fitted_radius;
+    int kept_n = 0;
+    int index;
+    gauge_fit_circle(points, count, row, col, radius, &fitted_row, &fitted_col, &fitted_radius);
+    for (index = 0; index < count; index++) {
+        double dist = hypot(points[index * 2] - fitted_col, points[index * 2 + 1] - fitted_row);
+        if (fabs(dist - fitted_radius) <= 2.0) {
+            kept[kept_n * 2] = points[index * 2];
+            kept[kept_n * 2 + 1] = points[index * 2 + 1];
+            kept_n++;
+        }
+    }
+    if (kept_n >= 3 && kept_n < count)
+        gauge_fit_circle(kept, kept_n, fitted_row, fitted_col, fitted_radius, &fitted_row, &fitted_col, &fitted_radius);
+    else {
+        kept_n = count;
+        memcpy(kept, points, (size_t)count * 2 * sizeof(double));
+    }
+    gauge_clamp_center(fitted_row, fitted_col, row, col, tolerance, &fitted_row, &fitted_col);
+    if (fitted_radius < radius - tolerance)
+        fitted_radius = radius - tolerance;
+    if (fitted_radius > radius + tolerance)
+        fitted_radius = radius + tolerance;
+    *out_row = fitted_row;
+    *out_col = fitted_col;
+    *out_radius = fitted_radius;
+    *used = kept_n;
+    return 0;
+}
+
+static int gauge_circle_points(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row, double col, double radius, double tolerance, double sigma, double threshold, int transition, int select,
+    GaugeBuf* points)
+{
+    int count = gauge_round_even(GAUGE_TAU * radius / 4.0);
+    int choice = select == 0 ? 1 : select;
+    int index;
+    double inner = fmax(0.0, radius - tolerance);
+    double outer = radius + tolerance;
+    if (count < 24)
+        count = 24;
+    if (count > 72)
+        count = 72;
+    for (index = 0; index < count; index++) {
+        double angle = GAUGE_TAU * (double)index / (double)count;
+        double dx = cos(angle);
+        double dy = sin(angle);
+        GaugeHit picked;
+        int pick_n = 0;
+        if (gauge_search_one(
+                gray, domain, width, height,
+                col + dx * inner, row + dy * inner,
+                col + dx * outer, row + dy * outer,
+                sigma, threshold, transition, choice, &picked, &pick_n) != 0)
+            return -1;
+        if (pick_n > 0 && gauge_buf_push(points, picked.column, picked.row) != 0)
+            return -1;
+    }
+    return 0;
+}
+
+static int gauge_ready(const uint8_t* gray, int width, int height, double sigma, double threshold, int transition, int select)
+{
+    int pixels;
+    if (!gray || gauge_pixels(width, height, &pixels) != 0)
+        return -1;
+    if (sigma < 0.0 || threshold < 0.0)
+        return -1;
+    if (transition < 0 || transition > 2 || select < 0 || select > 3)
+        return -1;
+    return 0;
+}
+
+/* 沿一條搜尋線找次像素邊緣，再依 Select 留下要的點。 */
+int vizion_gauge_point(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row1, double column1, double row2, double column2,
+    double sigma, double threshold, int transition, int select,
+    double* out_rows, double* out_columns, double* out_amps, double* out_dists,
+    int capacity, int* written)
+{
+    GaugeHit* raw;
+    GaugeHit* picked;
+    int raw_n = 0;
+    int pick_n = 0;
+    int index;
+    int code;
+    if (!written || gauge_ready(gray, width, height, sigma, threshold, transition, select) != 0)
+        return -1;
+    {
+        double length = hypot(column2 - column1, row2 - row1);
+        int room = (int)(length / 0.5) + 4;
+        if (room < 8)
+            room = 8;
+        raw = (GaugeHit*)malloc((size_t)room * sizeof(GaugeHit));
+        picked = (GaugeHit*)malloc((size_t)room * sizeof(GaugeHit));
+        if (!raw || !picked) {
+            free(raw);
+            free(picked);
+            return -1;
+        }
+        code = gauge_locate(gray, domain, width, height, column1, row1, column2, row2, sigma, threshold, transition, raw, room, &raw_n);
+    }
+    if (code != 0 || gauge_pick(raw, raw_n, select, picked, &pick_n) != 0 || pick_n < 1) {
+        free(raw);
+        free(picked);
+        return -1;
+    }
+    if (out_rows) {
+        if (pick_n > capacity) {
+            free(raw);
+            free(picked);
+            *written = pick_n;
+            return -2;
+        }
+        for (index = 0; index < pick_n; index++) {
+            out_rows[index] = picked[index].row;
+            out_columns[index] = picked[index].column;
+            out_amps[index] = picked[index].amplitude;
+            out_dists[index] = picked[index].distance;
+        }
+    }
+    *written = pick_n;
+    free(raw);
+    free(picked);
+    return 0;
+}
+
+/* 沿名義直線放垂直搜尋線，取邊緣後擬合直線。 */
+int vizion_gauge_line(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row1, double column1, double row2, double column2, double tolerance,
+    double sigma, double threshold, int transition, int select,
+    double* out_row1, double* out_column1, double* out_row2, double* out_column2, double* out_angle, int* used)
+{
+    GaugeBuf points = {0};
+    double dx, dy, length;
+    double sx0, sy0, sx1, sy1;
+    double ox, oy, dirx, diry;
+    double startx, starty, endx, endy;
+    int kept = 0;
+    if (!out_row1 || !out_column1 || !out_row2 || !out_column2 || !out_angle || !used)
+        return -1;
+    if (gauge_ready(gray, width, height, sigma, threshold, transition, select) != 0 || !(tolerance >= 1.0))
+        return -1;
+    if (gauge_unit(column2 - column1, row2 - row1, &dx, &dy, &length) != 0)
+        return -1;
+    gauge_shrink(column1, row1, column2, row2, fmin(4.0, length * 0.08), &sx0, &sy0, &sx1, &sy1);
+    if (gauge_along(gray, domain, width, height, sx0, sy0, sx1, sy1, tolerance, sigma, threshold, transition, select, &points) != 0) {
+        free(points.data);
+        return -1;
+    }
+    if (points.count / 2 < 2 || gauge_refit_line(points.data, points.count / 2, dx, dy, &ox, &oy, &dirx, &diry, &kept) != 0) {
+        free(points.data);
+        return -1;
+    }
+    gauge_project(ox, oy, dirx, diry, column1, row1, &startx, &starty);
+    gauge_project(ox, oy, dirx, diry, column2, row2, &endx, &endy);
+    *out_row1 = starty;
+    *out_column1 = startx;
+    *out_row2 = endy;
+    *out_column2 = endx;
+    *out_angle = atan2(diry, dirx);
+    *used = kept;
+    free(points.data);
+    return 0;
+}
+
+/* 繞名義圓由內往外找邊，再做幾何圓擬合。 */
+int vizion_gauge_circle(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row, double column, double radius, double tolerance,
+    double sigma, double threshold, int transition, int select,
+    double* out_row, double* out_column, double* out_radius, int* used)
+{
+    GaugeBuf points = {0};
+    double* kept;
+    int kept_n = 0;
+    if (!out_row || !out_column || !out_radius || !used)
+        return -1;
+    if (gauge_ready(gray, width, height, sigma, threshold, transition, select) != 0 || !(tolerance >= 1.0) || !(radius >= 1.0))
+        return -1;
+    if (gauge_circle_points(gray, domain, width, height, row, column, radius, tolerance, sigma, threshold, transition, select, &points) != 0) {
+        free(points.data);
+        return -1;
+    }
+    if (points.count / 2 < 3) {
+        free(points.data);
+        return -1;
+    }
+    kept = (double*)malloc((size_t)points.count * sizeof(double));
+    if (!kept) {
+        free(points.data);
+        return -1;
+    }
+    gauge_refit_circle(points.data, points.count / 2, row, column, radius, tolerance, out_row, out_column, out_radius, kept, &kept_n);
+    *used = kept_n;
+    free(kept);
+    free(points.data);
+    return 0;
+}
+
+static int gauge_intersect(double ox1, double oy1, double dx1, double dy1, double ox2, double oy2, double dx2, double dy2, double* x, double* y)
+{
+    double det = dx1 * dy2 - dy1 * dx2;
+    double t;
+    if (fabs(det) < 1e-8)
+        return -1;
+    t = ((ox2 - ox1) * dy2 - (oy2 - oy1) * dx2) / det;
+    *x = ox1 + dx1 * t;
+    *y = oy1 + dy1 * t;
+    return 0;
+}
+
+static int gauge_side_line(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double x0, double y0, double x1, double y1, double tolerance,
+    double sigma, double threshold, int transition, int select,
+    double* ox, double* oy, double* dx, double* dy, int* used)
+{
+    GaugeBuf points = {0};
+    double cut = hypot(x1 - x0, y1 - y0) * 0.12;
+    double sx0, sy0, sx1, sy1;
+    double ux, uy, length;
+    gauge_shrink(x0, y0, x1, y1, cut, &sx0, &sy0, &sx1, &sy1);
+    if (gauge_along(gray, domain, width, height, sx0, sy0, sx1, sy1, tolerance, sigma, threshold, transition, select, &points) != 0) {
+        free(points.data);
+        return -1;
+    }
+    if (points.count / 2 < 2 || gauge_unit(x1 - x0, y1 - y0, &ux, &uy, &length) != 0) {
+        free(points.data);
+        return -1;
+    }
+    if (gauge_refit_line(points.data, points.count / 2, ux, uy, ox, oy, dx, dy, used) != 0) {
+        free(points.data);
+        return -1;
+    }
+    free(points.data);
+    return 0;
+}
+
+/* 矩形四邊各自擬合直線，交點決定中心、方向與半長。 */
+int vizion_gauge_rectangle(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row, double column, double phi, double length1, double length2, double tolerance,
+    double sigma, double threshold, int transition, int select,
+    double* out_row, double* out_column, double* out_phi, double* out_length1, double* out_length2, int* used,
+    double* out_corners)
+{
+    double ux = cos(phi);
+    double uy = sin(phi);
+    double vx = -sin(phi);
+    double vy = cos(phi);
+    double corners[8];
+    double lines[16];
+    double fitted[8];
+    double centerx, centery, uxx, uyy, vxx, vyy;
+    int used_sum = 0;
+    int index;
+    int signs[8] = {1, 1, -1, 1, -1, -1, 1, -1};
+    if (!out_row || !out_column || !out_phi || !out_length1 || !out_length2 || !used)
+        return -1;
+    if (gauge_ready(gray, width, height, sigma, threshold, transition, select) != 0 || !(tolerance >= 1.0) || !(length1 >= 1.0) || !(length2 >= 1.0))
+        return -1;
+    for (index = 0; index < 4; index++) {
+        corners[index * 2] = column + signs[index * 2] * length1 * ux + signs[index * 2 + 1] * length2 * vx;
+        corners[index * 2 + 1] = row + signs[index * 2] * length1 * uy + signs[index * 2 + 1] * length2 * vy;
+    }
+    for (index = 0; index < 4; index++) {
+        int next = (index + 1) % 4;
+        int kept = 0;
+        if (gauge_side_line(
+                gray, domain, width, height,
+                corners[index * 2], corners[index * 2 + 1], corners[next * 2], corners[next * 2 + 1],
+                tolerance, sigma, threshold, transition, select,
+                &lines[index * 4], &lines[index * 4 + 1], &lines[index * 4 + 2], &lines[index * 4 + 3], &kept) != 0)
+            return -1;
+        used_sum += kept;
+    }
+    for (index = 0; index < 4; index++) {
+        int prev = (index + 3) % 4;
+        if (gauge_intersect(
+                lines[prev * 4], lines[prev * 4 + 1], lines[prev * 4 + 2], lines[prev * 4 + 3],
+                lines[index * 4], lines[index * 4 + 1], lines[index * 4 + 2], lines[index * 4 + 3],
+                &fitted[index * 2], &fitted[index * 2 + 1]) != 0)
+            return -1;
+    }
+    centerx = (fitted[0] + fitted[2] + fitted[4] + fitted[6]) / 4.0;
+    centery = (fitted[1] + fitted[3] + fitted[5] + fitted[7]) / 4.0;
+    uxx = (fitted[0] + fitted[6]) / 2.0 - centerx;
+    uyy = (fitted[1] + fitted[7]) / 2.0 - centery;
+    vxx = (fitted[0] + fitted[2]) / 2.0 - centerx;
+    vyy = (fitted[1] + fitted[3]) / 2.0 - centery;
+    if (uxx * ux + uyy * uy < 0.0) {
+        uxx = -uxx;
+        uyy = -uyy;
+    }
+    *out_row = centery;
+    *out_column = centerx;
+    *out_phi = atan2(uyy, uxx);
+    *out_length1 = hypot(uxx, uyy);
+    *out_length2 = hypot(vxx, vyy);
+    *used = used_sum;
+    if (out_corners)
+        memcpy(out_corners, fitted, sizeof(fitted));
+    return 0;
+}
+
+static int gauge_arc_points(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row, double col, double radius, double start, double extent, double tolerance,
+    double sigma, double threshold, int transition, int select, double margin, GaugeBuf* points)
+{
+    int count = gauge_round_even(fabs(extent) * radius / 4.0);
+    int choice = select == 0 ? 1 : select;
+    int index;
+    double inner = fmax(0.0, radius - tolerance);
+    double outer = radius + tolerance;
+    if (count < 8)
+        count = 8;
+    if (count > 48)
+        count = 48;
+    for (index = 0; index < count; index++) {
+        double angle = start + extent * (margin + (1.0 - 2.0 * margin) * ((double)index + 0.5) / (double)count);
+        double dx = cos(angle);
+        double dy = sin(angle);
+        GaugeHit picked;
+        int pick_n = 0;
+        if (gauge_search_one(
+                gray, domain, width, height,
+                col + dx * inner, row + dy * inner,
+                col + dx * outer, row + dy * outer,
+                sigma, threshold, transition, choice, &picked, &pick_n) != 0)
+            return -1;
+        if (pick_n > 0 && gauge_buf_push(points, picked.column, picked.row) != 0)
+            return -1;
+    }
+    return 0;
+}
+
+static int gauge_radial_points(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row, double col, double radius1, double radius2, double angle, double tolerance,
+    double sigma, double threshold, int transition, int select, GaugeBuf* points)
+{
+    double span = radius2 - radius1;
+    double near = radius1 + span * 0.15;
+    double far = radius2 - span * 0.15;
+    double dx = cos(angle);
+    double dy = sin(angle);
+    double tx = -dy;
+    double ty = dx;
+    double length = far - near;
+    int count = gauge_round_even(length / 3.5);
+    int choice = select == 0 ? 1 : select;
+    int index;
+    if (count < 6)
+        count = 6;
+    if (count > 24)
+        count = 24;
+    for (index = 0; index < count; index++) {
+        double radius = near + length * ((double)index + 0.5) / (double)count;
+        double cx = col + dx * radius;
+        double cy = row + dy * radius;
+        GaugeHit picked;
+        int pick_n = 0;
+        if (gauge_search_one(
+                gray, domain, width, height,
+                cx - tx * tolerance, cy - ty * tolerance,
+                cx + tx * tolerance, cy + ty * tolerance,
+                sigma, threshold, transition, choice, &picked, &pick_n) != 0)
+            return -1;
+        if (pick_n > 0 && gauge_buf_push(points, picked.column, picked.row) != 0)
+            return -1;
+    }
+    return 0;
+}
+
+static int gauge_cmp_double(const void* left, const void* right)
+{
+    double a = *(const double*)left;
+    double b = *(const double*)right;
+    if (a < b)
+        return -1;
+    if (a > b)
+        return 1;
+    return 0;
+}
+
+static double gauge_median_radius(const double* points, int count, double row, double col)
+{
+    double* dists = (double*)malloc((size_t)count * sizeof(double));
+    double value;
+    int index;
+    if (!dists || count < 1) {
+        free(dists);
+        return 0.0;
+    }
+    for (index = 0; index < count; index++)
+        dists[index] = hypot(points[index * 2] - col, points[index * 2 + 1] - row);
+    qsort(dists, (size_t)count, sizeof(double), gauge_cmp_double);
+    if (count & 1)
+        value = dists[count / 2];
+    else
+        value = 0.5 * (dists[count / 2 - 1] + dists[count / 2]);
+    free(dists);
+    return value;
+}
+
+static double gauge_mean_angle(const double* points, int count, double row, double col)
+{
+    double sine = 0.0;
+    double cosine = 0.0;
+    int index;
+    for (index = 0; index < count; index++) {
+        double angle = atan2(points[index * 2 + 1] - row, points[index * 2] - col);
+        sine += sin(angle);
+        cosine += cos(angle);
+    }
+    return atan2(sine, cosine);
+}
+
+/* 扇形量內弧、外弧和兩條半徑，再用外弧擬合圓心。 */
+int vizion_gauge_wedge(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row, double column, double radius1, double radius2, double angle_start, double angle_extent, double tolerance,
+    double sigma, double threshold, int transition, int select,
+    double* out_row, double* out_column, double* out_radius1, double* out_radius2, double* out_start, double* out_extent, int* used)
+{
+    GaugeBuf outer = {0};
+    GaugeBuf inner = {0};
+    GaugeBuf begin = {0};
+    GaugeBuf end = {0};
+    double* kept = 0;
+    double fitted_row, fitted_col, fitted_radius;
+    int kept_n = 0;
+    double angle0, angle1, sweep;
+    int code = -1;
+    if (!out_row || !out_column || !out_radius1 || !out_radius2 || !out_start || !out_extent || !used)
+        return -1;
+    if (gauge_ready(gray, width, height, sigma, threshold, transition, select) != 0 || !(tolerance >= 1.0) || !(radius1 >= 1.0) || !(radius2 >= 0.0))
+        return -1;
+    if (radius2 <= radius1)
+        return -1;
+    if (fabs(angle_extent) < 0.05 || fabs(angle_extent) > GAUGE_TAU - 0.05)
+        return -1;
+    if (gauge_arc_points(gray, domain, width, height, row, column, radius2, angle_start, angle_extent, tolerance, sigma, threshold, transition, select, 0.08, &outer) != 0)
+        goto done;
+    if (gauge_arc_points(gray, domain, width, height, row, column, radius1, angle_start, angle_extent, tolerance, sigma, threshold, transition, select, 0.08, &inner) != 0)
+        goto done;
+    if (outer.count / 2 < 3 || inner.count / 2 < 3)
+        goto done;
+    if (gauge_radial_points(gray, domain, width, height, row, column, radius1, radius2, angle_start, tolerance, sigma, threshold, transition, select, &begin) != 0)
+        goto done;
+    if (gauge_radial_points(gray, domain, width, height, row, column, radius1, radius2, angle_start + angle_extent, tolerance, sigma, threshold, transition, select, &end) != 0)
+        goto done;
+    if (begin.count / 2 < 2 || end.count / 2 < 2)
+        goto done;
+    kept = (double*)malloc((size_t)outer.count * sizeof(double));
+    if (!kept)
+        goto done;
+    gauge_refit_circle(outer.data, outer.count / 2, row, column, radius2, tolerance, &fitted_row, &fitted_col, &fitted_radius, kept, &kept_n);
+    angle0 = gauge_mean_angle(begin.data, begin.count / 2, fitted_row, fitted_col);
+    angle1 = gauge_mean_angle(end.data, end.count / 2, fitted_row, fitted_col);
+    if (angle_extent >= 0.0)
+        sweep = fmod(angle1 - angle0, GAUGE_TAU);
+    else
+        sweep = -fmod(angle0 - angle1, GAUGE_TAU);
+    if (sweep < 0.0 && angle_extent >= 0.0)
+        sweep += GAUGE_TAU;
+    if (sweep > 0.0 && angle_extent < 0.0)
+        sweep -= GAUGE_TAU;
+    *out_row = fitted_row;
+    *out_column = fitted_col;
+    *out_radius1 = gauge_median_radius(inner.data, inner.count / 2, fitted_row, fitted_col);
+    *out_radius2 = gauge_median_radius(kept, kept_n, fitted_row, fitted_col);
+    *out_start = angle0;
+    *out_extent = sweep;
+    *used = kept_n + inner.count / 2 + begin.count / 2 + end.count / 2;
+    code = 0;
+done:
+    free(outer.data);
+    free(inner.data);
+    free(begin.data);
+    free(end.data);
+    free(kept);
+    return code;
+}
+
+/* 多邊形每邊擬合直線，相鄰邊相交成頂點。 */
+int vizion_gauge_polygon(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    const double* rows, const double* columns, int count, double tolerance,
+    double sigma, double threshold, int transition, int select, int closed,
+    double* out_rows, double* out_columns, int capacity, int* out_count, int* used)
+{
+    double* verts_r;
+    double* verts_c;
+    double* lines;
+    int n;
+    int edge_count;
+    int index;
+    int used_sum = 0;
+    int vertex_count;
+    if (!rows || !columns || !out_count || !used || count < 2)
+        return -1;
+    if (gauge_ready(gray, width, height, sigma, threshold, transition, select) != 0 || !(tolerance >= 1.0))
+        return -1;
+    n = count;
+    if (n >= 2 && fabs(rows[0] - rows[n - 1]) < 1e-3 && fabs(columns[0] - columns[n - 1]) < 1e-3) {
+        n -= 1;
+        closed = 1;
+    }
+    if (n < (closed ? 3 : 2))
+        return -1;
+    edge_count = closed ? n : n - 1;
+    vertex_count = closed ? n : n;
+    lines = (double*)malloc((size_t)edge_count * 4 * sizeof(double));
+    verts_r = (double*)malloc((size_t)vertex_count * sizeof(double));
+    verts_c = (double*)malloc((size_t)vertex_count * sizeof(double));
+    if (!lines || !verts_r || !verts_c) {
+        free(lines);
+        free(verts_r);
+        free(verts_c);
+        return -1;
+    }
+    for (index = 0; index < edge_count; index++) {
+        int next = (index + 1) % n;
+        int kept = 0;
+        if (gauge_side_line(
+                gray, domain, width, height,
+                columns[index], rows[index], columns[next], rows[next],
+                tolerance, sigma, threshold, transition, select,
+                &lines[index * 4], &lines[index * 4 + 1], &lines[index * 4 + 2], &lines[index * 4 + 3], &kept) != 0) {
+            free(lines);
+            free(verts_r);
+            free(verts_c);
+            return -1;
+        }
+        used_sum += kept;
+    }
+    if (closed) {
+        for (index = 0; index < edge_count; index++) {
+            int prev = (index + edge_count - 1) % edge_count;
+            double x, y;
+            if (gauge_intersect(
+                    lines[prev * 4], lines[prev * 4 + 1], lines[prev * 4 + 2], lines[prev * 4 + 3],
+                    lines[index * 4], lines[index * 4 + 1], lines[index * 4 + 2], lines[index * 4 + 3],
+                    &x, &y) != 0) {
+                x = columns[index];
+                y = rows[index];
+            }
+            verts_c[index] = x;
+            verts_r[index] = y;
+        }
+    } else {
+        double x, y;
+        gauge_project(lines[0], lines[1], lines[2], lines[3], columns[0], rows[0], &x, &y);
+        verts_c[0] = x;
+        verts_r[0] = y;
+        for (index = 1; index < edge_count; index++) {
+            if (gauge_intersect(
+                    lines[(index - 1) * 4], lines[(index - 1) * 4 + 1], lines[(index - 1) * 4 + 2], lines[(index - 1) * 4 + 3],
+                    lines[index * 4], lines[index * 4 + 1], lines[index * 4 + 2], lines[index * 4 + 3],
+                    &x, &y) != 0) {
+                x = columns[index];
+                y = rows[index];
+            }
+            verts_c[index] = x;
+            verts_r[index] = y;
+        }
+        gauge_project(lines[(edge_count - 1) * 4], lines[(edge_count - 1) * 4 + 1], lines[(edge_count - 1) * 4 + 2], lines[(edge_count - 1) * 4 + 3], columns[n - 1], rows[n - 1], &x, &y);
+        verts_c[n - 1] = x;
+        verts_r[n - 1] = y;
+    }
+    *out_count = vertex_count;
+    *used = used_sum;
+    if (out_rows && out_columns) {
+        if (vertex_count > capacity) {
+            free(lines);
+            free(verts_r);
+            free(verts_c);
+            return -2;
+        }
+        memcpy(out_rows, verts_r, (size_t)vertex_count * sizeof(double));
+        memcpy(out_columns, verts_c, (size_t)vertex_count * sizeof(double));
+    }
+    free(lines);
+    free(verts_r);
+    free(verts_c);
+    return 0;
+}
+
+/* 兩點歐氏距離，座標是列與行。 */
+int vizion_distance_pp(double row1, double column1, double row2, double column2, double* distance)
+{
+    if (!distance)
+        return -1;
+    *distance = hypot(row2 - row1, column2 - column1);
+    return 0;
+}
+
+/* 點到無限長直線的垂直距離。兩點重疊時失敗。 */
+int vizion_distance_pl(double row, double column, double row1, double column1, double row2, double column2, double* distance)
+{
+    double dx, dy, length;
+    if (!distance)
+        return -1;
+    if (gauge_unit(column2 - column1, row2 - row1, &dx, &dy, &length) != 0)
+        return -1;
+    *distance = fabs((column - column1) * dy - (row - row1) * dx);
+    return 0;
+}
+
+/* 點到線段的距離。垂足在線段外時改量較近端點。 */
+int vizion_distance_ps(double row, double column, double row1, double column1, double row2, double column2, double* distance)
+{
+    double drow = row2 - row1;
+    double dcol = column2 - column1;
+    double length2 = drow * drow + dcol * dcol;
+    double scale;
+    double proj_row;
+    double proj_col;
+    if (!distance)
+        return -1;
+    if (length2 < 1e-12) {
+        *distance = hypot(row - row1, column - column1);
+        return 0;
+    }
+    scale = ((row - row1) * drow + (column - column1) * dcol) / length2;
+    if (scale < 0.0) {
+        proj_row = row1;
+        proj_col = column1;
+    } else if (scale > 1.0) {
+        proj_row = row2;
+        proj_col = column2;
+    } else {
+        proj_row = row1 + scale * drow;
+        proj_col = column1 + scale * dcol;
+    }
+    *distance = hypot(row - proj_row, column - proj_col);
+    return 0;
+}
+
+/* 區域行程裡最近像素到無限長直線的垂直距離。 */
+int vizion_distance_lr(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    double row1, double column1, double row2, double column2, double* distance)
+{
+    double dx, dy, length;
+    double best = 0.0;
+    int found = 0;
+    int run;
+    if (!distance || run_count < 0 || (run_count > 0 && (!rows || !columns || !lengths)))
+        return -1;
+    if (gauge_unit(column2 - column1, row2 - row1, &dx, &dy, &length) != 0)
+        return -1;
+    for (run = 0; run < run_count; run++) {
+        int column;
+        if (lengths[run] < 1)
+            continue;
+        for (column = columns[run]; column < columns[run] + lengths[run]; column++) {
+            double dist = fabs(((double)column - column1) * dy - ((double)rows[run] - row1) * dx);
+            if (!found || dist < best) {
+                best = dist;
+                found = 1;
+            }
+        }
+    }
+    if (!found)
+        return -1;
+    *distance = best;
+    return 0;
+}
+
+/* 核對距離公式與合成階躍上的點量規。 */
+int vizion_gauge_selftest(void)
+{
+    double distance = 0.0;
+    uint8_t image[30 * 180];
+    double rows[4], cols[4], amps[4], dists[4];
+    int written = 0;
+    int row, col;
+    int runs_r[1] = {2};
+    int runs_c[1] = {4};
+    int runs_l[1] = {3};
+    if (vizion_distance_pp(0, 0, 3, 4, &distance) != 0 || fabs(distance - 5.0) > 1e-12)
+        return 1;
+    if (vizion_distance_pl(20, 0, 0, 10, 50, 10, &distance) != 0 || fabs(distance - 10.0) > 1e-12)
+        return 2;
+    if (vizion_distance_ps(0, 0, 0, 10, 0, 20, &distance) != 0 || fabs(distance - 10.0) > 1e-12)
+        return 3;
+    if (vizion_distance_pl(0, 0, 1, 1, 1, 1, &distance) == 0)
+        return 4;
+    if (vizion_distance_ps(5, 5, 1, 1, 1, 1, &distance) != 0 || fabs(distance - hypot(4, 4)) > 1e-12)
+        return 5;
+    if (vizion_distance_lr(runs_r, runs_c, runs_l, 1, 0, 0, 0, 10, &distance) != 0 || fabs(distance - 2.0) > 1e-12)
+        return 6;
+    if (vizion_distance_pp(0, 0, 3, 4, 0) == 0)
+        return 7;
+    memset(image, 20, sizeof(image));
+    for (row = 0; row < 30; row++) {
+        for (col = 100; col < 180; col++)
+            image[row * 180 + col] = 200;
+    }
+    if (vizion_gauge_point(image, 0, 180, 30, 15, 40, 15, 160, 1, 8, 0, 1, rows, cols, amps, dists, 4, &written) != 0 || written != 1)
+        return 8;
+    if (fabs(cols[0] - 99.5) > 0.45)
+        return 9;
+    if (vizion_gauge_point(image, 0, 180, 30, 15, 40, 15, 160, 1, 8, 2, 1, rows, cols, amps, dists, 4, &written) == 0)
+        return 10;
+    if (vizion_gauge_point(0, 0, 180, 30, 15, 40, 15, 160, 1, 8, 0, 1, rows, cols, amps, dists, 4, &written) == 0)
+        return 11;
+    return 0;
+}
