@@ -374,6 +374,10 @@
     <ClCompile Include="src\gray_restore.c">
       <AdditionalOptions Condition="'$(Platform)'=='Win32'">/arch:IA32 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
+    <ClCompile Include="src\gray_noise.c">
+      <AdditionalOptions Condition="'$(Platform)'=='Win32'">/arch:IA32 /fp:precise %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Platform)'=='x64'">/fp:precise %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\vizion_core.h" />

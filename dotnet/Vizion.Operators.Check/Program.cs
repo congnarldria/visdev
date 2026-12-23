@@ -685,6 +685,7 @@ static void SelfTest()
     CompareRegionFill();
     CompareRegionLast();
     CompareGrayRestore();
+    CompareGrayNoise();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -1390,6 +1391,7 @@ static void GrayNativeCheck()
         GrayFill(wide, managedWide);
     watch.Stop();
     double managedMs = watch.Elapsed.TotalMilliseconds;
+    CompareGrayNoise();
     Console.WriteLine("灰階原生檢查通過");
     Console.WriteLine($"1920×1080 彩色轉灰階共 8 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -1990,6 +1992,7 @@ static void FilterNativeCheck()
     watch.Stop();
     double managedGauss = watch.Elapsed.TotalMilliseconds;
     NativeCore.UseNative = previous;
+    CompareGrayNoise();
     Console.WriteLine("濾波原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 平均共 4 次：原生 {nativeMean:0.0} ms，C# {managedMean:0.0} ms，加速 {managedMean / nativeMean:0.0} 倍");
     Console.WriteLine($"1920x1080 的 5x5 高斯共 4 次：原生 {nativeGauss:0.0} ms，C# {managedGauss:0.0} ms，加速 {managedGauss / nativeGauss:0.0} 倍");
@@ -2249,6 +2252,7 @@ static void MorphNativeCheck()
     CompareRegionFill();
     CompareRegionLast();
     CompareGrayRestore();
+    CompareGrayNoise();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -6285,6 +6289,188 @@ static void CheckBayerPixel(byte[] bayer, string kind, int row, int column, byte
     int pixel = (row * 8 + column) * 3;
     if (color.Pixels[pixel] != blue || color.Pixels[pixel + 1] != green || color.Pixels[pixel + 2] != red)
         throw new InvalidOperationException($"{kind} 在 ({row},{column}) 和 OpenCV 不同");
+}
+
+static void CompareGrayNoise()
+{
+    if (!NativeCore.IsLoaded)
+        throw new InvalidOperationException("沒有載入 vizion_core：" + NativeCore.LoadDetail);
+    var flat = ImageBuffer.Gray(4, 3, Enumerable.Repeat((byte)100, 12).ToArray());
+    var quiet = Operators.AddNoiseWhite(flat, 0, "uniform", 1);
+    if (quiet.Pixels.Any(value => value != 100))
+        throw new InvalidOperationException("Amp 0 的白雜訊應保持原圖");
+    byte[] whiteExpect = { 100, 118, 86, 118, 92, 97, 113, 96, 102, 81, 110, 102 };
+    var white = Operators.AddNoiseWhite(flat, 20, "uniform", 1);
+    if (!white.Pixels.AsSpan().SequenceEqual(whiteExpect))
+        throw new InvalidOperationException("uniform 白雜訊和 numpy 不同");
+    var whiteAgain = Operators.AddNoiseWhite(flat, 20, "uniform", 1);
+    if (!whiteAgain.Pixels.AsSpan().SequenceEqual(white.Pixels))
+        throw new InvalidOperationException("同一個種子的白雜訊應重現");
+    byte[] gaussExpect = { 107, 116, 107, 74, 118, 109, 89, 112, 107, 106, 101, 111 };
+    var gauss = Operators.AddNoiseWhite(flat, 20, "gaussian", 1);
+    if (!gauss.Pixels.AsSpan().SequenceEqual(gaussExpect))
+        throw new InvalidOperationException("gaussian 白雜訊和 numpy 不同");
+    try
+    {
+        Operators.AddNoiseWhite(flat, -1, "uniform", 1);
+        throw new InvalidOperationException("負的 Amp 應失敗");
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+    }
+    try
+    {
+        Operators.AddNoiseWhite(flat, 20, "uniform", -1);
+        throw new InvalidOperationException("負的 Seed 應失敗");
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+    }
+    try
+    {
+        Operators.AddNoiseWhite(flat, double.NaN, "uniform", 1);
+        throw new InvalidOperationException("NaN 的 Amp 應失敗");
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+    }
+    try
+    {
+        Operators.AddNoiseWhite(flat, 20, "poisson", 1);
+        throw new InvalidOperationException("未知的 Type 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+
+    var saltBase = ImageBuffer.Gray(6, 5, Enumerable.Repeat((byte)100, 30).ToArray());
+    var saltQuiet = Operators.AddNoiseSaltPepper(saltBase, 0, -4);
+    if (saltQuiet.Pixels.Any(value => value != 100))
+        throw new InvalidOperationException("Percent 0 的椒鹽應保持原圖");
+    byte[] saltExpect =
+    {
+        100, 255, 100, 100, 100, 0, 100, 100, 255, 100, 100, 100, 0, 0, 255,
+        100, 100, 0, 0, 255, 255, 100, 100, 100, 100, 100, 255, 100, 0, 100
+    };
+    var salt = Operators.AddNoiseSaltPepper(saltBase, 40, 7);
+    if (!salt.Pixels.AsSpan().SequenceEqual(saltExpect))
+        throw new InvalidOperationException("椒鹽位置和 numpy choice 不同");
+    var full = Operators.AddNoiseSaltPepper(saltBase, 100, 7);
+    int whites = full.Pixels.Count(value => value == 255);
+    int blacks = full.Pixels.Count(value => value == 0);
+    if (whites != 15 || blacks != 15)
+        throw new InvalidOperationException("Percent 100 應一半白一半黑");
+    var colorPixels = new byte[30 * 3];
+    for (int i = 0; i < 30; i++)
+    {
+        colorPixels[i * 3] = 10;
+        colorPixels[i * 3 + 1] = 20;
+        colorPixels[i * 3 + 2] = 30;
+    }
+    var colorSalt = Operators.AddNoiseSaltPepper(ImageBuffer.Bgr(6, 5, colorPixels), 40, 7);
+    for (int i = 0; i < 30; i++)
+    {
+        byte expect = saltExpect[i];
+        if (expect == 100)
+            continue;
+        if (colorSalt.Pixels[i * 3] != expect || colorSalt.Pixels[i * 3 + 1] != expect || colorSalt.Pixels[i * 3 + 2] != expect)
+            throw new InvalidOperationException("彩色椒鹽應三個通道一起改");
+    }
+    try
+    {
+        Operators.AddNoiseSaltPepper(saltBase, 120, 1);
+        throw new InvalidOperationException("超過 100 的 Percent 應失敗");
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+    }
+
+    var ramp = new byte[64];
+    for (int i = 0; i < ramp.Length; i++)
+        ramp[i] = (byte)i;
+    byte[] rampExpect =
+    {
+        7, 7, 8, 9, 10, 11, 12, 12,
+        10, 10, 11, 12, 13, 14, 15, 15,
+        17, 17, 18, 19, 20, 21, 22, 22,
+        25, 25, 26, 27, 28, 29, 30, 30,
+        33, 33, 34, 35, 36, 37, 38, 38,
+        41, 41, 42, 43, 44, 45, 46, 46,
+        48, 48, 49, 50, 51, 52, 53, 53,
+        51, 51, 52, 53, 54, 55, 56, 56
+    };
+    var diffused = Operators.IsotropicDiffusion(ImageBuffer.Gray(8, 8, ramp), 1.2, 1);
+    if (!diffused.Pixels.AsSpan().SequenceEqual(rampExpect))
+        throw new InvalidOperationException("等向擴散和參考高斯不同");
+    var flatIso = Operators.IsotropicDiffusion(ImageBuffer.Gray(6, 6, Enumerable.Repeat((byte)100, 36).ToArray()), 1.2, 1);
+    if (flatIso.Pixels.Any(value => value != 100))
+        throw new InvalidOperationException("平坦圖擴散後應維持 100");
+    var dot = new byte[16 * 16];
+    dot[8 * 16 + 8] = 255;
+    var isoDot = Operators.IsotropicDiffusion(ImageBuffer.Gray(16, 16, dot), 1, 1);
+    if (isoDot.Pixels[8 * 16 + 8] != 40 || isoDot.Pixels[0] != 0)
+        throw new InvalidOperationException("脈衝擴散的中心或遠處和參考不同");
+    var wide = ImageBuffer.From(5, 4, 2, TwoChannelRamp());
+    var wideIso = Operators.IsotropicDiffusion(wide, 1.2, 4);
+    byte[] wideExpect =
+    {
+        30, 54, 30, 54, 30, 56, 30, 58, 30, 59,
+        30, 73, 30, 74, 30, 76, 30, 78, 30, 79,
+        30, 111, 30, 112, 30, 114, 30, 116, 30, 117,
+        30, 131, 30, 132, 30, 134, 30, 136, 30, 136
+    };
+    if (!wideIso.Pixels.AsSpan().SequenceEqual(wideExpect))
+        throw new InvalidOperationException("兩通道擴散和參考不同");
+    try
+    {
+        Operators.IsotropicDiffusion(flat, 0, 1);
+        throw new InvalidOperationException("Sigma 0 應失敗");
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+    }
+    try
+    {
+        Operators.IsotropicDiffusion(flat, 1.2, 0);
+        throw new InvalidOperationException("次數 0 應失敗");
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+    }
+    try
+    {
+        Operators.IsotropicDiffusion(flat, double.PositiveInfinity, 1);
+        throw new InvalidOperationException("無限大的 Sigma 應失敗");
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+    }
+
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    var managedWhite = Operators.AddNoiseWhite(flat, 20, "gaussian", 1);
+    var managedSalt = Operators.AddNoiseSaltPepper(saltBase, 40, 7);
+    var managedIso = Operators.IsotropicDiffusion(ImageBuffer.Gray(8, 8, ramp), 1.2, 1);
+    NativeCore.UseNative = true;
+    var nativeWhite = Operators.AddNoiseWhite(flat, 20, "gaussian", 1);
+    var nativeSalt = Operators.AddNoiseSaltPepper(saltBase, 40, 7);
+    var nativeIso = Operators.IsotropicDiffusion(ImageBuffer.Gray(8, 8, ramp), 1.2, 1);
+    NativeCore.UseNative = previous;
+    if (!managedWhite.Pixels.AsSpan().SequenceEqual(nativeWhite.Pixels)
+        || !managedSalt.Pixels.AsSpan().SequenceEqual(nativeSalt.Pixels)
+        || !managedIso.Pixels.AsSpan().SequenceEqual(nativeIso.Pixels))
+        throw new InvalidOperationException("雜訊或擴散的原生結果和 C# 後備不同");
+}
+
+static byte[] TwoChannelRamp()
+{
+    var pixels = new byte[5 * 4 * 2];
+    for (int i = 0; i < 20; i++)
+    {
+        pixels[i * 2] = 30;
+        pixels[i * 2 + 1] = (byte)(i * 10);
+    }
+    return pixels;
 }
 
 static void SameRegion(Region actual, Region expect, string label)

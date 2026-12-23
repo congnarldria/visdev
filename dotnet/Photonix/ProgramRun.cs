@@ -383,6 +383,25 @@ sealed class ProgramRun
                 Set(args[1], bilateral);
                 Image = bilateral;
                 return;
+            case "add_noise_white":
+                Need(args, 4);
+                double whiteSeed = args.Length > 4 ? Num(args[4]) : 1;
+                var white = Operators.AddNoiseWhite(ImageOf(args[0]), Num(args[2]), Word(args[3]), whiteSeed);
+                Set(args[1], white);
+                Image = white;
+                return;
+            case "isotropic_diffusion":
+                Need(args, 4);
+                var diffused = Operators.IsotropicDiffusion(ImageOf(args[0]), Num(args[2]), Num(args[3]));
+                Set(args[1], diffused);
+                Image = diffused;
+                return;
+            case "add_noise_salt_pepper":
+                Need(args, 4);
+                var pepper = Operators.AddNoiseSaltPepper(ImageOf(args[0]), Num(args[2]), Num(args[3]));
+                Set(args[1], pepper);
+                Image = pepper;
+                return;
             case "pow_image":
                 Need(args, 3);
                 var powered = Operators.PowImage(ImageOf(args[0]), Num(args[2]));

@@ -1425,6 +1425,23 @@ VIZION_EXPORT int VIZION_CALL vizion_bilateral(
 
 VIZION_EXPORT int VIZION_CALL vizion_gray_restore_selftest(void);
 
+/* 白雜訊。kind：0 uniform、1 gaussian。amp 為 0 時原樣複製。seed 必須非負。 */
+VIZION_EXPORT int VIZION_CALL vizion_add_noise_white(
+    const uint8_t* src, uint8_t* dst, int width, int height, int channels,
+    double amp, int kind, int64_t seed);
+
+/* 椒鹽。percent 在 0 到 100。只有真的改像素時 seed 才必須非負。 */
+VIZION_EXPORT int VIZION_CALL vizion_add_noise_salt_pepper(
+    const uint8_t* src, uint8_t* dst, int width, int height, int channels,
+    double percent, int64_t seed);
+
+/* 等向擴散。iterations 已收成 1 到 40 的整數。sigma 必須是有限正數。 */
+VIZION_EXPORT int VIZION_CALL vizion_isotropic_diffusion(
+    const uint8_t* src, uint8_t* dst, int width, int height, int channels,
+    double sigma, int iterations);
+
+VIZION_EXPORT int VIZION_CALL vizion_gray_noise_selftest(void);
+
 #ifdef __cplusplus
 }
 #endif

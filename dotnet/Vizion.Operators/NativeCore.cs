@@ -1303,6 +1303,36 @@ public static class NativeCore
         return Call(() => vizion_telea_inpaint(source, mask, destination, width, height, channels, radius));
     }
 
+    public static bool TryAddNoiseWhite(byte[] source, byte[] destination, int width, int height, int channels, double amp, int kind, long seed)
+    {
+        if (!IsLoaded || !UseNative || width < 1 || height < 1 || channels < 1 || channels > 4)
+            return false;
+        int need = width * height * channels;
+        if (source.Length < need || destination.Length < need)
+            return false;
+        return Call(() => vizion_add_noise_white(source, destination, width, height, channels, amp, kind, seed));
+    }
+
+    public static bool TryAddNoiseSaltPepper(byte[] source, byte[] destination, int width, int height, int channels, double percent, long seed)
+    {
+        if (!IsLoaded || !UseNative || width < 1 || height < 1 || channels < 1 || channels > 4)
+            return false;
+        int need = width * height * channels;
+        if (source.Length < need || destination.Length < need)
+            return false;
+        return Call(() => vizion_add_noise_salt_pepper(source, destination, width, height, channels, percent, seed));
+    }
+
+    public static bool TryIsotropicDiffusion(byte[] source, byte[] destination, int width, int height, int channels, double sigma, int iterations)
+    {
+        if (!IsLoaded || !UseNative || width < 1 || height < 1 || channels < 1 || channels > 4)
+            return false;
+        int need = width * height * channels;
+        if (source.Length < need || destination.Length < need)
+            return false;
+        return Call(() => vizion_isotropic_diffusion(source, destination, width, height, channels, sigma, iterations));
+    }
+
     public static bool TryBilateral(byte[] source, byte[] destination, int width, int height, int channels, double sigmaSpatial, double sigmaRange)
     {
         if (!IsLoaded || !UseNative || width < 1 || height < 1 || (channels != 1 && channels != 3))
@@ -2138,6 +2168,15 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_bilateral(byte[] source, byte[] destination, int width, int height, int channels, double sigmaSpatial, double sigmaRange);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_add_noise_white(byte[] source, byte[] destination, int width, int height, int channels, double amp, int kind, long seed);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_add_noise_salt_pepper(byte[] source, byte[] destination, int width, int height, int channels, double percent, long seed);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_isotropic_diffusion(byte[] source, byte[] destination, int width, int height, int channels, double sigma, int iterations);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_illuminate(
