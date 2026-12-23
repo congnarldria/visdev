@@ -777,5 +777,34 @@ int vizion_image_geom_selftest(void)
         if (vizion_hom_mat2d_rotate(ident, 5, 0.0, 0.0, 0.0, 0, spun) == 0)
             return 21;
     }
+    {
+        double qx = 0.0, qy = 0.0;
+        double reflected[6];
+        double fitted[6];
+        double proj[9];
+        double px[3] = {0.0, 0.0, 10.0};
+        double py[3] = {0.0, 10.0, 0.0};
+        double qx3[3] = {5.0, 5.0, 15.0};
+        double qy3[3] = {3.0, 13.0, 3.0};
+        if (vizion_affine_trans_point_2d(ident, 6, &(double){10.0}, 1, &(double){20.0}, 1, &qx, &qy) != 1 || qx != 10.0 || qy != 20.0)
+            return 22;
+        if (vizion_hom_mat2d_reflect(ident, 6, 0.0, 0.0, 10.0, 0.0, reflected) != 0 || reflected[4] != -1.0)
+            return 23;
+        if (vizion_hom_mat2d_reflect(ident, 6, 1.0, 1.0, 1.0, 1.0, reflected) != -2)
+            return 24;
+        if (vizion_vector_to_hom_mat2d(px, py, qx3, qy3, 3, fitted) != 0 || fitted[2] != 5.0 || fitted[5] != 3.0)
+            return 25;
+        if (vizion_projective_trans_pixel(ident, 6, &(double){10.0}, 1, &(double){20.0}, 1, &qx, &qy) != 1 || qx != 10.0)
+            return 26;
+        {
+            double sx[4] = {0.0, 0.0, 20.0, 20.0};
+            double sy[4] = {0.0, 30.0, 30.0, 0.0};
+            double sw[4] = {1.0, 1.0, 1.0, 1.0};
+            double dx[4] = {7.0, 7.0, 27.0, 27.0};
+            double dy[4] = {5.0, 35.0, 35.0, 5.0};
+            if (vizion_hom_vector_to_proj_hom_mat2d(sx, sy, sw, dx, dy, sw, 4, proj) != 0 || proj[2] != 7.0 || proj[5] != 5.0)
+                return 27;
+        }
+    }
     return 0;
 }

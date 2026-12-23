@@ -1874,6 +1874,55 @@ VIZION_EXPORT int VIZION_CALL vizion_affine_trans_pixel(
     const double* rows, int row_count, const double* cols, int col_count,
     double* out_rows, double* out_cols);
 
+/* 和 affine_trans_pixel 同一套矩陣。 */
+VIZION_EXPORT int VIZION_CALL vizion_affine_trans_point_2d(
+    const double* matrix, int count,
+    const double* px, int px_count, const double* py, int py_count,
+    double* qx, double* qy);
+
+/* 投影轉換像素。權重接近 0 時回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_projective_trans_pixel(
+    const double* matrix, int count,
+    const double* rows, int row_count, const double* cols, int col_count,
+    double* out_rows, double* out_cols);
+
+/* 對過兩點的軸鏡射。兩點重合回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_hom_mat2d_reflect(
+    const double* matrix, int count, double px, double py, double qx, double qy, double* out6);
+
+/* 仿射轉換影像。dst 為 NULL 時只寫出寬高。三次退化回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_affine_trans_image(
+    const uint8_t* src, int src_w, int src_h, int channels,
+    const double* matrix, int count, int interp, int adapt,
+    uint8_t* dst, int dst_capacity, int* out_w, int* out_h);
+
+/* 投影轉換影像。角點權重為 0 或矩陣不能反轉時回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_projective_trans_image(
+    const uint8_t* src, int src_w, int src_h, int channels,
+    const double* matrix, int count, int interp, int adapt,
+    uint8_t* dst, int dst_capacity, int* out_w, int* out_h);
+
+/* 極座標展開。寬是角度取樣，高是半徑取樣。 */
+VIZION_EXPORT int VIZION_CALL vizion_polar_trans_image_ext(
+    const uint8_t* src, int src_w, int src_h, int channels,
+    double row, double column, double angle_start, double angle_end,
+    double radius_start, double radius_end, int width, int height, int interp,
+    uint8_t* dst);
+
+/* 點對估計仿射、相似與剛體。 */
+VIZION_EXPORT int VIZION_CALL vizion_vector_to_hom_mat2d(
+    const double* px, const double* py, const double* qx, const double* qy, int count, double* out6);
+VIZION_EXPORT int VIZION_CALL vizion_vector_to_similarity(
+    const double* px, const double* py, const double* qx, const double* qy, int count, double* out6);
+VIZION_EXPORT int VIZION_CALL vizion_vector_to_rigid(
+    const double* px, const double* py, const double* qx, const double* qy, int count, double* out6);
+
+/* 點對估計投影矩陣，輸出 9 個數。失敗回傳 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_hom_vector_to_proj_hom_mat2d(
+    const double* px, const double* py, const double* pw,
+    const double* qx, const double* qy, const double* qw,
+    int count, double* out9);
+
 VIZION_EXPORT int VIZION_CALL vizion_image_geom_selftest(void);
 
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);

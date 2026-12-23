@@ -3529,6 +3529,98 @@ sealed class ProgramRun
                 }
                 return;
             }
+            case "affine_trans_point_2d":
+            {
+                Need(args, 5);
+                double[] px = NumList(args[1]);
+                double[] py = NumList(args[2]);
+                var moved = Operators.AffineTransPoint2d(NumList(args[0]), px, py);
+                if (IsScalarNumber(args[1]) && IsScalarNumber(args[2]) && moved.Rows.Length == 1)
+                {
+                    Set(args[3], moved.Rows[0]);
+                    Set(args[4], moved.Columns[0]);
+                }
+                else
+                {
+                    Set(args[3], moved.Rows);
+                    Set(args[4], moved.Columns);
+                }
+                return;
+            }
+            case "affine_trans_image":
+            {
+                Need(args, 5);
+                var warped = Operators.AffineTransImage(ImageOf(args[0]), NumList(args[2]), Word(args[3]), Word(args[4]));
+                Set(args[1], warped);
+                Image = warped;
+                return;
+            }
+            case "polar_trans_image_ext":
+            {
+                Need(args, 11);
+                int wide = (int)Math.Round(Num(args[8]), MidpointRounding.ToEven);
+                int high = (int)Math.Round(Num(args[9]), MidpointRounding.ToEven);
+                var polar = Operators.PolarTransImageExt(ImageOf(args[0]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]), Num(args[6]), Num(args[7]), wide, high, Word(args[10]));
+                Set(args[1], polar);
+                Image = polar;
+                return;
+            }
+            case "hom_vector_to_proj_hom_mat2d":
+            {
+                Need(args, 7);
+                Set(args[6], Operators.HomVectorToProjHomMat2d(NumList(args[0]), NumList(args[1]), NumList(args[2]), NumList(args[3]), NumList(args[4]), NumList(args[5])));
+                return;
+            }
+            case "projective_trans_pixel":
+            {
+                Need(args, 5);
+                double[] rows = NumList(args[1]);
+                double[] cols = NumList(args[2]);
+                var moved = Operators.ProjectiveTransPixel(NumList(args[0]), rows, cols);
+                if (IsScalarNumber(args[1]) && IsScalarNumber(args[2]) && moved.Rows.Length == 1)
+                {
+                    Set(args[3], moved.Rows[0]);
+                    Set(args[4], moved.Columns[0]);
+                }
+                else
+                {
+                    Set(args[3], moved.Rows);
+                    Set(args[4], moved.Columns);
+                }
+                return;
+            }
+            case "projective_trans_image":
+            {
+                Need(args, 5);
+                var warped = Operators.ProjectiveTransImage(ImageOf(args[0]), NumList(args[2]), Word(args[3]), Word(args[4]));
+                Set(args[1], warped);
+                Image = warped;
+                return;
+            }
+            case "vector_to_hom_mat2d":
+            {
+                Need(args, 5);
+                Set(args[4], Operators.VectorToHomMat2d(NumList(args[0]), NumList(args[1]), NumList(args[2]), NumList(args[3])));
+                return;
+            }
+            case "vector_to_similarity":
+            {
+                Need(args, 5);
+                Set(args[4], Operators.VectorToSimilarity(NumList(args[0]), NumList(args[1]), NumList(args[2]), NumList(args[3])));
+                return;
+            }
+            case "vector_to_rigid":
+            {
+                Need(args, 5);
+                Set(args[4], Operators.VectorToRigid(NumList(args[0]), NumList(args[1]), NumList(args[2]), NumList(args[3])));
+                return;
+            }
+            case "hom_mat2d_reflect":
+            {
+                Need(args, 6);
+                Set(args[5], Operators.HomMat2dReflect(NumList(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4])));
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }

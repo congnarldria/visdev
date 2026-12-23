@@ -7686,8 +7686,9 @@ static void CompareGauge()
     ExpectGaugeThrow(() => Operators.IntersectionLineContourXld(contour, 1, 1, 1, 1), "重疊");
     double batch58 = CompareBatch58();
     double batch59 = CompareBatch59();
+    double batch60 = CompareBatch60();
 
-    double nativeManaged = Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59);
+    double nativeManaged = Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
 }
@@ -7963,6 +7964,134 @@ static double HomDiff(double[] left, double[] right)
     double worst = 0;
     for (int i = 0; i < 6; i++)
         worst = Math.Max(worst, Math.Abs(left[i] - right[i]));
+    return worst;
+}
+
+static double CompareBatch60()
+{
+    double[] identity = Operators.HomMat2dIdentity();
+    var point = Operators.AffineTransPoint2d(identity, new[] { 10.0 }, new[] { 20.0 });
+    ExpectGaugeNear("點轉換列", point.Rows[0], 10, 0);
+    ExpectGaugeNear("點轉換行", point.Columns[0], 20, 0);
+    var clipped = Operators.AffineTransPoint2d(identity, new[] { 1.0, 2.0, 3.0 }, new[] { 4.0 });
+    if (clipped.Rows.Length != 1)
+        throw new InvalidOperationException("點轉換長度不同時應只取較短的一邊");
+    var empty = Operators.AffineTransPoint2d(identity, Array.Empty<double>(), Array.Empty<double>());
+    if (empty.Rows.Length != 0)
+        throw new InvalidOperationException("空的點應回傳空陣列");
+    var nanPoint = Operators.AffineTransPoint2d(identity, new[] { double.NaN }, new[] { 1.0 });
+    if (!double.IsNaN(nanPoint.Rows[0]))
+        throw new InvalidOperationException("NaN 點應得到 NaN");
+
+    double[] affine = Operators.VectorToHomMat2d(new[] { 0.0, 0, 40, 40, 20 }, new[] { 0.0, 40, 0, 40, 20 }, new[] { 2.0, 2, 42, 42, 80 }, new[] { 5.0, 45, 5, 45, 90 });
+    ExpectGaugeNear("仿射飛點後的列平移", affine[2], 2, 1e-9);
+    ExpectGaugeNear("仿射飛點後的行平移", affine[5], 5, 1e-9);
+    ExpectGaugeThrow(() => Operators.VectorToHomMat2d(new[] { 0.0, 1 }, new[] { 0.0, 1 }, new[] { 0.0, 1 }, new[] { 0.0, 1 }), "三個點");
+    double[] similar = Operators.VectorToSimilarity(new[] { 0.0, 0 }, new[] { 0.0, 10 }, new[] { 0.0, 0 }, new[] { 0.0, 20 });
+    ExpectGaugeNear("相似縮放", similar[0], 2, 1e-9);
+    double[] rigid = Operators.VectorToRigid(new[] { 0.0, 0, 10 }, new[] { 0.0, 10, 0 }, new[] { 0.0, -10, 0 }, new[] { 0.0, 0, 10 });
+    ExpectGaugeNear("剛體旋轉", rigid[1], -1, 1e-9);
+    ExpectGaugeNear("剛體不縮放", rigid[0], 0, 1e-9);
+    double[] reflected = Operators.HomMat2dReflect(identity, 0, 0, 10, 0);
+    ExpectGaugeNear("鏡射行", reflected[4], -1, 1e-12);
+    if (!(Operators.HomMat2dDeterminant(reflected) < 0))
+        throw new InvalidOperationException("鏡射的行列式應為負");
+    ExpectGaugeThrow(() => Operators.HomMat2dReflect(identity, 1, 1, 1, 1), "重合");
+
+    double[] proj = Operators.HomVectorToProjHomMat2d(
+        new[] { 0.0, 0, 40, 40, 20 }, new[] { 0.0, 40, 0, 40, 20 }, new[] { 1.0, 1, 1, 1, 1 },
+        new[] { 3.0, 3, 43, 43, 90 }, new[] { 4.0, 44, 4, 44, 80 }, new[] { 1.0, 1, 1, 1, 1 });
+    var corner = Operators.ProjectiveTransPixel(proj, new[] { 0.0 }, new[] { 0.0 });
+    ExpectGaugeNear("投影飛點後的列", corner.Rows[0], 3, 1e-6);
+    ExpectGaugeNear("投影飛點後的行", corner.Columns[0], 4, 1e-6);
+    ExpectGaugeThrow(() => Operators.ProjectiveTransPixel(new[] { 1.0, 0, 0, 0, 1, 0, 1, 0, 0 }, new[] { 0.0 }, new[] { 1.0 }), "權重");
+    ExpectGaugeThrow(() => Operators.HomVectorToProjHomMat2d(new[] { 0.0, 1, 2 }, new[] { 0.0, 1, 2 }, new[] { 1.0, 1, 1 }, new[] { 0.0, 1, 2 }, new[] { 0.0, 1, 2 }, new[] { 1.0, 1, 1 }), "四個點");
+
+    var pixels = new byte[12 * 16];
+    for (int i = 0; i < pixels.Length; i++)
+        pixels[i] = (byte)((i * 7) % 256);
+    var picture = ImageBuffer.Gray(16, 12, pixels);
+    double[] shift = { 1, 0, 1.25, 0, 1, -0.75 };
+    var moved = Operators.AffineTransImage(picture, shift, "bilinear", "false");
+    if (moved.Width != 16 || moved.Height != 12)
+        throw new InvalidOperationException("不加大畫布時尺寸應保持不變");
+    var adapted = Operators.AffineTransImage(picture, shift, "nearest_neighbor", "true");
+    if (adapted.Width < 16 || adapted.Height < 12)
+        throw new InvalidOperationException("加大畫布後尺寸不應變小");
+    ExpectGaugeThrow(() => Operators.AffineTransImage(picture, new[] { 0.0, 0, 0, 0, 0, 0 }, "bicubic", "false"), "一條線");
+    var polar = Operators.PolarTransImageExt(picture, 6, 8, 0, Math.PI, 1, 5, 16, 8, "bilinear");
+    if (polar.Width != 16 || polar.Height != 8)
+        throw new InvalidOperationException("極座標輸出尺寸不對");
+    ExpectGaugeThrow(() => Operators.PolarTransImageExt(picture, 6, 8, 0, 1, 0, 2, 0, 4, "bilinear"), "寬高");
+    double[] projective = { 1, 0.02, 0.5, -0.01, 1, 0.25, 0.001, -0.0005, 1 };
+    var projected = Operators.ProjectiveTransImage(picture, projective, "nearest_neighbor", "false");
+    if (projected.Width != 16 || projected.Height != 12)
+        throw new InvalidOperationException("投影影像尺寸不對");
+    var domain = new Region(16, 12, new[] { 2, 3, 4 }, new[] { 3, 3, 3 }, new[] { 8, 8, 8 });
+    var masked = Operators.ReduceDomain(picture, domain);
+    var maskedWarp = Operators.AffineTransImage(masked, identity, "nearest_neighbor", "false");
+    if (maskedWarp.Domain == null || maskedWarp.Pixels[0] != 0 || maskedWarp.Pixels[2 * 16 + 3] != pixels[2 * 16 + 3])
+        throw new InvalidOperationException("仿射定義域外應清成 0，定義域內應保留");
+    var maskedPolar = Operators.PolarTransImageExt(masked, 3, 6, 0, Math.PI, 0, 4, 12, 6, "nearest_neighbor");
+    if (maskedPolar.Domain == null)
+        throw new InvalidOperationException("極座標應帶回定義域");
+    var manyPx = new double[13];
+    var manyPy = new double[13];
+    var manyQx = new double[13];
+    var manyQy = new double[13];
+    for (int i = 0; i < 13; i++)
+    {
+        manyPx[i] = i % 5;
+        manyPy[i] = i / 5.0 * 4;
+        manyQx[i] = manyPx[i] + 2;
+        manyQy[i] = manyPy[i] + 3;
+    }
+    manyQx[6] += 15;
+    double[] many = Operators.HomVectorToProjHomMat2d(manyPx, manyPy, Enumerable.Repeat(1.0, 13).ToArray(), manyQx, manyQy, Enumerable.Repeat(1.0, 13).ToArray());
+    var manyMoved = Operators.ProjectiveTransPixel(many, new[] { 0.0 }, new[] { 0.0 });
+    ExpectGaugeNear("十三點投影列", manyMoved.Rows[0], 2, 1e-4);
+    ExpectGaugeNear("十三點投影行", manyMoved.Columns[0], 3, 1e-4);
+
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    double[] managedAffine = Operators.VectorToHomMat2d(new[] { 0.0, 0, 10, 4 }, new[] { 0.0, 8, 0, 3 }, new[] { 2.0, 2, 12, 6 }, new[] { 5.0, 13, 5, 8 });
+    double[] managedSimilar = Operators.VectorToSimilarity(new[] { 0.0, 0, 8 }, new[] { 0.0, 10, 2 }, new[] { 1.0, 1, 9 }, new[] { 2.0, 22, 6 });
+    double[] managedRigid = Operators.VectorToRigid(new[] { 0.0, 0, 6 }, new[] { 0.0, 5, 1 }, new[] { 1.0, -4, 2 }, new[] { 2.0, 2, 8 });
+    double[] managedReflect = Operators.HomMat2dReflect(new[] { 1.0, 0.2, 3, -0.1, 1.1, -2 }, 1, 2, 4, 6);
+    double[] managedProj = Operators.HomVectorToProjHomMat2d(new[] { 0.0, 0, 20, 20, 8 }, new[] { 0.0, 30, 30, 0, 12 }, new[] { 1.0, 1, 1, 1, 1 }, new[] { 7.0, 7, 27, 27, 15 }, new[] { 5.0, 35, 35, 5, 17 }, new[] { 1.0, 1, 1, 1, 1 });
+    var managedPixel = Operators.ProjectiveTransPixel(managedProj, new[] { 2.0, 5 }, new[] { 3.0, 7 });
+    var managedWarp = Operators.AffineTransImage(picture, shift, "bicubic", "true");
+    var managedPolar = Operators.PolarTransImageExt(picture, 5.5, 7.5, 0.2, 2.4, 0.5, 6, 20, 9, "bilinear");
+    var managedProjective = Operators.ProjectiveTransImage(picture, projective, "bilinear", "false");
+    NativeCore.UseNative = true;
+    double[] nativeAffine = Operators.VectorToHomMat2d(new[] { 0.0, 0, 10, 4 }, new[] { 0.0, 8, 0, 3 }, new[] { 2.0, 2, 12, 6 }, new[] { 5.0, 13, 5, 8 });
+    double[] nativeSimilar = Operators.VectorToSimilarity(new[] { 0.0, 0, 8 }, new[] { 0.0, 10, 2 }, new[] { 1.0, 1, 9 }, new[] { 2.0, 22, 6 });
+    double[] nativeRigid = Operators.VectorToRigid(new[] { 0.0, 0, 6 }, new[] { 0.0, 5, 1 }, new[] { 1.0, -4, 2 }, new[] { 2.0, 2, 8 });
+    double[] nativeReflect = Operators.HomMat2dReflect(new[] { 1.0, 0.2, 3, -0.1, 1.1, -2 }, 1, 2, 4, 6);
+    double[] nativeProj = Operators.HomVectorToProjHomMat2d(new[] { 0.0, 0, 20, 20, 8 }, new[] { 0.0, 30, 30, 0, 12 }, new[] { 1.0, 1, 1, 1, 1 }, new[] { 7.0, 7, 27, 27, 15 }, new[] { 5.0, 35, 35, 5, 17 }, new[] { 1.0, 1, 1, 1, 1 });
+    var nativePixel = Operators.ProjectiveTransPixel(nativeProj, new[] { 2.0, 5 }, new[] { 3.0, 7 });
+    var nativeWarp = Operators.AffineTransImage(picture, shift, "bicubic", "true");
+    var nativePolar = Operators.PolarTransImageExt(picture, 5.5, 7.5, 0.2, 2.4, 0.5, 6, 20, 9, "bilinear");
+    var nativeProjective = Operators.ProjectiveTransImage(picture, projective, "bilinear", "false");
+    NativeCore.UseNative = previous;
+
+    double worst = HomDiff(nativeAffine, managedAffine);
+    worst = Math.Max(worst, HomDiff(nativeSimilar, managedSimilar));
+    worst = Math.Max(worst, HomDiff(nativeRigid, managedRigid));
+    worst = Math.Max(worst, HomDiff(nativeReflect, managedReflect));
+    for (int i = 0; i < 9; i++)
+        worst = Math.Max(worst, Math.Abs(nativeProj[i] - managedProj[i]));
+    for (int i = 0; i < nativePixel.Rows.Length; i++)
+    {
+        worst = Math.Max(worst, Math.Abs(nativePixel.Rows[i] - managedPixel.Rows[i]));
+        worst = Math.Max(worst, Math.Abs(nativePixel.Columns[i] - managedPixel.Columns[i]));
+    }
+    worst = Math.Max(worst, PixelDiff(nativeWarp, managedWarp));
+    worst = Math.Max(worst, PixelDiff(nativePolar, managedPolar));
+    worst = Math.Max(worst, PixelDiff(nativeProjective, managedProjective));
+    if (worst > 1e-6)
+        throw new InvalidOperationException($"第 60 批原生與 C# 差 {worst}");
+    Console.WriteLine($"第 60 批原生與 C# 最大差 {worst:0.0e+0}");
     return worst;
 }
 

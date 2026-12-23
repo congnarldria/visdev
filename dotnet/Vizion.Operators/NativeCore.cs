@@ -7570,6 +7570,190 @@ public static class NativeCore
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_hom_mat2d_determinant(double[] matrix, int count, out double determinant);
 
+    public static bool TryProjectiveTransPixel(double[] matrix, double[] rows, double[] cols, out double[] outRows, out double[] outCols, out bool zeroWeight)
+    {
+        outRows = Array.Empty<double>();
+        outCols = Array.Empty<double>();
+        zeroWeight = false;
+        if (!IsLoaded || !UseNative || matrix == null || rows == null || cols == null)
+            return false;
+        try
+        {
+            int count = Math.Min(rows.Length, cols.Length);
+            outRows = new double[count];
+            outCols = new double[count];
+            int code = vizion_projective_trans_pixel(matrix, matrix.Length, rows, rows.Length, cols, cols.Length, outRows, outCols);
+            if (code == -2)
+            {
+                zeroWeight = true;
+                return false;
+            }
+            return code == count;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryHomMat2dReflect(double[] matrix, double px, double py, double qx, double qy, out double[] reflected, out bool coincident)
+    {
+        reflected = new double[6];
+        coincident = false;
+        if (!IsLoaded || !UseNative || matrix == null)
+            return false;
+        try
+        {
+            int code = vizion_hom_mat2d_reflect(matrix, matrix.Length, px, py, qx, qy, reflected);
+            if (code == -2)
+            {
+                coincident = true;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryAffineTransImage(byte[] src, int width, int height, int channels, double[] matrix, int interp, int adapt, out byte[] pixels, out int outWidth, out int outHeight, out bool flat)
+    {
+        pixels = Array.Empty<byte>();
+        outWidth = 0;
+        outHeight = 0;
+        flat = false;
+        if (!IsLoaded || !UseNative || src == null || matrix == null)
+            return false;
+        try
+        {
+            int code = vizion_affine_trans_image(src, width, height, channels, matrix, matrix.Length, interp, adapt, null, 0, out outWidth, out outHeight);
+            if (code == -2)
+            {
+                flat = true;
+                return false;
+            }
+            if (code != 0 || outWidth < 1 || outHeight < 1)
+                return false;
+            pixels = new byte[outWidth * outHeight * channels];
+            code = vizion_affine_trans_image(src, width, height, channels, matrix, matrix.Length, interp, adapt, pixels, pixels.Length, out outWidth, out outHeight);
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryProjectiveTransImage(byte[] src, int width, int height, int channels, double[] matrix, int interp, int adapt, out byte[] pixels, out int outWidth, out int outHeight, out bool bad)
+    {
+        pixels = Array.Empty<byte>();
+        outWidth = 0;
+        outHeight = 0;
+        bad = false;
+        if (!IsLoaded || !UseNative || src == null || matrix == null)
+            return false;
+        try
+        {
+            int code = vizion_projective_trans_image(src, width, height, channels, matrix, matrix.Length, interp, adapt, null, 0, out outWidth, out outHeight);
+            if (code == -2)
+            {
+                bad = true;
+                return false;
+            }
+            if (code != 0 || outWidth < 1 || outHeight < 1)
+                return false;
+            pixels = new byte[outWidth * outHeight * channels];
+            code = vizion_projective_trans_image(src, width, height, channels, matrix, matrix.Length, interp, adapt, pixels, pixels.Length, out outWidth, out outHeight);
+            if (code == -2)
+            {
+                bad = true;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryPolarTransImageExt(byte[] src, int srcWidth, int srcHeight, int channels, double row, double column, double angleStart, double angleEnd, double radiusStart, double radiusEnd, int width, int height, int interp, byte[] dst)
+    {
+        if (!IsLoaded || !UseNative || src == null || dst == null)
+            return false;
+        try
+        {
+            return vizion_polar_trans_image_ext(src, srcWidth, srcHeight, channels, row, column, angleStart, angleEnd, radiusStart, radiusEnd, width, height, interp, dst) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryVectorToHomMat2d(double[] px, double[] py, double[] qx, double[] qy, out double[] matrix)
+        => TryVectorFit(vizion_vector_to_hom_mat2d, px, py, qx, qy, out matrix);
+
+    public static bool TryVectorToSimilarity(double[] px, double[] py, double[] qx, double[] qy, out double[] matrix)
+        => TryVectorFit(vizion_vector_to_similarity, px, py, qx, qy, out matrix);
+
+    public static bool TryVectorToRigid(double[] px, double[] py, double[] qx, double[] qy, out double[] matrix)
+        => TryVectorFit(vizion_vector_to_rigid, px, py, qx, qy, out matrix);
+
+    delegate int VectorFitCall(double[] px, double[] py, double[] qx, double[] qy, int count, double[] out6);
+
+    static bool TryVectorFit(VectorFitCall call, double[] px, double[] py, double[] qx, double[] qy, out double[] matrix)
+    {
+        matrix = new double[6];
+        if (!IsLoaded || !UseNative || px == null || py == null || qx == null || qy == null)
+            return false;
+        try
+        {
+            return call(px, py, qx, qy, px.Length, matrix) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryHomVectorToProjHomMat2d(double[] px, double[] py, double[] pw, double[] qx, double[] qy, double[] qw, out double[] matrix, out bool failed)
+    {
+        matrix = new double[9];
+        failed = false;
+        if (!IsLoaded || !UseNative || px == null || py == null || pw == null || qx == null || qy == null || qw == null)
+            return false;
+        try
+        {
+            int code = vizion_hom_vector_to_proj_hom_mat2d(px, py, pw, qx, qy, qw, px.Length, matrix);
+            if (code == -2)
+            {
+                failed = true;
+                return false;
+            }
+            return code == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_affine_trans_pixel(double[] matrix, int count, double[] rows, int rowCount, double[] cols, int colCount, double[] outRows, double[] outCols);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_projective_trans_pixel(double[] matrix, int count, double[] rows, int rowCount, double[] cols, int colCount, double[] outRows, double[] outCols);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_hom_mat2d_reflect(double[] matrix, int count, double px, double py, double qx, double qy, double[] out6);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_affine_trans_image(byte[] src, int width, int height, int channels, double[] matrix, int count, int interp, int adapt, byte[]? dst, int dstCapacity, out int outWidth, out int outHeight);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_projective_trans_image(byte[] src, int width, int height, int channels, double[] matrix, int count, int interp, int adapt, byte[]? dst, int dstCapacity, out int outWidth, out int outHeight);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_polar_trans_image_ext(byte[] src, int srcWidth, int srcHeight, int channels, double row, double column, double angleStart, double angleEnd, double radiusStart, double radiusEnd, int width, int height, int interp, byte[] dst);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_vector_to_hom_mat2d(double[] px, double[] py, double[] qx, double[] qy, int count, double[] out6);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_vector_to_similarity(double[] px, double[] py, double[] qx, double[] qy, int count, double[] out6);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_vector_to_rigid(double[] px, double[] py, double[] qx, double[] qy, int count, double[] out6);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_hom_vector_to_proj_hom_mat2d(double[] px, double[] py, double[] pw, double[] qx, double[] qy, double[] qw, int count, double[] out9);
 }
