@@ -2452,6 +2452,67 @@ VIZION_EXPORT int VIZION_CALL vizion_xld_measures(
 
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);
 
+/* 先高斯平滑再抽邊緣。filter 0 canny、1 sobel。nms 0 none、1 nms。domain 可為 NULL。 */
+VIZION_EXPORT int VIZION_CALL vizion_edges_image(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    int filter, double alpha, int nms, double low, double high,
+    uint8_t* amp, uint8_t* dir);
+
+/* 梯度夠高且和原邊緣連通的像素補進來。 */
+VIZION_EXPORT int VIZION_CALL vizion_close_edges(
+    const uint8_t* edges, const uint8_t* gray, const uint8_t* domain,
+    int width, int height, double min_amplitude, uint8_t* out);
+
+/* 一個區域的凸包頂點。前景少於 3 點時點數為 0。cols 為 NULL 時只回傳點數。 */
+VIZION_EXPORT int VIZION_CALL vizion_get_region_convex(
+    const uint8_t* mask, int width, int height,
+    double* cols, double* rows, int capacity, int* count);
+
+/* 閉區間矩形裁切。外側點切開輪廓。輸出為 NULL 時只回傳點數與條數。 */
+VIZION_EXPORT int VIZION_CALL vizion_clip_contours_xld(
+    const double* cols, const double* rows, const int* chain_len, int chain_count,
+    double row1, double col1, double row2, double col2,
+    double* out_cols, double* out_rows, int* out_chain_len,
+    int point_capacity, int chain_capacity, int* point_count, int* chain_count_out);
+
+/* Douglas-Peucker 多邊形近似。 */
+VIZION_EXPORT int VIZION_CALL vizion_gen_polygons_xld(
+    const double* cols, const double* rows, const int* chain_len, int chain_count, double alpha,
+    double* out_cols, double* out_rows, int* out_chain_len,
+    int point_capacity, int chain_capacity, int* point_count, int* chain_count_out);
+
+/* 用 6 個數的仿射矩陣轉換輪廓。x 是列、y 是行。 */
+VIZION_EXPORT int VIZION_CALL vizion_affine_trans_contour_xld(
+    const double* matrix, int matrix_count,
+    const double* cols, const double* rows, const int* chain_len, int chain_count,
+    double* out_cols, double* out_rows, int* out_chain_len,
+    int point_capacity, int chain_capacity, int* point_count, int* chain_count_out);
+
+/* 圓或圓弧。order 0 positive、1 negative。 */
+VIZION_EXPORT int VIZION_CALL vizion_gen_circle_contour_xld(
+    double row, double col, double radius, double start, double end, int order, double resolution,
+    double* out_cols, double* out_rows, int capacity, int* count);
+
+/* 橢圓或橢圓弧。 */
+VIZION_EXPORT int VIZION_CALL vizion_gen_ellipse_contour_xld(
+    double row, double col, double phi, double radius1, double radius2,
+    double start, double end, int order, double resolution,
+    double* out_cols, double* out_rows, int capacity, int* count);
+
+/* 旋轉矩形，五個點閉合。 */
+VIZION_EXPORT int VIZION_CALL vizion_gen_rectangle2_contour_xld(
+    double row, double col, double phi, double length1, double length2,
+    double* out_cols, double* out_rows, int capacity, int* count);
+
+/* 平行輪廓。mode 0 contour_normal、1 regression_normal。沒有可平移的輪廓回 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_gen_parallel_contour_xld(
+    const double* cols, const double* rows, const int* chain_len, int chain_count,
+    int mode, double distance,
+    double* out_cols, double* out_rows, int* out_chain_len,
+    int point_capacity, int chain_capacity, int* point_count, int* chain_count_out);
+
+VIZION_EXPORT int VIZION_CALL vizion_contour_more_selftest(void);
+
 #ifdef __cplusplus
 }
 #endif

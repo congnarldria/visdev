@@ -89,7 +89,7 @@ static double vizion_turn(double c0, double r0, double c1, double r1, double c2,
 }
 
 /* OpenCV approxPolyDP 的 float32 路徑。回傳點數，失敗 -1。 */
-static int vizion_approx_poly(
+int vizion_approx_poly(
     const float* cols, const float* rows, int count0, int closed0, double eps,
     float* out_c, float* out_r)
 {

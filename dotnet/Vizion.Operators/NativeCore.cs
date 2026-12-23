@@ -9597,4 +9597,252 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_sobel_dir(byte[] gray, int width, int height, int size, int sumSqrt, byte[] amp, byte[] dir);
+
+    public static bool TryEdgesImage(byte[] gray, byte[]? domain, int width, int height, int filter, double alpha, int nms, double low, double high, byte[] amp, byte[] dir)
+    {
+        if (!IsLoaded || !UseNative || gray == null || amp == null || dir == null)
+            return false;
+        try
+        {
+            return vizion_edges_image(gray, domain, width, height, filter, alpha, nms, low, high, amp, dir) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryCloseEdges(byte[] edges, byte[] gray, byte[]? domain, int width, int height, double minAmplitude, byte[] output)
+    {
+        if (!IsLoaded || !UseNative || edges == null || gray == null || output == null)
+            return false;
+        try
+        {
+            return vizion_close_edges(edges, gray, domain, width, height, minAmplitude, output) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static EdgePoint[]? TryGetRegionConvex(byte[] mask, int width, int height)
+    {
+        if (!IsLoaded || !UseNative || mask == null)
+            return null;
+        try
+        {
+            int code = vizion_get_region_convex(mask, width, height, null, null, 0, out int count);
+            if (code != 0)
+                return null;
+            if (count == 0)
+                return Array.Empty<EdgePoint>();
+            var cols = new double[count];
+            var rows = new double[count];
+            code = vizion_get_region_convex(mask, width, height, cols, rows, count, out int written);
+            if (code != 0 || written != count)
+                return null;
+            var points = new EdgePoint[count];
+            for (int i = 0; i < count; i++)
+                points[i] = new EdgePoint(rows[i], cols[i]);
+            return points;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return null; }
+        catch (EntryPointNotFoundException) { return null; }
+    }
+
+    public static EdgePoint[][]? TryClipContoursXld(double[] cols, double[] rows, int[] lengths, double row1, double col1, double row2, double col2)
+    {
+        if (!IsLoaded || !UseNative || cols == null || rows == null || lengths == null)
+            return null;
+        try
+        {
+            int code = vizion_clip_contours_xld(cols, rows, lengths, lengths.Length, row1, col1, row2, col2, null, null, null, 0, 0, out int points, out int chains);
+            if (code != 0)
+                return null;
+            return ReadMoreContours(points, chains, (outCols, outRows, outLens) =>
+                vizion_clip_contours_xld(cols, rows, lengths, lengths.Length, row1, col1, row2, col2, outCols, outRows, outLens, points, chains, out int writtenPoints, out int writtenChains) == 0
+                && writtenPoints == points && writtenChains == chains);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return null; }
+        catch (EntryPointNotFoundException) { return null; }
+    }
+
+    public static EdgePoint[][]? TryGenPolygonsXld(double[] cols, double[] rows, int[] lengths, double alpha)
+    {
+        if (!IsLoaded || !UseNative || cols == null || rows == null || lengths == null)
+            return null;
+        try
+        {
+            int code = vizion_gen_polygons_xld(cols, rows, lengths, lengths.Length, alpha, null, null, null, 0, 0, out int points, out int chains);
+            if (code != 0)
+                return null;
+            return ReadMoreContours(points, chains, (outCols, outRows, outLens) =>
+                vizion_gen_polygons_xld(cols, rows, lengths, lengths.Length, alpha, outCols, outRows, outLens, points, chains, out int writtenPoints, out int writtenChains) == 0
+                && writtenPoints == points && writtenChains == chains);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return null; }
+        catch (EntryPointNotFoundException) { return null; }
+    }
+
+    public static EdgePoint[][]? TryAffineTransContourXld(double[] matrix, double[] cols, double[] rows, int[] lengths)
+    {
+        if (!IsLoaded || !UseNative || matrix == null || cols == null || rows == null || lengths == null)
+            return null;
+        try
+        {
+            int code = vizion_affine_trans_contour_xld(matrix, matrix.Length, cols, rows, lengths, lengths.Length, null, null, null, 0, 0, out int points, out int chains);
+            if (code != 0)
+                return null;
+            return ReadMoreContours(points, chains, (outCols, outRows, outLens) =>
+                vizion_affine_trans_contour_xld(matrix, matrix.Length, cols, rows, lengths, lengths.Length, outCols, outRows, outLens, points, chains, out int writtenPoints, out int writtenChains) == 0
+                && writtenPoints == points && writtenChains == chains);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return null; }
+        catch (EntryPointNotFoundException) { return null; }
+    }
+
+    public static EdgePoint[]? TryGenCircleContourXld(double row, double col, double radius, double start, double end, int order, double resolution)
+    {
+        if (!IsLoaded || !UseNative)
+            return null;
+        try
+        {
+            int code = vizion_gen_circle_contour_xld(row, col, radius, start, end, order, resolution, null, null, 0, out int count);
+            if (code != 0 || count < 1)
+                return null;
+            var cols = new double[count];
+            var rows = new double[count];
+            code = vizion_gen_circle_contour_xld(row, col, radius, start, end, order, resolution, cols, rows, count, out int written);
+            if (code != 0 || written != count)
+                return null;
+            var points = new EdgePoint[count];
+            for (int i = 0; i < count; i++)
+                points[i] = new EdgePoint(rows[i], cols[i]);
+            return points;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return null; }
+        catch (EntryPointNotFoundException) { return null; }
+    }
+
+    public static EdgePoint[]? TryGenEllipseContourXld(double row, double col, double phi, double radius1, double radius2, double start, double end, int order, double resolution)
+    {
+        if (!IsLoaded || !UseNative)
+            return null;
+        try
+        {
+            int code = vizion_gen_ellipse_contour_xld(row, col, phi, radius1, radius2, start, end, order, resolution, null, null, 0, out int count);
+            if (code != 0 || count < 1)
+                return null;
+            var cols = new double[count];
+            var rows = new double[count];
+            code = vizion_gen_ellipse_contour_xld(row, col, phi, radius1, radius2, start, end, order, resolution, cols, rows, count, out int written);
+            if (code != 0 || written != count)
+                return null;
+            var points = new EdgePoint[count];
+            for (int i = 0; i < count; i++)
+                points[i] = new EdgePoint(rows[i], cols[i]);
+            return points;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return null; }
+        catch (EntryPointNotFoundException) { return null; }
+    }
+
+    public static EdgePoint[]? TryGenRectangle2ContourXld(double row, double col, double phi, double length1, double length2)
+    {
+        if (!IsLoaded || !UseNative)
+            return null;
+        try
+        {
+            var cols = new double[5];
+            var rows = new double[5];
+            int code = vizion_gen_rectangle2_contour_xld(row, col, phi, length1, length2, cols, rows, 5, out int count);
+            if (code != 0 || count != 5)
+                return null;
+            var points = new EdgePoint[5];
+            for (int i = 0; i < 5; i++)
+                points[i] = new EdgePoint(rows[i], cols[i]);
+            return points;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return null; }
+        catch (EntryPointNotFoundException) { return null; }
+    }
+
+    public static int TryGenParallelContourXld(double[] cols, double[] rows, int[] lengths, int mode, double distance, out EdgePoint[][]? contours)
+    {
+        contours = null;
+        if (!IsLoaded || !UseNative || cols == null || rows == null || lengths == null)
+            return -99;
+        try
+        {
+            int code = vizion_gen_parallel_contour_xld(cols, rows, lengths, lengths.Length, mode, distance, null, null, null, 0, 0, out int points, out int chains);
+            if (code == -2)
+                return -2;
+            if (code != 0)
+                return -99;
+            contours = ReadMoreContours(points, chains, (outCols, outRows, outLens) =>
+                vizion_gen_parallel_contour_xld(cols, rows, lengths, lengths.Length, mode, distance, outCols, outRows, outLens, points, chains, out int writtenPoints, out int writtenChains) == 0
+                && writtenPoints == points && writtenChains == chains);
+            return contours == null ? -99 : 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    static EdgePoint[][]? ReadMoreContours(int points, int chains, Func<double[], double[], int[], bool> fill)
+    {
+        if (chains == 0)
+            return Array.Empty<EdgePoint[]>();
+        var outCols = new double[Math.Max(points, 1)];
+        var outRows = new double[Math.Max(points, 1)];
+        var outLens = new int[chains];
+        if (!fill(outCols, outRows, outLens))
+            return null;
+        return UnpackContours(outCols, outRows, outLens);
+    }
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_edges_image(byte[] gray, byte[]? domain, int width, int height, int filter, double alpha, int nms, double low, double high, byte[] amp, byte[] dir);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_close_edges(byte[] edges, byte[] gray, byte[]? domain, int width, int height, double minAmplitude, byte[] output);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_get_region_convex(byte[] mask, int width, int height, double[]? cols, double[]? rows, int capacity, out int count);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_clip_contours_xld(
+        double[] cols, double[] rows, int[] chainLen, int chainCount,
+        double row1, double col1, double row2, double col2,
+        double[]? outCols, double[]? outRows, int[]? outChainLen,
+        int pointCapacity, int chainCapacity, out int pointCount, out int chainCountOut);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gen_polygons_xld(
+        double[] cols, double[] rows, int[] chainLen, int chainCount, double alpha,
+        double[]? outCols, double[]? outRows, int[]? outChainLen,
+        int pointCapacity, int chainCapacity, out int pointCount, out int chainCountOut);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_affine_trans_contour_xld(
+        double[] matrix, int matrixCount, double[] cols, double[] rows, int[] chainLen, int chainCount,
+        double[]? outCols, double[]? outRows, int[]? outChainLen,
+        int pointCapacity, int chainCapacity, out int pointCount, out int chainCountOut);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gen_circle_contour_xld(
+        double row, double col, double radius, double start, double end, int order, double resolution,
+        double[]? outCols, double[]? outRows, int capacity, out int count);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gen_ellipse_contour_xld(
+        double row, double col, double phi, double radius1, double radius2, double start, double end, int order, double resolution,
+        double[]? outCols, double[]? outRows, int capacity, out int count);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gen_rectangle2_contour_xld(
+        double row, double col, double phi, double length1, double length2,
+        double[] outCols, double[] outRows, int capacity, out int count);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gen_parallel_contour_xld(
+        double[] cols, double[] rows, int[] chainLen, int chainCount, int mode, double distance,
+        double[]? outCols, double[]? outRows, int[]? outChainLen,
+        int pointCapacity, int chainCapacity, out int pointCount, out int chainCountOut);
 }

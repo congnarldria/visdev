@@ -4812,6 +4812,87 @@ sealed class ProgramRun
                 Image = sobelDir.Amplitude;
                 return;
             }
+            case "edges_image":
+            {
+                Need(args, 8);
+                SobelDirResult edges = Operators.EdgesImage(ImageOf(args[0]), Word(args[3]), Num(args[4]), Word(args[5]), Num(args[6]), Num(args[7]));
+                Set(args[1], edges.Amplitude);
+                Set(args[2], edges.Direction);
+                Image = edges.Amplitude;
+                return;
+            }
+            case "close_edges":
+            {
+                Need(args, 4);
+                Region closedEdges = Operators.CloseEdges(RegionsOf(args[0]), ImageOf(args[1]), Num(args[3]));
+                Set(args[2], closedEdges);
+                Show(closedEdges);
+                return;
+            }
+            case "get_region_convex":
+            {
+                Need(args, 2);
+                EdgePoint[][] convex = Operators.GetRegionConvex(RegionsOf(args[0]));
+                Set(args[1], convex);
+                ShowEdges(convex);
+                return;
+            }
+            case "clip_contours_xld":
+            {
+                Need(args, 6);
+                EdgePoint[][] clipped = Operators.ClipContoursXld(ContoursOf(args[0]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]));
+                Set(args[1], clipped);
+                ShowEdges(clipped);
+                return;
+            }
+            case "gen_polygons_xld":
+            {
+                Need(args, 4);
+                EdgePoint[][] polygons = Operators.GenPolygonsXld(ContoursOf(args[0]), Word(args[2]), Num(args[3]));
+                Set(args[1], polygons);
+                ShowEdges(polygons);
+                return;
+            }
+            case "affine_trans_contour_xld":
+            {
+                Need(args, 3);
+                EdgePoint[][] movedContours = Operators.AffineTransContourXld(ContoursOf(args[0]), NumList(args[2]));
+                Set(args[1], movedContours);
+                ShowEdges(movedContours);
+                return;
+            }
+            case "gen_circle_contour_xld":
+            {
+                Need(args, 7);
+                EdgePoint[][] circle = Operators.GenCircleContourXld(Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]), Word(args[6]), args.Length > 7 ? Num(args[7]) : 1);
+                Set(args[0], circle);
+                ShowEdges(circle);
+                return;
+            }
+            case "gen_ellipse_contour_xld":
+            {
+                Need(args, 9);
+                EdgePoint[][] ellipse = Operators.GenEllipseContourXld(Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]), Num(args[6]), Num(args[7]), Word(args[8]), args.Length > 9 ? Num(args[9]) : 1);
+                Set(args[0], ellipse);
+                ShowEdges(ellipse);
+                return;
+            }
+            case "gen_rectangle2_contour_xld":
+            {
+                Need(args, 6);
+                EdgePoint[][] rectangle = Operators.GenRectangle2ContourXld(Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]));
+                Set(args[0], rectangle);
+                ShowEdges(rectangle);
+                return;
+            }
+            case "gen_parallel_contour_xld":
+            {
+                Need(args, 4);
+                EdgePoint[][] parallel = Operators.GenParallelContourXld(ContoursOf(args[0]), Word(args[2]), Num(args[3]));
+                Set(args[1], parallel);
+                ShowEdges(parallel);
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }

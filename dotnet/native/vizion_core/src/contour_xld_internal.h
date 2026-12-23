@@ -24,4 +24,9 @@ int vizion_xld_float_hull(const float* cols, const float* rows, int count, float
 /* 最小外接矩形。angle 是度。 */
 int vizion_xld_min_area_rect(const double* cols, const double* rows, int count, double* cx, double* cy, double* width, double* height, double* angle);
 
+/* OpenCV approxPolyDP。點是單精度，closed 非 0 表示閉合。回傳頂點數，失敗回負值。 */
+int vizion_approx_poly(
+    const float* cols, const float* rows, int count0, int closed0, double eps,
+    float* out_c, float* out_r);
+
 #endif

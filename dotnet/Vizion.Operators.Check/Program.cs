@@ -7702,8 +7702,9 @@ static void CompareGauge()
     double batch73 = CompareBatch73();
     double batch74 = CompareBatch74();
     double batch75 = CompareBatch75();
+    double batch76 = CompareBatch76();
 
-    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66), batch67), batch68), batch69), batch70), batch71), batch72), batch73), batch74), batch75);
+    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66), batch67), batch68), batch69), batch70), batch71), batch72), batch73), batch74), batch75), batch76);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
 }
@@ -10551,6 +10552,167 @@ static double CompareBatch75()
     if (worst > 0)
         throw new InvalidOperationException($"第 75 批原生與 C# 差 {worst}");
     Console.WriteLine($"第 75 批原生與 C# 最大差 {worst:0.0e+0}");
+    return worst;
+}
+
+static double CompareBatch76()
+{
+    var pixels = new byte[32 * 24];
+    for (int row = 0; row < 24; row++)
+    {
+        for (int col = 0; col < 32; col++)
+            pixels[row * 32 + col] = (byte)(col < 16 ? 30 : 210);
+    }
+    var image = ImageBuffer.Gray(32, 24, pixels);
+    SobelDirResult sobelNone = Operators.EdgesImage(image, "sobel", 1, "none", 10, 30);
+    if (sobelNone.Amplitude.Pixels[12 * 32 + 2] != 0)
+        throw new InvalidOperationException("平坦處即使 none 也應接近 0");
+    SobelDirResult canny = Operators.EdgesImage(image, "'canny'", 1, "nms", 10, 40);
+    int cannyCount = 0;
+    for (int i = 0; i < canny.Amplitude.Pixels.Length; i++)
+    {
+        if (canny.Amplitude.Pixels[i] != 0)
+            cannyCount++;
+    }
+    if (cannyCount < 4)
+        throw new InvalidOperationException("canny 應在階梯處找到邊緣");
+    ExpectGaugeThrow(() => Operators.EdgesImage(image, "deriche", 1, "nms", 10, 30), "Filter 只能是 canny 或 sobel");
+    ExpectGaugeThrow(() => Operators.EdgesImage(image, "sobel", 0, "nms", 10, 30), "Alpha 必須大於 0");
+    ExpectGaugeThrow(() => Operators.EdgesImage(image, "sobel", 1, "nms", 30, 10), "High 不能小於 Low");
+    ExpectGaugeThrow(() => Operators.EdgesImage(image, "sobel", 1, "other", 10, 30), "NMS 只能是 nms 或 none");
+
+    var edgeMask = new byte[32 * 24];
+    for (int row = 8; row < 16; row++)
+        edgeMask[row * 32 + 16] = 255;
+    Region seeds = Operators.Threshold(ImageBuffer.Gray(32, 24, edgeMask), 255, 255);
+    Region closed = Operators.CloseEdges(seeds, image, 20);
+    if (closed.Area < 1)
+        throw new InvalidOperationException("高梯度邊緣應能補上");
+    Region none = Operators.CloseEdges(Operators.Threshold(ImageBuffer.Gray(32, 24, new byte[32 * 24]), 255, 255), image, 20);
+    if (none.Area != 0)
+        throw new InvalidOperationException("沒有種子時應是空區域");
+    ExpectGaugeThrow(() => Operators.CloseEdges(seeds, image, -1), "MinAmplitude 不能是負的");
+
+    var block = new byte[16 * 16];
+    for (int row = 3; row < 9; row++)
+    {
+        for (int col = 4; col < 11; col++)
+            block[row * 16 + col] = 255;
+    }
+    EdgePoint[][] hull = Operators.GetRegionConvex(Operators.Threshold(ImageBuffer.Gray(16, 16, block), 255, 255));
+    if (hull.Length != 1 || hull[0].Length != 4)
+        throw new InvalidOperationException("矩形凸包應有 4 個頂點");
+    var one = new byte[64];
+    one[9] = 255;
+    EdgePoint[][] tiny = Operators.GetRegionConvex(Operators.Threshold(ImageBuffer.Gray(8, 8, one), 255, 255));
+    if (tiny.Length != 0)
+        throw new InvalidOperationException("單點區域不應有凸包");
+
+    var line = new[]
+    {
+        new[]
+        {
+            new EdgePoint(0, 0), new EdgePoint(0, 4), new EdgePoint(0, 8), new EdgePoint(0, 12), new EdgePoint(0, 16)
+        }
+    };
+    EdgePoint[][] clipped = Operators.ClipContoursXld(line, -1, 3, 1, 13);
+    if (clipped.Length != 1 || clipped[0].Length != 3 || clipped[0][0].Column != 4 || clipped[0][2].Column != 12)
+        throw new InvalidOperationException("裁切應留下閉區間內的連續點");
+    EdgePoint[][] split = Operators.ClipContoursXld(new[]
+    {
+        new[] { new EdgePoint(0, 0), new EdgePoint(0, 2), new EdgePoint(0, 4), new EdgePoint(5, 4), new EdgePoint(0, 6), new EdgePoint(0, 8) }
+    }, -1, -1, 1, 20);
+    if (split.Length != 2)
+        throw new InvalidOperationException("外側點應把輪廓切成兩段");
+    ExpectGaugeThrow(() => Operators.ClipContoursXld(line, 2, 0, 1, 4), "矩形的右下角必須在左上角的右下方");
+
+    var box = new[]
+    {
+        new[]
+        {
+            new EdgePoint(10, 10), new EdgePoint(10, 40), new EdgePoint(40, 40), new EdgePoint(40, 10), new EdgePoint(10, 10)
+        }
+    };
+    EdgePoint[][] polygons = Operators.GenPolygonsXld(box, "douglas", 1);
+    if (polygons.Length != 1 || polygons[0].Length < 4)
+        throw new InvalidOperationException("矩形近似後應仍是多邊形");
+    ExpectGaugeThrow(() => Operators.GenPolygonsXld(box, "other", 1), "Type 只能是 ramer 或 douglas");
+    ExpectGaugeThrow(() => Operators.GenPolygonsXld(box, "ramer", -0.1), "Alpha 不能是負的");
+
+    EdgePoint[][] shifted = Operators.AffineTransContourXld(line, new[] { 1.0, 0.0, 2.0, 0.0, 1.0, 3.0 });
+    ExpectGaugeNear("平移後列", shifted[0][0].Row, 2, 1e-12);
+    ExpectGaugeNear("平移後行", shifted[0][0].Column, 3, 1e-12);
+    ExpectGaugeThrow(() => Operators.AffineTransContourXld(line, new[] { 1.0, 0.0 }), "HomMat2D 需要 6 個數");
+
+    EdgePoint[][] circle = Operators.GenCircleContourXld(10, 20, 8, 0, 0, "positive", 1);
+    if (circle.Length != 1 || circle[0].Length < 3)
+        throw new InvalidOperationException("整圓應有多個點");
+    ExpectGaugeNear("圓起點行", circle[0][0].Column, 28, 1e-9);
+    ExpectGaugeNear("圓起點列", circle[0][0].Row, 10, 1e-9);
+    ExpectGaugeNear("圓終點行", circle[0][^1].Column, circle[0][0].Column, 1e-9);
+    EdgePoint[][] reversed = Operators.GenCircleContourXld(10, 20, 8, 0, 0, "negative", 1);
+    ExpectGaugeNear("反向圓起點", reversed[0][0].Column, circle[0][^1].Column, 1e-9);
+    ExpectGaugeThrow(() => Operators.GenCircleContourXld(0, 0, 0, 0, 1, "positive", 1), "半徑必須大於 0");
+    ExpectGaugeThrow(() => Operators.GenCircleContourXld(0, 0, 2, 0, 1, "side", 1), "PointOrder 只能是 positive 或 negative");
+    ExpectGaugeThrow(() => Operators.GenEllipseContourXld(0, 0, 0, 4, 2, 0, 1, "positive", 0), "Resolution 必須大於 0");
+
+    EdgePoint[][] rect = Operators.GenRectangle2ContourXld(10, 20, 0, 4, 2);
+    if (rect[0].Length != 5 || rect[0][0].Column != 24 || rect[0][0].Row != 12 || rect[0][4].Column != rect[0][0].Column)
+        throw new InvalidOperationException("矩形應是閉合的五個點");
+    ExpectGaugeThrow(() => Operators.GenRectangle2ContourXld(0, 0, 0, -1, 2), "長度不能是負的");
+
+    EdgePoint[][] parallel = Operators.GenParallelContourXld(line, "contour_normal", 2);
+    ExpectGaugeNear("右側平移列", parallel[0][2].Row, 2, 1e-9);
+    ExpectGaugeNear("右側平移行", parallel[0][2].Column, 8, 1e-9);
+    EdgePoint[][] fitted = Operators.GenParallelContourXld(line, "regression_normal", -2);
+    ExpectGaugeNear("負距離列", fitted[0][2].Row, -2, 1e-6);
+    ExpectGaugeThrow(() => Operators.GenParallelContourXld(line, "other", 1), "Mode 只能是 contour_normal 或 regression_normal");
+    ExpectGaugeThrow(() => Operators.GenParallelContourXld(new[] { new[] { new EdgePoint(0, 0) } }, "contour_normal", 1), "沒有可以平移的輪廓");
+
+    bool previous = NativeCore.UseNative;
+    double worst = 0;
+    try
+    {
+        NativeCore.UseNative = true;
+        SobelDirResult nativeNone = Operators.EdgesImage(image, "sobel", 1, "none", 10, 30);
+        SobelDirResult nativeNms = Operators.EdgesImage(image, "sobel", 1, "nms", 8, 24);
+        SobelDirResult nativeCanny = Operators.EdgesImage(image, "canny", 1.2, "none", 10, 40);
+        Region nativeClosed = Operators.CloseEdges(seeds, image, 15);
+        EdgePoint[][] nativeHull = Operators.GetRegionConvex(Operators.Threshold(ImageBuffer.Gray(16, 16, block), 255, 255));
+        EdgePoint[][] nativeClip = Operators.ClipContoursXld(line, -1, 3, 1, 13);
+        EdgePoint[][] nativePoly = Operators.GenPolygonsXld(box, "ramer", 1.5);
+        EdgePoint[][] nativeAff = Operators.AffineTransContourXld(line, new[] { 1.0, 0.1, 2.0, -0.2, 1.0, 3.0 });
+        EdgePoint[][] nativeCircle = Operators.GenCircleContourXld(10, 20, 8, 0.2, 1.4, "negative", 0.7);
+        EdgePoint[][] nativeEllipse = Operators.GenEllipseContourXld(12, 18, 0.3, 9, 4, 0, 0, "positive", 1);
+        EdgePoint[][] nativeRect = Operators.GenRectangle2ContourXld(10, 20, 0.4, 6, 3);
+        EdgePoint[][] nativeParallel = Operators.GenParallelContourXld(line, "contour_normal", 2);
+        EdgePoint[][] nativeReg = Operators.GenParallelContourXld(box, "regression_normal", 1.5);
+        NativeCore.UseNative = false;
+        worst = Math.Max(worst, PixelDiff(nativeNone.Amplitude, Operators.EdgesImage(image, "sobel", 1, "none", 10, 30).Amplitude));
+        worst = Math.Max(worst, PixelDiff(nativeNone.Direction, Operators.EdgesImage(image, "sobel", 1, "none", 10, 30).Direction));
+        worst = Math.Max(worst, PixelDiff(nativeNms.Amplitude, Operators.EdgesImage(image, "sobel", 1, "nms", 8, 24).Amplitude));
+        worst = Math.Max(worst, PixelDiff(nativeCanny.Amplitude, Operators.EdgesImage(image, "canny", 1.2, "none", 10, 40).Amplitude));
+        worst = Math.Max(worst, PixelDiff(nativeCanny.Direction, Operators.EdgesImage(image, "canny", 1.2, "none", 10, 40).Direction));
+        Region managedClosed = Operators.CloseEdges(seeds, image, 15);
+        if (nativeClosed.Area != managedClosed.Area)
+            throw new InvalidOperationException("原生與 C# 的補邊面積不同");
+        worst = Math.Max(worst, ContourDiff(nativeHull, Operators.GetRegionConvex(Operators.Threshold(ImageBuffer.Gray(16, 16, block), 255, 255))));
+        worst = Math.Max(worst, ContourDiff(nativeClip, Operators.ClipContoursXld(line, -1, 3, 1, 13)));
+        worst = Math.Max(worst, ContourDiff(nativePoly, Operators.GenPolygonsXld(box, "ramer", 1.5)));
+        worst = Math.Max(worst, ContourDiff(nativeAff, Operators.AffineTransContourXld(line, new[] { 1.0, 0.1, 2.0, -0.2, 1.0, 3.0 })));
+        worst = Math.Max(worst, ContourDiff(nativeCircle, Operators.GenCircleContourXld(10, 20, 8, 0.2, 1.4, "negative", 0.7)));
+        worst = Math.Max(worst, ContourDiff(nativeEllipse, Operators.GenEllipseContourXld(12, 18, 0.3, 9, 4, 0, 0, "positive", 1)));
+        worst = Math.Max(worst, ContourDiff(nativeRect, Operators.GenRectangle2ContourXld(10, 20, 0.4, 6, 3)));
+        worst = Math.Max(worst, ContourDiff(nativeParallel, Operators.GenParallelContourXld(line, "contour_normal", 2)));
+        worst = Math.Max(worst, ContourDiff(nativeReg, Operators.GenParallelContourXld(box, "regression_normal", 1.5)));
+    }
+    finally
+    {
+        NativeCore.UseNative = previous;
+    }
+    if (worst > 0)
+        throw new InvalidOperationException($"第 76 批原生與 C# 差 {worst}");
+    Console.WriteLine($"第 76 批原生與 C# 最大差 {worst:0.0e+0}");
     return worst;
 }
 
