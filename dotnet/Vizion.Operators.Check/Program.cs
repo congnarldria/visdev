@@ -10899,6 +10899,14 @@ static double CompareBatch78()
     ZernikeEdges zernike = Operators.EdgesZernike(stepImage, 7, 30);
     if (zernike.Contours.Length < 1 || zernike.Columns.Length < 8)
         throw new InvalidOperationException("階躍應留下 Zernike 邊緣");
+    ImageBuffer hard = Operators.ReadImage(SampleFile("hard_zernike.png"));
+    ZernikeEdges hardEdges = Operators.EdgesZernike(hard, 7, 30);
+    if (hardEdges.Contours.Length != 17)
+        throw new InvalidOperationException($"雜訊階躍應有 17 條 Zernike 輪廓，得到 {hardEdges.Contours.Length}");
+    ExpectGaugeNear("OpenCV 標號第 8 條列", hardEdges.Contours[7][0].Row, 81.7921758908863, 1e-9);
+    ExpectGaugeNear("OpenCV 標號第 8 條行", hardEdges.Contours[7][0].Column, 8.874159416218944, 1e-9);
+    ExpectGaugeNear("OpenCV 標號第 9 條列", hardEdges.Contours[8][0].Row, 79.7642298685735, 1e-9);
+    ExpectGaugeNear("OpenCV 標號第 9 條行", hardEdges.Contours[8][0].Column, 24.556082892965136, 1e-9);
 
     var rect = new[]
     {

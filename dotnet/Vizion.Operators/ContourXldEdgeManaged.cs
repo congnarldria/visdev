@@ -127,7 +127,8 @@ public static partial class Operators
         var mask = new byte[center.Length];
         for (int i = 0; i < center.Length; i++)
             mask[i] = center[i] != 0 && magnitude[i] >= (float)minimum ? (byte)255 : (byte)0;
-        int[] labels = RidgeComponents(mask, width, height, out int count);
+        var labels = new int[mask.Length];
+        int count = CclBolelli8(mask, width, height, labels) - 1;
         var regions = new Region[count];
         for (int label = 1; label <= count; label++)
         {
@@ -266,7 +267,8 @@ public static partial class Operators
                     keep[at] = 255;
             }
         }
-        int[] labels = RidgeComponents(keep, width, height, out int objects);
+        var labels = new int[keep.Length];
+        int objects = CclBolelli8(keep, width, height, labels) - 1;
         var contours = new List<EdgePoint[]>();
         var outRows = new List<double>();
         var outCols = new List<double>();

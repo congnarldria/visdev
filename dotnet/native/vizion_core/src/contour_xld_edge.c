@@ -179,36 +179,27 @@ static void edge_free_fields(float* magnitude, float* nx, float* ny, float* shif
     free(center);
 }
 
+/* OpenCV 5 的標號依臨時根順序，不是由左到右第一次出現。 */
 static int edge_label_scan(const uint8_t* mask, int width, int height, int32_t* labels, int* object_count)
 {
     int count = width * height;
     int labels_n = 0;
-    int32_t* raw;
-    int* map;
-    int next = 1;
-    int i;
-    raw = (int32_t*)malloc((size_t)count * sizeof(int32_t));
-    if (!raw)
-        return -1;
+    int32_t* raw = labels;
+    int owned = 0;
+    if (!raw) {
+        raw = (int32_t*)malloc((size_t)count * sizeof(int32_t));
+        if (!raw)
+            return -1;
+        owned = 1;
+    }
     if (vizion_ccl_bolelli(mask, width, height, 8, raw, &labels_n) != 0) {
-        free(raw);
+        if (owned)
+            free(raw);
         return -1;
     }
-    map = (int*)calloc((size_t)labels_n + 1, sizeof(int));
-    if (!map) {
+    *object_count = labels_n > 0 ? labels_n - 1 : 0;
+    if (owned)
         free(raw);
-        return -1;
-    }
-    for (i = 0; i < count; i++) {
-        int label = raw[i];
-        if (label > 0 && map[label] == 0)
-            map[label] = next++;
-        if (labels)
-            labels[i] = label > 0 ? map[label] : 0;
-    }
-    *object_count = next - 1;
-    free(map);
-    free(raw);
     return 0;
 }
 
@@ -246,7 +237,7 @@ int vizion_edge_response(
     return 0;
 }
 
-/* 邊緣中心依掃描順序拆成連通物件。 */
+/* 邊緣中心依 OpenCV 5 連通標號拆成物件。 */
 int vizion_edge_region(
     const uint8_t* gray, const uint8_t* domain, int width, int height,
     double alpha, double minimum, int32_t* labels, int* object_count)

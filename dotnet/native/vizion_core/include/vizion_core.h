@@ -2590,7 +2590,7 @@ VIZION_EXPORT int VIZION_CALL vizion_edge_response(
     const uint8_t* gray, const uint8_t* domain, int width, int height,
     double alpha, uint8_t* out);
 
-/* 邊緣中心連通物件。labels 可為 NULL。 */
+/* 邊緣中心連通物件。標號與 OpenCV 5 相同。labels 可為 NULL。 */
 VIZION_EXPORT int VIZION_CALL vizion_edge_region(
     const uint8_t* gray, const uint8_t* domain, int width, int height,
     double alpha, double minimum, int32_t* labels, int* object_count);
