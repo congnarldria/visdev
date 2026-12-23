@@ -7692,8 +7692,9 @@ static void CompareGauge()
     double batch63 = CompareBatch63();
     double batch64 = CompareBatch64();
     double batch65 = CompareBatch65();
+    double batch66 = CompareBatch66();
 
-    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65);
+    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
 }
@@ -8855,6 +8856,171 @@ static double CompareBatch65()
     if (worst > 0)
         throw new InvalidOperationException($"第 65 批原生與 C# 差 {worst}");
     Console.WriteLine($"第 65 批原生與 C# 最大差 {worst:0.0e+0}");
+    return worst;
+}
+
+static double CompareBatch66()
+{
+    var leftBytes = new byte[8 * 8];
+    var rightBytes = new byte[8 * 8];
+    for (int i = 0; i < leftBytes.Length; i++)
+    {
+        leftBytes[i] = (byte)(i * 3);
+        rightBytes[i] = (byte)(i * 3);
+    }
+    var left = ImageBuffer.Gray(8, 8, leftBytes);
+    var right = ImageBuffer.Gray(8, 8, rightBytes);
+    var histo = Operators.Histo2Dim(left, right);
+    if (histo.Width != 256 || histo.Height != 256 || histo.Pixels[0] != 1 || histo.Pixels[3 * 256 + 3] != 1)
+        throw new InvalidOperationException("二維直方圖沒有對上相同灰階");
+    ExpectGaugeThrow(() => Operators.Histo2Dim(left, ImageBuffer.Gray(4, 4, new byte[16])), "尺寸不同");
+
+    var squareBytes = new byte[32 * 32];
+    for (int y = 8; y < 24; y++)
+        for (int x = 8; x < 24; x++)
+            squareBytes[y * 32 + x] = 200;
+    var square = ImageBuffer.Gray(32, 32, squareBytes);
+    var corner = Operators.CornerResponse(square, 3, 0.04, 0.001);
+    if (corner.Pixels[8 * 32 + 8] != 165 || corner.Pixels[8 * 32 + 16] != 121)
+        throw new InvalidOperationException($"角點回應不對，角 {corner.Pixels[8 * 32 + 8]} 邊 {corner.Pixels[8 * 32 + 16]}");
+    var flat = Operators.CornerResponse(ImageBuffer.Gray(16, 16, Enumerable.Repeat((byte)40, 256).ToArray()), 3, 0.04, 0.001);
+    if (flat.Pixels.Any(value => value != 128))
+        throw new InvalidOperationException("平圖的角點回應應是 128");
+    ExpectGaugeThrow(() => Operators.CornerResponse(square, 4, 0.04, 0.001), "Size");
+    ExpectGaugeThrow(() => Operators.CornerResponse(square, 3, -0.01, 0.001), "Weight");
+    ExpectGaugeThrow(() => Operators.CornerResponse(square, 3, 0.04, 0), "Scale");
+
+    var spotBytes = new byte[32 * 32];
+    spotBytes[10 * 32 + 10] = 200;
+    var spot = ImageBuffer.Gray(32, 32, spotBytes);
+    var onPixel = Operators.GetGrayvalInterpolated(spot, new[] { 10.0 }, new[] { 10.0 }, "bicubic", true);
+    var cubic = Operators.GetGrayvalInterpolated(spot, new[] { 10.0 }, new[] { 10.5 }, "bicubic");
+    var linear = Operators.GetGrayvalInterpolated(spot, new[] { 10.0 }, new[] { 10.5 }, "bilinear");
+    var nearest = Operators.GetGrayvalInterpolated(spot, new[] { 10.0 }, new[] { 10.5 }, "nearest");
+    if (!onPixel.Scalar || onPixel.Values[0] != 200 || cubic.Values[0] != 112.5 || linear.Values[0] != 100 || nearest.Values[0] != 0)
+        throw new InvalidOperationException("內插灰階沒有對上半像素參考");
+    ExpectGaugeThrow(() => Operators.GetGrayvalInterpolated(spot, new[] { -0.1 }, new[] { 0.0 }, "bilinear"), "超出");
+    ExpectGaugeThrow(() => Operators.GetGrayvalInterpolated(spot, new[] { 10.0 }, new[] { 10.0 }, "cubic"), "Interpolation");
+
+    var ramp = new byte[64];
+    for (int i = 0; i < ramp.Length; i++)
+        ramp[i] = (byte)i;
+    var rampImage = ImageBuffer.Gray(8, 8, ramp);
+    var full = new Region(8, 8, Enumerable.Range(0, 8).ToArray(), new int[8], Enumerable.Repeat(8, 8).ToArray());
+    var ranged = Operators.GrayHistoRange(full, rampImage, 0, 255, 10);
+    int[] wantRange = { 26, 25, 13, 0, 0, 0, 0, 0, 0, 0 };
+    if (!ranged.Histo.SequenceEqual(wantRange) || Math.Abs(ranged.BinSize - 25.5) > 0)
+        throw new InvalidOperationException("範圍直方圖沒有對上");
+    ExpectGaugeThrow(() => Operators.GrayHistoRange(full, rampImage, 10, 10, 4), "Max");
+    var empty = new Region(8, 8, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    if (Operators.GrayHistoRange(empty, rampImage, 0, 20, 4).Histo.Any(value => value != 0))
+        throw new InvalidOperationException("空區域的範圍直方圖應是 0");
+    var absHisto = Operators.GrayHistoAbs(full, rampImage, 1);
+    if (absHisto.Length != 256 || absHisto[0] != 1 || absHisto[63] != 1 || absHisto.Sum() != 64)
+        throw new InvalidOperationException("量化直方圖沒有對上");
+    var abs2 = Operators.GrayHistoAbs(full, rampImage, 2);
+    if (abs2.Length != 128 || abs2[0] != 2)
+        throw new InvalidOperationException("Quantization 2 應把 0 和 1 算同一格");
+    ExpectGaugeThrow(() => Operators.GrayHistoAbs(full, rampImage, 0), "Quantization");
+
+    var barBytes = new byte[20 * 30];
+    for (int x = 5; x < 10; x++)
+        barBytes[8 * 30 + x] = 200;
+    var barMask = new Region(30, 20, new[] { 8 }, new[] { 5 }, new[] { 5 });
+    var grayAxis = Operators.EllipticAxisGray(barMask, ImageBuffer.Gray(30, 20, barBytes));
+    ExpectGaugeNear("灰階長軸", grayAxis.Ra[0], 2.8284271247461903, 1e-12);
+    ExpectGaugeNear("灰階短軸", grayAxis.Rb[0], 0, 1e-12);
+    ExpectGaugeNear("灰階角度", grayAxis.Phi[0], 0, 1e-12);
+    var dark = Operators.EllipticAxisGray(barMask, ImageBuffer.Gray(30, 20, new byte[600]));
+    if (dark.Ra[0] != 0 || dark.Rb[0] != 0 || dark.Phi[0] != 0)
+        throw new InvalidOperationException("零總灰階的等效橢圓應是 0");
+
+    var brightBytes = new byte[8 * 16];
+    for (int y = 1; y < 4; y++)
+        for (int x = 1; x < 4; x++)
+            brightBytes[y * 16 + x] = 200;
+    for (int y = 1; y < 4; y++)
+        for (int x = 10; x < 13; x++)
+            brightBytes[y * 16 + x] = 20;
+    var brightImage = ImageBuffer.Gray(16, 8, brightBytes);
+    var leftObj = new Region(16, 8, new[] { 1, 2, 3 }, new[] { 1, 1, 1 }, new[] { 3, 3, 3 });
+    var rightObj = new Region(16, 8, new[] { 1, 2, 3 }, new[] { 10, 10, 10 }, new[] { 3, 3, 3 });
+    var kept = Operators.SelectGray(new[] { leftObj, rightObj }, brightImage, new[] { "mean" }, "and", new[] { 100.0 }, new[] { 255.0 });
+    if (kept.Length != 1 || kept[0].Columns[0] != 1)
+        throw new InvalidOperationException("select_gray 應留下亮的物件");
+    var either = Operators.SelectGray(new[] { leftObj, rightObj }, brightImage, new[] { "min", "max" }, "or", new[] { 0.0 }, new[] { 30.0, 255.0 });
+    if (either.Length != 2)
+        throw new InvalidOperationException("select_gray 的 or 應留下兩個物件");
+    ExpectGaugeThrow(() => Operators.SelectGray(leftObj, brightImage, new[] { "area" }, "and", new[] { 0.0 }, new[] { 1.0 }), "Features");
+
+    var wide = new Region(80, 60, Enumerable.Range(10, 5).ToArray(), Enumerable.Repeat(10, 5).ToArray(), Enumerable.Repeat(20, 5).ToArray());
+    var tall = new Region(80, 60, Enumerable.Range(10, 20).ToArray(), Enumerable.Repeat(50, 20).ToArray(), Enumerable.Repeat(5, 20).ToArray());
+    var wideAxis = Operators.EllipticAxis(wide);
+    var tallAxis = Operators.EllipticAxis(tall);
+    ExpectGaugeNear("橫條長軸", wideAxis.Ra[0], 11.532562594670797, 1e-9);
+    ExpectGaugeNear("橫條短軸", wideAxis.Rb[0], 2.8284271247461903, 1e-9);
+    ExpectGaugeNear("橫條角度", wideAxis.Phi[0], 0, 1e-12);
+    ExpectGaugeNear("直條角度", tallAxis.Phi[0], 1.5707963267948966, 1e-12);
+    ExpectGaugeNear("橫條方向", Operators.OrientationRegion(wide)[0], 0, 1e-12);
+    ExpectGaugeNear("直條方向", Operators.OrientationRegion(tall)[0], 1.5707963267948966, 1e-12);
+    var emptyAxis = Operators.EllipticAxis(empty);
+    if (emptyAxis.Ra[0] != 0 || emptyAxis.Phi[0] != 0)
+        throw new InvalidOperationException("空物件的等效橢圓應是 0");
+
+    var rect = new Region(16, 12, Enumerable.Range(2, 5).ToArray(), Enumerable.Repeat(3, 5).ToArray(), Enumerable.Repeat(6, 5).ToArray());
+    var span = Operators.DiameterRegion(rect);
+    ExpectGaugeNear("矩形直徑", span.Diameter[0], 6.4031242374328485, 1e-12);
+    if (span.Row1[0] != 2 || span.Column1[0] != 8 || span.Row2[0] != 6 || span.Column2[0] != 3)
+        throw new InvalidOperationException($"矩形直徑端點不對 ({span.Row1[0]},{span.Column1[0]})-({span.Row2[0]},{span.Column2[0]})");
+    var pixel = Operators.DiameterRegion(new Region(8, 8, new[] { 3 }, new[] { 4 }, new[] { 1 }));
+    if (pixel.Diameter[0] != 0 || pixel.Row1[0] != 3 || pixel.Column1[0] != 4 || pixel.Row2[0] != 3 || pixel.Column2[0] != 4)
+        throw new InvalidOperationException("單像素直徑應是 0");
+    var line = Operators.DiameterRegion(new Region(10, 6, new[] { 2 }, new[] { 1 }, new[] { 7 }));
+    if (line.Diameter[0] != 6 || line.Column1[0] != 7 || line.Column2[0] != 1)
+        throw new InvalidOperationException("共線直徑端點不對");
+    var blank = Operators.DiameterRegion(empty);
+    if (blank.Diameter[0] != 0 || blank.Row1[0] != 0)
+        throw new InvalidOperationException("空區域直徑應是 0");
+
+    double worst = 0;
+    NativeCore.UseNative = false;
+    try
+    {
+        var managedHisto = Operators.Histo2Dim(left, right);
+        for (int i = 0; i < histo.Pixels.Length; i++)
+            worst = Math.Max(worst, Math.Abs(histo.Pixels[i] - managedHisto.Pixels[i]));
+        var managedCorner = Operators.CornerResponse(square, 3, 0.04, 0.001);
+        for (int i = 0; i < corner.Pixels.Length; i++)
+            worst = Math.Max(worst, Math.Abs(corner.Pixels[i] - managedCorner.Pixels[i]));
+        var managedCubic = Operators.GetGrayvalInterpolated(spot, new[] { 10.0 }, new[] { 10.5 }, "bicubic");
+        worst = Math.Max(worst, Math.Abs(cubic.Values[0] - managedCubic.Values[0]));
+        var managedRange = Operators.GrayHistoRange(full, rampImage, 0, 255, 10);
+        for (int i = 0; i < ranged.Histo.Length; i++)
+            worst = Math.Max(worst, Math.Abs(ranged.Histo[i] - managedRange.Histo[i]));
+        var managedAbs = Operators.GrayHistoAbs(full, rampImage, 2);
+        for (int i = 0; i < abs2.Length; i++)
+            worst = Math.Max(worst, Math.Abs(abs2[i] - managedAbs[i]));
+        var managedGray = Operators.EllipticAxisGray(barMask, ImageBuffer.Gray(30, 20, barBytes));
+        worst = Math.Max(worst, FeatureDiff(grayAxis.Ra, managedGray.Ra));
+        worst = Math.Max(worst, FeatureDiff(grayAxis.Rb, managedGray.Rb));
+        worst = Math.Max(worst, FeatureDiff(grayAxis.Phi, managedGray.Phi));
+        var managedSpan = Operators.DiameterRegion(rect);
+        worst = Math.Max(worst, FeatureDiff(span.Row1, managedSpan.Row1));
+        worst = Math.Max(worst, FeatureDiff(span.Column1, managedSpan.Column1));
+        worst = Math.Max(worst, FeatureDiff(span.Row2, managedSpan.Row2));
+        worst = Math.Max(worst, FeatureDiff(span.Column2, managedSpan.Column2));
+        worst = Math.Max(worst, FeatureDiff(span.Diameter, managedSpan.Diameter));
+        var managedAxis = Operators.EllipticAxis(wide);
+        worst = Math.Max(worst, FeatureDiff(wideAxis.Ra, managedAxis.Ra));
+        worst = Math.Max(worst, FeatureDiff(wideAxis.Phi, managedAxis.Phi));
+    }
+    finally
+    {
+        NativeCore.UseNative = true;
+    }
+    if (worst > 0)
+        throw new InvalidOperationException($"第 66 批原生與 C# 差 {worst}");
+    Console.WriteLine($"第 66 批原生與 C# 最大差 {worst:0.0e+0}");
     return worst;
 }
 

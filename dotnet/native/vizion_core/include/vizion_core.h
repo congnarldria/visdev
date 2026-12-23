@@ -2160,6 +2160,42 @@ VIZION_EXPORT int VIZION_CALL vizion_feature_selftest(void);
 
 VIZION_EXPORT int VIZION_CALL vizion_feature_more_selftest(void);
 
+/* 兩張同尺寸灰階圖在定義域交集上累加 256×256 計數，超過 255 記成 255。 */
+VIZION_EXPORT int VIZION_CALL vizion_histo_2dim(
+    const uint8_t* gray1, const uint8_t* gray2,
+    const uint8_t* domain1, const uint8_t* domain2,
+    int width, int height, uint8_t* histo);
+
+/* OpenCV 5 cornerHarris：ksize 3 的 Sobel 乘 1/(4*block*255)，box 加總後算 det-k*trace^2，再映射到 128 附近。 */
+VIZION_EXPORT int VIZION_CALL vizion_corner_response(
+    const uint8_t* gray, int width, int height, int block, double weight, double scale, uint8_t* out);
+
+/* 依 bilinear／nearest／bicubic 讀灰階；彩色輸出紅、綠、藍。越界回 2。 */
+VIZION_EXPORT int VIZION_CALL vizion_get_grayval_interpolated(
+    const uint8_t* pixels, int width, int height, int channels,
+    const double* rows, const double* columns, int count, int mode,
+    double* out, int capacity, int* written);
+
+/* 只統計落在 [Min, Max] 的灰階；最後一格含 Max，範圍外的值略過。 */
+VIZION_EXPORT int VIZION_CALL vizion_gray_histo_range(
+    const uint8_t* gray, const uint8_t* mask, int pixels, double low, double high, int bins, int* counts);
+
+/* Quantization 階合成一格，索引是灰階整除步長，格數是 ceil(256/step)。 */
+VIZION_EXPORT int VIZION_CALL vizion_gray_histo_abs(
+    const uint8_t* gray, const uint8_t* mask, int pixels, int step, int* counts, int* bin_count);
+
+/* 區域內灰階當權重，用二階中心矩求等效橢圓；總灰階為 0 時三個輸出都是 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_elliptic_axis_gray(
+    const uint8_t* gray, const uint8_t* mask, int width, int height, double* ra, double* rb, double* phi);
+
+/* 最大直徑取面積最大的外輪廓凸包，同分留掃描較後的那條，對齊 OpenCV 5 清單的第一個最大。 */
+VIZION_EXPORT int VIZION_CALL vizion_diameter_region(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    double* row1, double* column1, double* row2, double* column2, double* diameter);
+
+VIZION_EXPORT int VIZION_CALL vizion_feature_stats_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);
 
 #ifdef __cplusplus

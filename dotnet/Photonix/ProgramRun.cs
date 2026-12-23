@@ -4039,6 +4039,90 @@ sealed class ProgramRun
                 Set(args[4], saddles.Columns);
                 return;
             }
+            case "histo_2dim":
+            {
+                Need(args, 3);
+                ImageBuffer histo = Operators.Histo2Dim(ImageOf(args[0]), ImageOf(args[1]));
+                Set(args[2], histo);
+                Show(histo);
+                return;
+            }
+            case "corner_response":
+            {
+                string[] filled = FillGauge(args, 2, 5, 1, "3", "0.04", "0.001");
+                ImageBuffer corner = Operators.CornerResponse(ImageOf(filled[0]), Num(filled[1]), Num(filled[2]), Num(filled[3]));
+                Set(filled[4], corner);
+                Show(corner);
+                return;
+            }
+            case "get_grayval_interpolated":
+            {
+                string[] filled = FillGauge(args, 4, 5, 1, "'bilinear'");
+                bool scalar = FunctQueryIsScalar(filled[1]) && FunctQueryIsScalar(filled[2]);
+                var sampled = Operators.GetGrayvalInterpolated(ImageOf(filled[0]), NumList(filled[1]), NumList(filled[2]), Word(filled[3]), scalar);
+                if (sampled.Scalar)
+                    Set(filled[4], sampled.Values[0]);
+                else
+                    Set(filled[4], sampled.Values);
+                return;
+            }
+            case "gray_histo_range":
+            {
+                Need(args, 7);
+                var rangeHisto = Operators.GrayHistoRange(RegionsOf(args[0]), ImageOf(args[1]), Num(args[2]), Num(args[3]), Num(args[4]));
+                Set(args[5], rangeHisto.Histo.Select(item => (double)item).ToArray());
+                Set(args[6], rangeHisto.BinSize);
+                return;
+            }
+            case "elliptic_axis_gray":
+            {
+                Need(args, 5);
+                var grayAxis = Operators.EllipticAxisGray(RegionsOf(args[0]), ImageOf(args[1]));
+                Set(args[2], grayAxis.Ra);
+                Set(args[3], grayAxis.Rb);
+                Set(args[4], grayAxis.Phi);
+                return;
+            }
+            case "gray_histo_abs":
+            {
+                string[] filled = FillGauge(args, 3, 4, 1, "1");
+                Set(filled[3], Operators.GrayHistoAbs(RegionsOf(filled[0]), ImageOf(filled[1]), Num(filled[2])).Select(item => (double)item).ToArray());
+                return;
+            }
+            case "select_gray":
+            {
+                Need(args, 7);
+                Region[] kept = Operators.SelectGray(RegionsOf(args[0]), ImageOf(args[1]), WordList(args[2]), Word(args[3]), NumList(args[4]), NumList(args[5]));
+                Set(args[6], kept);
+                Show(kept);
+                return;
+            }
+            case "diameter_region":
+            {
+                Need(args, 6);
+                var span = Operators.DiameterRegion(RegionsOf(args[0]));
+                Set(args[1], span.Row1);
+                Set(args[2], span.Column1);
+                Set(args[3], span.Row2);
+                Set(args[4], span.Column2);
+                Set(args[5], span.Diameter);
+                return;
+            }
+            case "elliptic_axis":
+            {
+                Need(args, 4);
+                var axis = Operators.EllipticAxis(RegionsOf(args[0]));
+                Set(args[1], axis.Ra);
+                Set(args[2], axis.Rb);
+                Set(args[3], axis.Phi);
+                return;
+            }
+            case "orientation_region":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.OrientationRegion(RegionsOf(args[0])));
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }

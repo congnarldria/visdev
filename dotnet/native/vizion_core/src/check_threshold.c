@@ -227,5 +227,11 @@ int main(void)
         return 1;
     }
     printf("特徵延伸自我檢查通過\n");
+    code = vizion_feature_stats_selftest();
+    if (code != 0) {
+        fprintf(stderr, "特徵統計自我檢查失敗 %d\n", code);
+        return 1;
+    }
+    printf("特徵統計自我檢查通過\n");
     return 0;
 }

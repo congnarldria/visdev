@@ -2180,6 +2180,319 @@ done:
     return code;
 }
 
+static int hull_sign(int value)
+{
+    if (value > 0)
+        return 1;
+    if (value < 0)
+        return -1;
+    return 0;
+}
+
+/* OpenCV 5 Sklansky 的一段。stack 存排序後的索引。 */
+static int sklansky_half(const int* cols, const int* rows, int start, int end, int* stack, int nsign, int sign2)
+{
+    int incr = end > start ? 1 : -1;
+    int pprev = start;
+    int pcur = pprev + incr;
+    int pnext = pcur + incr;
+    int stacksize = 3;
+    int after;
+    if (start == end || (cols[start] == cols[end] && rows[start] == rows[end])) {
+        stack[0] = start;
+        return 1;
+    }
+    stack[0] = pprev;
+    stack[1] = pcur;
+    stack[2] = pnext;
+    after = end + incr;
+    while (pnext != after) {
+        int by = rows[pnext] - rows[pcur];
+        if (hull_sign(by) != nsign) {
+            int ax = cols[pcur] - cols[pprev];
+            int ay = rows[pcur] - rows[pprev];
+            int bx = cols[pnext] - cols[pcur];
+            long long convexity = (long long)ay * (long long)bx - (long long)ax * (long long)by;
+            int convex_sign = convexity > 0 ? 1 : convexity < 0 ? -1 : 0;
+            if (convex_sign == sign2 && (ax != 0 || ay != 0)) {
+                pprev = pcur;
+                pcur = pnext;
+                pnext += incr;
+                stack[stacksize] = pnext;
+                stacksize++;
+            } else if (pprev == start) {
+                pcur = pnext;
+                stack[1] = pcur;
+                pnext += incr;
+                stack[2] = pnext;
+            } else {
+                stack[stacksize - 2] = pnext;
+                pcur = pprev;
+                pprev = stack[stacksize - 4];
+                stacksize--;
+            }
+        } else {
+            pnext += incr;
+            stack[stacksize - 1] = pnext;
+        }
+    }
+    return stacksize - 1;
+}
+
+/* OpenCV 5 convexHull 預設順序：先依行再依列排序，再做循環平移，讓索引盡量單調。 */
+static int opencv_hull(const int* cols, const int* rows, int count, int* hull_cols, int* hull_rows)
+{
+    int* order;
+    int* sorted_c;
+    int* sorted_r;
+    int* stack;
+    int* hull;
+    int* scratch;
+    int index;
+    int miny = 0;
+    int maxy = 0;
+    int nout = 0;
+    int tl_count;
+    int tr_count;
+    int bl_count;
+    int br_count;
+    int stop_idx;
+    int* tl;
+    int* tr;
+    int* bl;
+    int* br;
+    if (count <= 0)
+        return 0;
+    if (count == 1) {
+        hull_cols[0] = cols[0];
+        hull_rows[0] = rows[0];
+        return 1;
+    }
+    order = (int*)malloc((size_t)count * sizeof(int));
+    sorted_c = (int*)malloc((size_t)count * sizeof(int));
+    sorted_r = (int*)malloc((size_t)count * sizeof(int));
+    stack = (int*)malloc((size_t)(count * 4 + 8) * sizeof(int));
+    hull = (int*)malloc((size_t)count * sizeof(int));
+    scratch = (int*)malloc((size_t)count * sizeof(int));
+    if (!order || !sorted_c || !sorted_r || !stack || !hull || !scratch) {
+        free(order);
+        free(sorted_c);
+        free(sorted_r);
+        free(stack);
+        free(hull);
+        free(scratch);
+        return -1;
+    }
+    for (index = 0; index < count; index++)
+        order[index] = index;
+    for (index = 1; index < count; index++) {
+        int key = order[index];
+        int cursor = index;
+        while (cursor > 0) {
+            int prev = order[cursor - 1];
+            int less = cols[key] < cols[prev] || (cols[key] == cols[prev] && (rows[key] < rows[prev] || (rows[key] == rows[prev] && key < prev)));
+            if (!less)
+                break;
+            order[cursor] = prev;
+            cursor--;
+        }
+        order[cursor] = key;
+    }
+    for (index = 0; index < count; index++) {
+        sorted_c[index] = cols[order[index]];
+        sorted_r[index] = rows[order[index]];
+    }
+    for (index = 1; index < count; index++) {
+        if (sorted_r[miny] > sorted_r[index])
+            miny = index;
+        if (sorted_r[maxy] < sorted_r[index])
+            maxy = index;
+    }
+    if (sorted_c[0] == sorted_c[count - 1] && sorted_r[0] == sorted_r[count - 1]) {
+        hull[nout++] = 0;
+    } else {
+        tl = stack;
+        tl_count = sklansky_half(sorted_c, sorted_r, 0, maxy, tl, -1, 1);
+        tr = stack + tl_count;
+        tr_count = sklansky_half(sorted_c, sorted_r, count - 1, maxy, tr, -1, -1);
+        {
+            int* swap_stack = tl;
+            int swap_count = tl_count;
+            tl = tr;
+            tl_count = tr_count;
+            tr = swap_stack;
+            tr_count = swap_count;
+        }
+        for (index = 0; index < tl_count - 1; index++)
+            hull[nout++] = tl[index];
+        for (index = tr_count - 1; index > 0; index--)
+            hull[nout++] = tr[index];
+        stop_idx = tr_count > 2 ? tr[1] : tl_count > 2 ? tl[tl_count - 2] : -1;
+        bl = stack;
+        bl_count = sklansky_half(sorted_c, sorted_r, 0, miny, bl, 1, -1);
+        br = stack + bl_count;
+        br_count = sklansky_half(sorted_c, sorted_r, count - 1, miny, br, 1, 1);
+        if (stop_idx >= 0) {
+            int check_idx = bl_count > 2 ? bl[1] : bl_count + br_count > 2 ? br[2 - bl_count] : -1;
+            if (check_idx == stop_idx || (check_idx >= 0 && sorted_c[check_idx] == sorted_c[stop_idx] && sorted_r[check_idx] == sorted_r[stop_idx])) {
+                if (bl_count > 2)
+                    bl_count = 2;
+                if (br_count > 2)
+                    br_count = 2;
+            }
+        }
+        for (index = 0; index < bl_count - 1; index++)
+            hull[nout++] = bl[index];
+        for (index = br_count - 1; index > 0; index--)
+            hull[nout++] = br[index];
+        for (index = 0; index < nout; index++)
+            hull[index] = order[hull[index]];
+        if (nout >= 3) {
+            int min_idx = 0;
+            int max_idx = 0;
+            int lt = 0;
+            int cursor = 1;
+            for (; cursor < nout; cursor++) {
+                int idx = hull[cursor];
+                lt += hull[cursor - 1] < idx;
+                if (lt > 1 && lt <= cursor - 2)
+                    break;
+                if (idx < hull[min_idx])
+                    min_idx = cursor;
+                if (idx > hull[max_idx])
+                    max_idx = cursor;
+            }
+            {
+                int mmdist = max_idx > min_idx ? max_idx - min_idx : min_idx - max_idx;
+                if ((mmdist == 1 || mmdist == nout - 1) && (lt <= 1 || lt >= nout - 2)) {
+                    int ascending = (max_idx + 1) % nout == min_idx;
+                    int i0 = ascending ? min_idx : max_idx;
+                    int j = i0;
+                    if (i0 > 0) {
+                        int step;
+                        int ok = 1;
+                        for (step = 0; step < nout; step++) {
+                            int curr = hull[j];
+                            int next_j = j + 1 < nout ? j + 1 : 0;
+                            int next_idx = hull[next_j];
+                            scratch[step] = curr;
+                            if (step < nout - 1 && (ascending != (curr < next_idx))) {
+                                ok = 0;
+                                break;
+                            }
+                            j = next_j;
+                        }
+                        if (ok)
+                            memcpy(hull, scratch, (size_t)nout * sizeof(int));
+                    }
+                }
+            }
+        }
+    }
+    for (index = 0; index < nout; index++) {
+        hull_cols[index] = cols[hull[index]];
+        hull_rows[index] = rows[hull[index]];
+    }
+    free(order);
+    free(sorted_c);
+    free(sorted_r);
+    free(stack);
+    free(hull);
+    free(scratch);
+    return nout;
+}
+
+/* 最大直徑取面積最大的外輪廓凸包，同分留掃描較後的那條，對齊 OpenCV 5 清單的第一個最大。 */
+int vizion_diameter_region(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    double* row1, double* column1, double* row2, double* column2, double* diameter)
+{
+    uint8_t* mask = 0;
+    Contour contour;
+    int* hull_c = 0;
+    int* hull_r = 0;
+    int hn;
+    int index;
+    double best = -1.0;
+    int first_c;
+    int first_r;
+    int second_c;
+    int second_r;
+    if (!row1 || !column1 || !row2 || !column2 || !diameter)
+        return -1;
+    *row1 = 0.0;
+    *column1 = 0.0;
+    *row2 = 0.0;
+    *column2 = 0.0;
+    *diameter = 0.0;
+    if (!canvas_ok(width, height) || !runs_ok(rows, columns, lengths, count))
+        return -1;
+    mask = (uint8_t*)malloc((size_t)width * (size_t)height);
+    if (!mask)
+        return -1;
+    fill_mask(mask, width, height, rows, columns, lengths, count);
+    if (largest_outer_simple(mask, width, height, &contour) != 0) {
+        free(mask);
+        return -1;
+    }
+    free(mask);
+    if (contour.n <= 0) {
+        contour_free(&contour);
+        return 0;
+    }
+    hull_c = (int*)malloc((size_t)contour.n * sizeof(int));
+    hull_r = (int*)malloc((size_t)contour.n * sizeof(int));
+    if (!hull_c || !hull_r) {
+        free(hull_c);
+        free(hull_r);
+        contour_free(&contour);
+        return -1;
+    }
+    hn = opencv_hull(contour.cols, contour.rows, contour.n, hull_c, hull_r);
+    contour_free(&contour);
+    if (hn < 0) {
+        free(hull_c);
+        free(hull_r);
+        return -1;
+    }
+    if (hn == 1) {
+        *row1 = (double)hull_r[0];
+        *column1 = (double)hull_c[0];
+        *row2 = (double)hull_r[0];
+        *column2 = (double)hull_c[0];
+        *diameter = 0.0;
+        free(hull_c);
+        free(hull_r);
+        return 0;
+    }
+    first_c = hull_c[0];
+    first_r = hull_r[0];
+    second_c = hull_c[0];
+    second_r = hull_r[0];
+    for (index = 0; index < hn; index++) {
+        int other;
+        for (other = index + 1; other < hn; other++) {
+            double dist = hypot((double)hull_c[other] - (double)hull_c[index], (double)hull_r[other] - (double)hull_r[index]);
+            if (dist > best) {
+                best = dist;
+                first_c = hull_c[index];
+                first_r = hull_r[index];
+                second_c = hull_c[other];
+                second_r = hull_r[other];
+            }
+        }
+    }
+    *row1 = (double)first_r;
+    *column1 = (double)first_c;
+    *row2 = (double)second_r;
+    *column2 = (double)second_c;
+    *diameter = best < 0.0 ? 0.0 : best;
+    free(hull_c);
+    free(hull_r);
+    return 0;
+}
+
 int vizion_feature_selftest(void)
 {
     int rows[4] = {4, 5, 6, 7};
