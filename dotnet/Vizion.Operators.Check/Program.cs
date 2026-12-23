@@ -667,6 +667,7 @@ static void SelfTest()
     CompareRegionSector();
     CompareRegionThick();
     CompareRegionOverlap();
+    CompareRegionDistance();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2213,6 +2214,7 @@ static void MorphNativeCheck()
     CompareRegionSector();
     CompareRegionThick();
     CompareRegionOverlap();
+    CompareRegionDistance();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -2998,6 +3000,110 @@ static void CompareRegionOverlap()
         throw new InvalidOperationException("非有限上下限應失敗");
     }
     catch (ArgumentOutOfRangeException)
+    {
+    }
+}
+
+static void CompareRegionDistance()
+{
+    var gapA = SplitRect(80, 60, 10, 10, 19, 19);
+    var gapB = SplitRect(80, 60, 10, 30, 19, 39);
+    var touchA = SplitRect(80, 60, 40, 10, 44, 14);
+    var touchB = SplitRect(80, 60, 40, 15, 44, 19);
+    var overA = SplitRect(80, 60, 50, 40, 54, 49);
+    var overB = SplitRect(80, 60, 50, 45, 54, 54);
+    var empty = new Region(80, 60, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var pointA = new Region(8, 8, new[] { 1 }, new[] { 1 }, new[] { 1 });
+    var pointB = new Region(8, 8, new[] { 4 }, new[] { 5 }, new[] { 1 });
+    Region[] parts = { gapA, touchA, overA };
+    Region[] other = { gapB, touchB, overB };
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    double[] managedMin = Operators.DistanceObjects(parts, other, "chessboard");
+    double[] managedFar = Operators.DistanceObjectsFar(parts, other, "chessboard");
+    Operators.NearestObjectPoint(parts, other, "chessboard", out int[] managedNearR1, out int[] managedNearC1, out int[] managedNearR2, out int[] managedNearC2, out double[] managedNearD);
+    Operators.FarthestObjectPoint(parts, other, "chessboard", out int[] managedFarR1, out int[] managedFarC1, out _, out _, out double[] managedFarD);
+    Operators.CentroidOffset(parts, other, "chessboard", out double[] managedOffR, out double[] managedOffC);
+    double[] managedCenter = Operators.CentroidDistance(parts, other, "chessboard");
+    Region[] managedEdge = Operators.FacingRegion(parts, other, "chessboard");
+    double[] managedEuclid = Operators.DistanceObjects(pointA, pointB, "euclidean");
+    NativeCore.UseNative = true;
+    double[] nativeMin = Operators.DistanceObjects(parts, other, "chessboard");
+    double[] nativeFar = Operators.DistanceObjectsFar(parts, other, "chessboard");
+    Operators.NearestObjectPoint(parts, other, "chessboard", out int[] nearR1, out int[] nearC1, out int[] nearR2, out int[] nearC2, out double[] nearD);
+    Operators.FarthestObjectPoint(parts, other, "chessboard", out int[] farR1, out int[] farC1, out _, out _, out double[] farD);
+    Operators.CentroidOffset(parts, other, "chessboard", out double[] offR, out double[] offC);
+    double[] nativeCenter = Operators.CentroidDistance(parts, other, "chessboard");
+    Region[] nativeEdge = Operators.FacingRegion(parts, other, "chessboard");
+    double[] nativeEuclid = Operators.DistanceObjects(pointA, pointB, "euclidean");
+    NativeCore.UseNative = previous;
+    if (!managedMin.SequenceEqual(nativeMin) || !managedFar.SequenceEqual(nativeFar) || !managedNearD.SequenceEqual(nearD) || !managedFarD.SequenceEqual(farD))
+        throw new InvalidOperationException("物件距離和後備不同");
+    if (!managedNearR1.SequenceEqual(nearR1) || !managedNearC1.SequenceEqual(nearC1) || !managedNearR2.SequenceEqual(nearR2) || !managedNearC2.SequenceEqual(nearC2))
+        throw new InvalidOperationException("最近點和後備不同");
+    if (!managedFarR1.SequenceEqual(farR1) || !managedFarC1.SequenceEqual(farC1) || !managedOffR.SequenceEqual(offR) || !managedOffC.SequenceEqual(offC) || !managedCenter.SequenceEqual(nativeCenter))
+        throw new InvalidOperationException("最遠點或中心和後備不同");
+    if (Math.Abs(managedEuclid[0] - nativeEuclid[0]) > 1e-6)
+        throw new InvalidOperationException("歐氏物件距離和後備不同");
+    SameRegion(managedEdge[0], nativeEdge[0], "朝向邊後備");
+    if (nativeMin[0] != 11 || nativeMin[1] != 1 || nativeMin[2] != 0)
+        throw new InvalidOperationException("最近距離和 Python 不同");
+    if (nativeFar[0] != 20 || nativeFar[1] != 5 || nativeFar[2] != 5)
+        throw new InvalidOperationException("最遠距離和 Python 不同");
+    if (nearR1[0] != 10 || nearC1[0] != 19 || nearR2[0] != 10 || nearC2[0] != 30 || nearD[0] != 11)
+        throw new InvalidOperationException("最近點和 Python 不同");
+    if (nearR1[1] != 40 || nearC1[1] != 14 || nearD[1] != 1 || nearR1[2] != 50 || nearC1[2] != 45 || nearD[2] != 0)
+        throw new InvalidOperationException("相鄰或重疊的最近點和 Python 不同");
+    if (farR1[0] != 10 || farC1[0] != 10 || farD[0] != 20)
+        throw new InvalidOperationException("最遠點和 Python 不同");
+    if (Math.Abs(offR[0]) > 1e-12 || Math.Abs(offC[0] - 20) > 1e-12 || Math.Abs(offC[1] - 5) > 1e-12)
+        throw new InvalidOperationException("中心位移和 Python 不同");
+    if (Math.Abs(nativeCenter[0] - 20) > 1e-12 || Math.Abs(nativeCenter[1] - 5) > 1e-12)
+        throw new InvalidOperationException("中心距離和 Python 不同");
+    if (nativeEdge[0].Area != 10 || nativeEdge[0].Columns[0] != 19)
+        throw new InvalidOperationException("朝向邊和 Python 不同");
+    if (Operators.SelectObjectDistance(parts, other, 11, 11, "chessboard").Length != 1)
+        throw new InvalidOperationException("select_object_distance 應只留下距離 11 的物件");
+    if (Operators.SelectObjectDistance(parts, other, 20, 11, "chessboard").Length != 1)
+        throw new InvalidOperationException("select_object_distance 寫反的上下限應自動對調");
+    if (Operators.SelectObjectDistance(parts, other, 1, 1, "chessboard").Length != 1 || Operators.SelectObjectDistance(parts, other, 0, 0, "chessboard").Length != 1)
+        throw new InvalidOperationException("select_object_distance 應留下相鄰或重疊的物件");
+    if (Math.Abs(Operators.DistanceObjects(gapA, gapB, "euclidean")[0] - 11) > 1e-6)
+        throw new InvalidOperationException("水平間隔的歐氏距離應是 11");
+    if (Math.Abs(nativeEuclid[0] - 4.996899604797363) > 1e-5)
+        throw new InvalidOperationException("斜向單點的歐氏距離和 OpenCV 5 不同");
+    if (Operators.DistanceObjects(pointA, pointA, "chessboard")[0] != 0)
+        throw new InvalidOperationException("同一個單點距離應是 0");
+    try
+    {
+        Operators.DistanceObjects(parts, new[] { gapB, touchB }, "chessboard");
+        throw new InvalidOperationException("物件數不同應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.DistanceObjects(empty, gapB, "chessboard");
+        throw new InvalidOperationException("空區域應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.DistanceObjects(gapA, gapB, "diagonal");
+        throw new InvalidOperationException("無效 Metric 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectObjectDistance(gapA, new[] { gapB, touchB }, 0, 20, "chessboard");
+        throw new InvalidOperationException("第一組只有一個物件時不應拿來篩選多個對照");
+    }
+    catch (ArgumentException)
     {
     }
 }

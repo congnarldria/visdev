@@ -381,6 +381,53 @@ VIZION_EXPORT int VIZION_CALL vizion_region_xor(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_overlap_selftest(void);
 
+/* 第一組到第二組的最近距離。重疊是 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_distance_objects(
+    const int* rows1, const int* columns1, const int* lengths1, int count1,
+    const int* rows2, const int* columns2, const int* lengths2, int count2,
+    int width, int height, int metric, double* distance);
+
+/* 第一組裡離第二組最遠的距離。 */
+VIZION_EXPORT int VIZION_CALL vizion_distance_objects_far(
+    const int* rows1, const int* columns1, const int* lengths1, int count1,
+    const int* rows2, const int* columns2, const int* lengths2, int count2,
+    int width, int height, int metric, double* distance);
+
+/* 兩組最接近的像素。一樣近時留列最小、再來行最小。 */
+VIZION_EXPORT int VIZION_CALL vizion_nearest_object_point(
+    const int* rows1, const int* columns1, const int* lengths1, int count1,
+    const int* rows2, const int* columns2, const int* lengths2, int count2,
+    int width, int height, int metric,
+    int* row1, int* column1, int* row2, int* column2, double* distance);
+
+/* 第一組裡離第二組最遠的像素，並回報第二組上最近的點。 */
+VIZION_EXPORT int VIZION_CALL vizion_farthest_object_point(
+    const int* rows1, const int* columns1, const int* lengths1, int count1,
+    const int* rows2, const int* columns2, const int* lengths2, int count2,
+    int width, int height, int metric,
+    int* row1, int* column1, int* row2, int* column2, double* distance);
+
+/* 第二組中心減第一組中心。中心是像素座標的平均。 */
+VIZION_EXPORT int VIZION_CALL vizion_centroid_offset(
+    const int* rows1, const int* columns1, const int* lengths1, int count1,
+    const int* rows2, const int* columns2, const int* lengths2, int count2,
+    int width, int height, double* row, double* column);
+
+/* 兩個中心依指定距離的間隔。 */
+VIZION_EXPORT int VIZION_CALL vizion_centroid_distance(
+    const int* rows1, const int* columns1, const int* lengths1, int count1,
+    const int* rows2, const int* columns2, const int* lengths2, int count2,
+    int width, int height, int metric, double* distance);
+
+/* 留下第一組裡距離等於最近距離的像素。 */
+VIZION_EXPORT int VIZION_CALL vizion_facing_region(
+    const int* rows1, const int* columns1, const int* lengths1, int count1,
+    const int* rows2, const int* columns2, const int* lengths2, int count2,
+    int width, int height, int metric,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_distance_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */

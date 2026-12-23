@@ -445,6 +445,51 @@ public static class NativeCore
         int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_distance_objects(
+        int[] rows1, int[] columns1, int[] lengths1, int count1,
+        int[] rows2, int[] columns2, int[] lengths2, int count2,
+        int width, int height, int metric, out double distance);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_distance_objects_far(
+        int[] rows1, int[] columns1, int[] lengths1, int count1,
+        int[] rows2, int[] columns2, int[] lengths2, int count2,
+        int width, int height, int metric, out double distance);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_nearest_object_point(
+        int[] rows1, int[] columns1, int[] lengths1, int count1,
+        int[] rows2, int[] columns2, int[] lengths2, int count2,
+        int width, int height, int metric,
+        out int row1, out int column1, out int row2, out int column2, out double distance);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_farthest_object_point(
+        int[] rows1, int[] columns1, int[] lengths1, int count1,
+        int[] rows2, int[] columns2, int[] lengths2, int count2,
+        int width, int height, int metric,
+        out int row1, out int column1, out int row2, out int column2, out double distance);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_centroid_offset(
+        int[] rows1, int[] columns1, int[] lengths1, int count1,
+        int[] rows2, int[] columns2, int[] lengths2, int count2,
+        int width, int height, out double row, out double column);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_centroid_distance(
+        int[] rows1, int[] columns1, int[] lengths1, int count1,
+        int[] rows2, int[] columns2, int[] lengths2, int count2,
+        int width, int height, int metric, out double distance);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_facing_region(
+        int[] rows1, int[] columns1, int[] lengths1, int count1,
+        int[] rows2, int[] columns2, int[] lengths2, int count2,
+        int width, int height, int metric,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_from_runs(
         int[] rows, int[] begins, int[] ends, int count,
         int width, int height,
@@ -3979,4 +4024,114 @@ public static class NativeCore
             left.Rows, left.Columns, left.Lengths, left.Rows.Length,
             right.Rows, right.Columns, right.Lengths, right.Rows.Length,
             left.Width, left.Height, r, c, l, cap, out written), left.Width, left.Height, out region);
+
+    static bool TryDistanceCall(Func<int> call)
+    {
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return call() == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryDistanceObjects(Region left, Region right, int metric, out double distance)
+    {
+        distance = 0;
+        double value = 0;
+        bool ok = TryDistanceCall(() => vizion_distance_objects(
+            left.Rows, left.Columns, left.Lengths, left.Rows.Length,
+            right.Rows, right.Columns, right.Lengths, right.Rows.Length,
+            left.Width, left.Height, metric, out value));
+        distance = value;
+        return ok;
+    }
+
+    public static bool TryDistanceObjectsFar(Region left, Region right, int metric, out double distance)
+    {
+        distance = 0;
+        double value = 0;
+        bool ok = TryDistanceCall(() => vizion_distance_objects_far(
+            left.Rows, left.Columns, left.Lengths, left.Rows.Length,
+            right.Rows, right.Columns, right.Lengths, right.Rows.Length,
+            left.Width, left.Height, metric, out value));
+        distance = value;
+        return ok;
+    }
+
+    public static bool TryNearestObjectPoint(Region left, Region right, int metric, out int row1, out int column1, out int row2, out int column2, out double distance)
+    {
+        row1 = column1 = row2 = column2 = 0;
+        distance = 0;
+        int r1 = 0, c1 = 0, r2 = 0, c2 = 0;
+        double value = 0;
+        bool ok = TryDistanceCall(() => vizion_nearest_object_point(
+            left.Rows, left.Columns, left.Lengths, left.Rows.Length,
+            right.Rows, right.Columns, right.Lengths, right.Rows.Length,
+            left.Width, left.Height, metric, out r1, out c1, out r2, out c2, out value));
+        row1 = r1;
+        column1 = c1;
+        row2 = r2;
+        column2 = c2;
+        distance = value;
+        return ok;
+    }
+
+    public static bool TryFarthestObjectPoint(Region left, Region right, int metric, out int row1, out int column1, out int row2, out int column2, out double distance)
+    {
+        row1 = column1 = row2 = column2 = 0;
+        distance = 0;
+        int r1 = 0, c1 = 0, r2 = 0, c2 = 0;
+        double value = 0;
+        bool ok = TryDistanceCall(() => vizion_farthest_object_point(
+            left.Rows, left.Columns, left.Lengths, left.Rows.Length,
+            right.Rows, right.Columns, right.Lengths, right.Rows.Length,
+            left.Width, left.Height, metric, out r1, out c1, out r2, out c2, out value));
+        row1 = r1;
+        column1 = c1;
+        row2 = r2;
+        column2 = c2;
+        distance = value;
+        return ok;
+    }
+
+    public static bool TryCentroidOffset(Region left, Region right, out double row, out double column)
+    {
+        row = column = 0;
+        double r = 0, c = 0;
+        bool ok = TryDistanceCall(() => vizion_centroid_offset(
+            left.Rows, left.Columns, left.Lengths, left.Rows.Length,
+            right.Rows, right.Columns, right.Lengths, right.Rows.Length,
+            left.Width, left.Height, out r, out c));
+        row = r;
+        column = c;
+        return ok;
+    }
+
+    public static bool TryCentroidDistance(Region left, Region right, int metric, out double distance)
+    {
+        distance = 0;
+        double value = 0;
+        bool ok = TryDistanceCall(() => vizion_centroid_distance(
+            left.Rows, left.Columns, left.Lengths, left.Rows.Length,
+            right.Rows, right.Columns, right.Lengths, right.Rows.Length,
+            left.Width, left.Height, metric, out value));
+        distance = value;
+        return ok;
+    }
+
+    public static bool TryFacingRegion(Region left, Region right, int metric, out Region region)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_facing_region(
+            left.Rows, left.Columns, left.Lengths, left.Rows.Length,
+            right.Rows, right.Columns, right.Lengths, right.Rows.Length,
+            left.Width, left.Height, metric, r, c, l, cap, out written), left.Width, left.Height, out region);
 }

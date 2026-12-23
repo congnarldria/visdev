@@ -2024,6 +2024,54 @@ sealed class ProgramRun
                 Set(args[2], pairXor);
                 Show(pairXor);
                 return;
+            case "distance_objects":
+                Need(args, 4);
+                Set(args[3], Operators.DistanceObjects(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[2])));
+                return;
+            case "distance_objects_far":
+                Need(args, 4);
+                Set(args[3], Operators.DistanceObjectsFar(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[2])));
+                return;
+            case "nearest_object_point":
+                Need(args, 8);
+                Operators.NearestObjectPoint(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[2]), out int[] nearRows1, out int[] nearCols1, out int[] nearRows2, out int[] nearCols2, out double[] nearDist);
+                Set(args[3], nearRows1.Select(item => (double)item).ToArray());
+                Set(args[4], nearCols1.Select(item => (double)item).ToArray());
+                Set(args[5], nearRows2.Select(item => (double)item).ToArray());
+                Set(args[6], nearCols2.Select(item => (double)item).ToArray());
+                Set(args[7], nearDist);
+                return;
+            case "farthest_object_point":
+                Need(args, 8);
+                Operators.FarthestObjectPoint(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[2]), out int[] farRows1, out int[] farCols1, out int[] farRows2, out int[] farCols2, out double[] farPoint);
+                Set(args[3], farRows1.Select(item => (double)item).ToArray());
+                Set(args[4], farCols1.Select(item => (double)item).ToArray());
+                Set(args[5], farRows2.Select(item => (double)item).ToArray());
+                Set(args[6], farCols2.Select(item => (double)item).ToArray());
+                Set(args[7], farPoint);
+                return;
+            case "centroid_offset":
+                Need(args, 5);
+                Operators.CentroidOffset(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[2]), out double[] offRows, out double[] offCols);
+                Set(args[3], offRows);
+                Set(args[4], offCols);
+                return;
+            case "centroid_distance":
+                Need(args, 4);
+                Set(args[3], Operators.CentroidDistance(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[2])));
+                return;
+            case "select_object_distance":
+                Need(args, 6);
+                Region[] distKept = Operators.SelectObjectDistance(RegionsOf(args[0]), RegionsOf(args[1]), Num(args[3]), Num(args[4]), Word(args[5]));
+                Set(args[2], distKept);
+                Show(distKept);
+                return;
+            case "facing_region":
+                Need(args, 4);
+                Region[] facing = Operators.FacingRegion(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[3]));
+                Set(args[2], facing);
+                Show(facing);
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;
@@ -2126,17 +2174,20 @@ sealed class ProgramRun
         var indexed = System.Text.RegularExpressions.Regex.Match(text, @"^([A-Za-z_]\w*)\[(.+)\]$");
         if (indexed.Success)
         {
-            object value = Get(indexed.Groups[1].Value);
+            string indexedName = indexed.Groups[1].Value;
+            object value = Get(indexedName);
             int pos = (int)Math.Round(Num(indexed.Groups[2].Value.Trim()), MidpointRounding.ToEven);
+            int origin = indexedName.StartsWith("hv_", StringComparison.OrdinalIgnoreCase) ? 0 : 1;
+            int slot = origin == 0 ? pos : pos - 1;
             if (value is double[] many)
             {
-                if (pos < 1 || pos > many.Length)
+                if (slot < 0 || slot >= many.Length)
                     throw new InvalidOperationException("索引 " + pos + " 超出範圍");
-                return many[pos - 1];
+                return many[slot];
             }
             if (value is double single)
             {
-                if (pos != 1)
+                if (slot != 0)
                     throw new InvalidOperationException("索引 " + pos + " 超出範圍");
                 return single;
             }

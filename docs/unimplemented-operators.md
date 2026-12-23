@@ -2,10 +2,10 @@
 
 目錄共 1195 個，和 `dotnet/Photonix/operators.json` 同一份。Python 引擎裡每個都有函式。
 這裡的「還沒實作」是指 Photonix 執行到該行會停下來，訊息是「還沒接上這個算子」。
-已接上的 294 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
+已接上的 302 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
 `tuple_is_serializable` 是在問 tuple 能不能序列化，不是序列埠，所以留在 Tuple。
 
-還沒接上、且與硬體無關：874 個。排除的硬體算子：27 個。
+還沒接上、且與硬體無關：866 個。排除的硬體算子：27 個。
 
 ## 數量
 
@@ -17,7 +17,7 @@
 | 幾何 | 57 |
 | 分割 | 3 |
 | 形態學 | 0 |
-| 區域 | 131 |
+| 區域 | 123 |
 | 特徵 | 100 |
 | 輪廓 | 91 |
 | 量測 | 64 |
@@ -31,7 +31,7 @@
 | 顯示 | 10 |
 | 矩陣 | 65 |
 | Tuple | 148 |
-| 合計 | 874 |
+| 合計 | 866 |
 
 ## 已接上，不列入
 
@@ -329,6 +329,14 @@
 - Vizion.region_inside
 - Vizion.select_cover
 - Vizion.sym_difference
+- Vizion.distance_objects
+- Vizion.distance_objects_far
+- Vizion.nearest_object_point
+- Vizion.farthest_object_point
+- Vizion.centroid_offset
+- Vizion.centroid_distance
+- Vizion.select_object_distance
+- Vizion.facing_region
 
 ## 排除的硬體
 
@@ -480,16 +488,8 @@
 - Vizion.watersheds
 - Vizion.watersheds_threshold
 
-### 區域（131）
+### 區域（123）
 
-- Vizion.distance_objects
-- Vizion.distance_objects_far
-- Vizion.nearest_object_point
-- Vizion.farthest_object_point
-- Vizion.centroid_offset
-- Vizion.centroid_distance
-- Vizion.select_object_distance
-- Vizion.facing_region
 - Vizion.region_angle
 - Vizion.select_side
 - Vizion.sort_distance
