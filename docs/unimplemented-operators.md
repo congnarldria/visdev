@@ -2,10 +2,10 @@
 
 目錄共 1195 個，和 `dotnet/Photonix/operators.json` 同一份。Python 引擎裡每個都有函式。
 這裡的「還沒實作」是指 Photonix 執行到該行會停下來，訊息是「還沒接上這個算子」。
-已接上的 382 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
+已接上的 390 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
 `tuple_is_serializable` 是在問 tuple 能不能序列化，不是序列埠，所以留在 Tuple。
 
-還沒接上、且與硬體無關：786 個。排除的硬體算子：27 個。
+還沒接上、且與硬體無關：778 個。排除的硬體算子：27 個。
 
 ## 數量
 
@@ -17,7 +17,7 @@
 | 幾何 | 57 |
 | 分割 | 3 |
 | 形態學 | 0 |
-| 區域 | 43 |
+| 區域 | 35 |
 | 特徵 | 100 |
 | 輪廓 | 91 |
 | 量測 | 64 |
@@ -31,7 +31,7 @@
 | 顯示 | 10 |
 | 矩陣 | 65 |
 | Tuple | 148 |
-| 合計 | 786 |
+| 合計 | 778 |
 
 ## 已接上，不列入
 
@@ -417,6 +417,14 @@
 - Vizion.col_gaps
 - Vizion.select_stripes
 - Vizion.stripe_region
+- Vizion.symmetry_score
+- Vizion.symmetry_miss
+- Vizion.asymmetry_region
+- Vizion.symmetry_core
+- Vizion.reflect_region
+- Vizion.symmetry_center
+- Vizion.select_symmetric
+- Vizion.select_asymmetric
 
 ## 排除的硬體
 
@@ -568,16 +576,8 @@
 - Vizion.watersheds
 - Vizion.watersheds_threshold
 
-### 區域（43）
+### 區域（35）
 
-- Vizion.symmetry_score
-- Vizion.symmetry_miss
-- Vizion.asymmetry_region
-- Vizion.symmetry_core
-- Vizion.reflect_region
-- Vizion.symmetry_center
-- Vizion.select_symmetric
-- Vizion.select_asymmetric
 - Vizion.top_point
 - Vizion.bottom_point
 - Vizion.left_point

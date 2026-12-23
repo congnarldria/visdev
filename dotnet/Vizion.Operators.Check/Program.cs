@@ -678,6 +678,7 @@ static void SelfTest()
     CompareRegionAlign();
     CompareRegionGrid();
     CompareRegionStripe();
+    CompareRegionSymmetry();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2235,6 +2236,7 @@ static void MorphNativeCheck()
     CompareRegionAlign();
     CompareRegionGrid();
     CompareRegionStripe();
+    CompareRegionSymmetry();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -4686,6 +4688,226 @@ static void CompareRegionStripe()
     try
     {
         Operators.RowRuns(new[] { bars, SplitRect(40, 20, 0, 0, 3, 3) });
+        throw new InvalidOperationException("尺寸不同應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+}
+
+static Region FlipBox(Region region, int axis)
+{
+    var mask = new byte[region.Width * region.Height];
+    int row1 = region.Height, col1 = region.Width, row2 = -1, col2 = -1;
+    for (int i = 0; i < region.Rows.Length; i++)
+    {
+        int row = region.Rows[i];
+        int start = region.Columns[i];
+        int length = region.Lengths[i];
+        if ((uint)row >= (uint)region.Height || length <= 0)
+            continue;
+        if (start < 0)
+        {
+            if (length <= -start)
+                continue;
+            length += start;
+            start = 0;
+        }
+        if (start >= region.Width)
+            continue;
+        if (length > region.Width - start)
+            length = region.Width - start;
+        for (int step = 0; step < length; step++)
+        {
+            int col = start + step;
+            mask[row * region.Width + col] = 255;
+            if (row < row1) row1 = row;
+            if (col < col1) col1 = col;
+            if (row > row2) row2 = row;
+            if (col > col2) col2 = col;
+        }
+    }
+    var flipped = new byte[mask.Length];
+    for (int row = row1; row <= row2; row++)
+    {
+        for (int col = col1; col <= col2; col++)
+        {
+            if (mask[row * region.Width + col] == 0)
+                continue;
+            int mirrorRow = axis == 1 || axis == 2 ? row1 + (row2 - row) : row;
+            int mirrorCol = axis == 0 || axis == 2 ? col1 + (col2 - col) : col;
+            flipped[mirrorRow * region.Width + mirrorCol] = 255;
+        }
+    }
+    var rows = new List<int>();
+    var columns = new List<int>();
+    var lengths = new List<int>();
+    for (int row = 0; row < region.Height; row++)
+    {
+        int column = 0;
+        while (column < region.Width)
+        {
+            while (column < region.Width && flipped[row * region.Width + column] == 0)
+                column++;
+            int start = column;
+            while (column < region.Width && flipped[row * region.Width + column] != 0)
+                column++;
+            if (column > start)
+            {
+                rows.Add(row);
+                columns.Add(start);
+                lengths.Add(column - start);
+            }
+        }
+    }
+    return new Region(region.Width, region.Height, rows.ToArray(), columns.ToArray(), lengths.ToArray());
+}
+
+static void CompareRegionSymmetry()
+{
+    var notch = Operators.Difference(SplitRect(80, 60, 10, 10, 29, 29), SplitRect(80, 60, 18, 26, 21, 29));
+    var square = SplitRect(80, 60, 10, 50, 19, 59);
+    Region[] parts = { notch, square };
+    var pixel = new Region(8, 8, new[] { 3 }, new[] { 3 }, new[] { 1 });
+    var line = new Region(10, 10, new[] { 4 }, new[] { 2 }, new[] { 6 });
+    var edge = SplitRect(8, 8, 0, 0, 2, 3);
+    var empty = new Region(80, 60, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var ell = Operators.Union(new[] { SplitRect(10, 10, 2, 2, 7, 2), SplitRect(10, 10, 7, 2, 7, 7) });
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    double[] managedCol = Operators.SymmetryScore(parts, "column");
+    double[] managedRow = Operators.SymmetryScore(parts, "row");
+    double[] managedBoth = Operators.SymmetryScore(parts, "both");
+    double[] managedMiss = Operators.SymmetryMiss(parts, "column");
+    Operators.SymmetryCenter(parts, out double[] managedCenterRow, out double[] managedCenterCol);
+    Region[] managedAsym = Operators.AsymmetryRegion(parts, "column");
+    Region[] managedCore = Operators.SymmetryCore(parts, "column");
+    Region[] managedFlip = Operators.ReflectRegion(new[] { notch }, "column");
+    Region[] managedKeep = Operators.SelectSymmetric(parts, "column", 0.99);
+    Region[] managedOdd = Operators.SelectAsymmetric(parts, "column", 0.96);
+    NativeCore.UseNative = true;
+    double[] nativeCol = Operators.SymmetryScore(parts, "column");
+    double[] nativeRow = Operators.SymmetryScore(parts, "row");
+    double[] nativeBoth = Operators.SymmetryScore(parts, "both");
+    double[] nativeMiss = Operators.SymmetryMiss(parts, "column");
+    Operators.SymmetryCenter(parts, out double[] nativeCenterRow, out double[] nativeCenterCol);
+    Region[] nativeAsym = Operators.AsymmetryRegion(parts, "column");
+    Region[] nativeCore = Operators.SymmetryCore(parts, "column");
+    Region[] nativeFlip = Operators.ReflectRegion(new[] { notch }, "column");
+    Region[] nativeKeep = Operators.SelectSymmetric(parts, "column", 0.99);
+    Region[] nativeOdd = Operators.SelectAsymmetric(parts, "column", 0.96);
+    NativeCore.UseNative = previous;
+    if (!managedCol.SequenceEqual(nativeCol) || !managedRow.SequenceEqual(nativeRow) || !managedBoth.SequenceEqual(nativeBoth) || !managedMiss.SequenceEqual(nativeMiss))
+        throw new InvalidOperationException("對稱分數和後備不同");
+    if (!managedCenterRow.SequenceEqual(nativeCenterRow) || !managedCenterCol.SequenceEqual(nativeCenterCol))
+        throw new InvalidOperationException("外框中心和後備不同");
+    SameObjects(managedAsym, nativeAsym, "對不上的像素後備");
+    SameObjects(managedCore, nativeCore, "對得上的像素後備");
+    SameObjects(managedFlip, nativeFlip, "翻面後備");
+    SameObjects(managedKeep, nativeKeep, "夠對稱篩選後備");
+    SameObjects(managedOdd, nativeOdd, "不夠對稱篩選後備");
+    if (Math.Abs(nativeCol[0] - 368.0 / 384.0) > 1e-12 || nativeCol[1] != 1 || nativeRow[0] != 1 || nativeRow[1] != 1)
+        throw new InvalidOperationException("缺角方塊的對稱分數和 Python 不同");
+    if (Math.Abs(nativeBoth[0] - 368.0 / 384.0) > 1e-12)
+        throw new InvalidOperationException("轉 180 度的分數和 Python 不同");
+    if (nativeMiss[0] != 16 || nativeMiss[1] != 0 || Operators.SymmetryMiss(parts, "row")[0] != 0)
+        throw new InvalidOperationException("對不上的像素數和 Python 不同");
+    if (Math.Abs(nativeCenterRow[0] - 19.5) > 1e-12 || Math.Abs(nativeCenterCol[0] - 19.5) > 1e-12)
+        throw new InvalidOperationException("缺角方塊的外框中心和 Python 不同");
+    if (Math.Abs(nativeCenterRow[1] - 14.5) > 1e-12 || Math.Abs(nativeCenterCol[1] - 54.5) > 1e-12)
+        throw new InvalidOperationException("方塊的外框中心和 Python 不同");
+    if (nativeAsym.Length != 1 || nativeAsym[0].Area != 16)
+        throw new InvalidOperationException("對不上的像素應只留下缺角那 16 個");
+    var asymCenter = Operators.AreaCenterOf(nativeAsym);
+    if (Math.Abs(asymCenter[0].Row - 19.5) > 1e-9 || Math.Abs(asymCenter[0].Column - 11.5) > 1e-9)
+        throw new InvalidOperationException("對不上的像素中心和 Python 不同");
+    if (nativeCore.Length != 2 || nativeCore[0].Area != 368 || nativeCore[1].Area != 100)
+        throw new InvalidOperationException("對得上的像素和 Python 不同");
+    if (nativeKeep.Length != 1 || nativeKeep[0].Area != 100)
+        throw new InvalidOperationException("0.99 應只留下方塊");
+    if (nativeOdd.Length != 1 || nativeOdd[0].Area != 384)
+        throw new InvalidOperationException("0.96 應只留下缺角方塊");
+    SameRegion(nativeFlip[0], FlipBox(notch, 0), "缺角左右翻面");
+    SameRegion(Operators.ReflectRegion(square, "column")[0], square, "方塊左右翻面");
+    SameRegion(Operators.ReflectRegion(square, "row")[0], FlipBox(square, 1), "方塊上下翻面");
+    SameRegion(Operators.ReflectRegion(square, "both")[0], FlipBox(square, 2), "方塊轉 180 度");
+    if (Operators.SymmetryScore(pixel, "both")[0] != 1 || Operators.SymmetryMiss(pixel, "COLUMN")[0] != 0)
+        throw new InvalidOperationException("單點應完全對稱");
+    Operators.SymmetryCenter(pixel, out double pixelRow, out double pixelCol);
+    if (pixelRow != 3 || pixelCol != 3)
+        throw new InvalidOperationException("單點的外框中心應是自己");
+    if (Operators.AsymmetryRegion(square, "column").Length != 0)
+        throw new InvalidOperationException("完全對稱的物件不該留下對不上的像素");
+    if (Operators.SymmetryCore(pixel, "row")[0].Area != 1)
+        throw new InvalidOperationException("單點的核心應是自己");
+    if (Operators.SymmetryScore(line, "column")[0] != 1 || Operators.SymmetryScore(line, "row")[0] != 1)
+        throw new InvalidOperationException("細線應完全對稱");
+    Operators.SymmetryCenter(new[] { line }, out double[] lineRow, out double[] lineCol);
+    if (lineRow[0] != 4 || Math.Abs(lineCol[0] - 4.5) > 1e-12)
+        throw new InvalidOperationException("細線的外框中心和 Python 不同");
+    if (Operators.SymmetryScore(edge, "column")[0] != 1)
+        throw new InvalidOperationException("貼邊方塊左右仍應對稱");
+    Operators.SymmetryCenter(new[] { edge }, out double[] edgeRow, out double[] edgeCol);
+    if (edgeRow[0] != 1 || Math.Abs(edgeCol[0] - 1.5) > 1e-12)
+        throw new InvalidOperationException("貼邊方塊的外框中心和 Python 不同");
+    double[] ellCol = Operators.SymmetryScore(ell, "column");
+    double[] ellBoth = Operators.SymmetryScore(ell, "both");
+    if (Math.Abs(ellCol[0] - 6.0 / 11.0) > 1e-12 || Math.Abs(ellBoth[0] - 2.0 / 11.0) > 1e-12)
+        throw new InvalidOperationException("L 形的對稱分數和 Python 不同");
+    if (Operators.SymmetryMiss(ell, "column")[0] != 5 || Operators.SymmetryMiss(ell, "both")[0] != 9)
+        throw new InvalidOperationException("L 形對不上的像素和 Python 不同");
+    var clipped = MatchRuns(80, 60, new[] { -1, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 60 },
+        new[] { 0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0 },
+        new[] { 4, 20, 20, 20, 20, 20, 20, 20, 16, 16, 16, 16, 20, 20, 20, 20, 20, 20, 20, 20, 20, 4 });
+    if (Math.Abs(Operators.SymmetryScore(clipped, "column")[0] - 368.0 / 384.0) > 1e-12)
+        throw new InvalidOperationException("越界行程裁切後仍應能量對稱");
+    if (Operators.SelectSymmetric(parts, "column", 368.0 / 384.0).Length != 2)
+        throw new InvalidOperationException("分數剛好等於門檻時應留下");
+    if (Operators.SelectAsymmetric(parts, "column", 368.0 / 384.0).Length != 1)
+        throw new InvalidOperationException("分數剛好等於上限時應留下");
+    try
+    {
+        Operators.SymmetryScore(Array.Empty<Region>(), "column");
+        throw new InvalidOperationException("空清單應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SymmetryScore(empty, "column");
+        throw new InvalidOperationException("空物件應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SymmetryScore(parts, "diag");
+        throw new InvalidOperationException("無效 Axis 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectSymmetric(parts, "column", -0.1);
+        throw new InvalidOperationException("負的 MinScore 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectAsymmetric(parts, "column", -1);
+        throw new InvalidOperationException("負的 MaxScore 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SymmetryScore(new[] { notch, SplitRect(40, 20, 0, 0, 3, 3) }, "column");
         throw new InvalidOperationException("尺寸不同應失敗");
     }
     catch (ArgumentException)

@@ -2506,6 +2506,56 @@ sealed class ProgramRun
                 Set(args[1], stripeKept);
                 Show(stripeKept);
                 return;
+            case "symmetry_score":
+                Need(args, 2);
+                Set(args.Length > 2 ? args[2] : args[1], Operators.SymmetryScore(RegionsOf(args[0]), args.Length > 2 ? Word(args[1]) : "column"));
+                return;
+            case "symmetry_miss":
+                Need(args, 2);
+                Set(args.Length > 2 ? args[2] : args[1], Operators.SymmetryMiss(RegionsOf(args[0]), args.Length > 2 ? Word(args[1]) : "column"));
+                return;
+            case "asymmetry_region":
+                Need(args, 2);
+                Region[] asymKept = Operators.AsymmetryRegion(RegionsOf(args[0]), args.Length > 2 ? Word(args[2]) : "column");
+                Set(args[1], asymKept);
+                Show(asymKept);
+                return;
+            case "symmetry_core":
+                Need(args, 2);
+                Region[] coreKept = Operators.SymmetryCore(RegionsOf(args[0]), args.Length > 2 ? Word(args[2]) : "column");
+                Set(args[1], coreKept);
+                Show(coreKept);
+                return;
+            case "reflect_region":
+                Need(args, 2);
+                Region[] flipped = Operators.ReflectRegion(RegionsOf(args[0]), args.Length > 2 ? Word(args[2]) : "column");
+                Set(args[1], flipped);
+                Show(flipped);
+                return;
+            case "symmetry_center":
+                Need(args, 3);
+                Operators.SymmetryCenter(RegionsOf(args[0]), out double[] centerRows, out double[] centerCols);
+                Set(args[1], centerRows);
+                Set(args[2], centerCols);
+                return;
+            case "select_symmetric":
+                Need(args, 2);
+                Region[] keptSym = Operators.SelectSymmetric(
+                    RegionsOf(args[0]),
+                    args.Length > 2 ? Word(args[2]) : "column",
+                    args.Length > 3 ? Num(args[3]) : 0.95);
+                Set(args[1], keptSym);
+                Show(keptSym);
+                return;
+            case "select_asymmetric":
+                Need(args, 2);
+                Region[] keptOdd = Operators.SelectAsymmetric(
+                    RegionsOf(args[0]),
+                    args.Length > 2 ? Word(args[2]) : "column",
+                    args.Length > 3 ? Num(args[3]) : 0.95);
+                Set(args[1], keptOdd);
+                Show(keptOdd);
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;

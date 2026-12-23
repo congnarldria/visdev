@@ -643,6 +643,21 @@ public static class NativeCore
         int[]? outOffsets, int[]? outCounts, int pieceCap, out int pieces);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_symmetry_facts(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height, int axis,
+        double[] score, double[] miss, double[] centerRow, double[] centerCol);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_symmetry_piece(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height, int axis, int mode,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written,
+        int[]? outOffsets, int[]? outCounts, int pieceCap, out int pieces);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_nesting(
         int[] rows, int[] columns, int[] lengths, int runCount,
         int[] offsets, int[] counts, int objects,
@@ -5055,6 +5070,85 @@ public static class NativeCore
             if (code != 0 || filled != written || filledPieces != pieces)
                 return false;
             stripes = pieces == 0 ? Array.Empty<Region>() : AlignPieces(regions[0].Width, regions[0].Height, outRows, outColumns, outLengths, outOffsets, outCounts, written, pieces);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool TryRegionSymmetryFacts(IReadOnlyList<Region> regions, int axis, out Operators.SymmetryFacts facts)
+    {
+        facts = new Operators.SymmetryFacts();
+        if (!IsLoaded || !UseNative || regions == null || regions.Count == 0)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            int objects = regions.Count;
+            var score = new double[objects];
+            var miss = new double[objects];
+            var centerRow = new double[objects];
+            var centerCol = new double[objects];
+            int code = vizion_region_symmetry_facts(
+                rows, columns, lengths, rows.Length, offsets, counts, objects,
+                regions[0].Width, regions[0].Height, axis,
+                score, miss, centerRow, centerCol);
+            if (code != 0)
+                return false;
+            facts.Score = score;
+            facts.Miss = miss;
+            facts.Row = centerRow;
+            facts.Column = centerCol;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool TryRegionSymmetryPiece(IReadOnlyList<Region> regions, int axis, int mode, out Region[] pieces)
+    {
+        pieces = Array.Empty<Region>();
+        if (!IsLoaded || !UseNative || regions == null || regions.Count == 0)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            int code = vizion_region_symmetry_piece(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                regions[0].Width, regions[0].Height, axis, mode,
+                null, null, null, 0, out int written, null, null, 0, out int pieceCount);
+            if (code != 0 || written < 0 || pieceCount < 0)
+                return false;
+            var outRows = new int[Math.Max(written, 1)];
+            var outColumns = new int[Math.Max(written, 1)];
+            var outLengths = new int[Math.Max(written, 1)];
+            var outOffsets = new int[Math.Max(pieceCount, 1)];
+            var outCounts = new int[Math.Max(pieceCount, 1)];
+            code = vizion_region_symmetry_piece(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                regions[0].Width, regions[0].Height, axis, mode,
+                outRows, outColumns, outLengths, written, out int filled, outOffsets, outCounts, pieceCount, out int filledPieces);
+            if (code != 0 || filled != written || filledPieces != pieceCount)
+                return false;
+            pieces = pieceCount == 0 ? Array.Empty<Region>() : AlignPieces(regions[0].Width, regions[0].Height, outRows, outColumns, outLengths, outOffsets, outCounts, written, pieceCount);
             return true;
         }
         catch (DllNotFoundException)

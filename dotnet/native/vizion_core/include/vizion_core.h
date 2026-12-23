@@ -650,6 +650,23 @@ VIZION_EXPORT int VIZION_CALL vizion_region_stripe_keep(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_stripe_selftest(void);
 
+/* 每個物件的對稱分數、對不上的像素，以及外框中心。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_symmetry_facts(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, int axis,
+    double* score, double* miss, double* center_row, double* center_col);
+
+/* 依模式留下對不上、對得上，或以自己的中心翻面。完全對稱時對不上的物件不留下。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_symmetry_piece(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, int axis, int mode,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written,
+    int* out_offsets, int* out_counts, int piece_cap, int* pieces);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_symmetry_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */
