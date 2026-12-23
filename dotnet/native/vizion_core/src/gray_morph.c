@@ -351,6 +351,7 @@ int vizion_region_trace_selftest(void);
 int vizion_region_split_selftest(void);
 int vizion_region_sector_selftest(void);
 int vizion_region_thick_selftest(void);
+int vizion_region_overlap_selftest(void);
 
 int vizion_morph_selftest(void)
 {
@@ -400,5 +401,8 @@ int vizion_morph_selftest(void)
     if (recon != 0)
         return 300 + recon;
     recon = vizion_region_thick_selftest();
-    return recon == 0 ? 0 : 330 + recon;
+    if (recon != 0)
+        return 330 + recon;
+    recon = vizion_region_overlap_selftest();
+    return recon == 0 ? 0 : 360 + recon;
 }

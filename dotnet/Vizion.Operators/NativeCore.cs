@@ -432,6 +432,19 @@ public static class NativeCore
         int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_overlap(
+        int[] rows1, int[] columns1, int[] lengths1, int count1,
+        int[] rows2, int[] columns2, int[] lengths2, int count2,
+        int width, int height, out int inter, out int only, out int unionArea, out int area1);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_xor(
+        int[] rows1, int[] columns1, int[] lengths1, int count1,
+        int[] rows2, int[] columns2, int[] lengths2, int count2,
+        int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_from_runs(
         int[] rows, int[] begins, int[] ends, int count,
         int width, int height,
@@ -3937,4 +3950,33 @@ public static class NativeCore
         => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_band_thickness(
             region.Rows, region.Columns, region.Lengths, region.Rows.Length,
             region.Width, region.Height, low, high, metric, r, c, l, cap, out written), region.Width, region.Height, out band);
+
+    public static bool TryRegionOverlap(Region left, Region right, out int inter, out int only, out int unionArea, out int area)
+    {
+        inter = only = unionArea = area = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_region_overlap(
+                left.Rows, left.Columns, left.Lengths, left.Rows.Length,
+                right.Rows, right.Columns, right.Lengths, right.Rows.Length,
+                left.Width, left.Height, out inter, out only, out unionArea, out area) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionXor(Region left, Region right, out Region region)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_xor(
+            left.Rows, left.Columns, left.Lengths, left.Rows.Length,
+            right.Rows, right.Columns, right.Lengths, right.Rows.Length,
+            left.Width, left.Height, r, c, l, cap, out written), left.Width, left.Height, out region);
 }

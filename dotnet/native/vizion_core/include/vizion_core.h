@@ -366,6 +366,21 @@ VIZION_EXPORT int VIZION_CALL vizion_band_thickness(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_thick_selftest(void);
 
+/* 兩個區域的重疊、只在第一個、聯集與第一個的面積。空區域失敗。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_overlap(
+    const int* rows1, const int* columns1, const int* lengths1, int count1,
+    const int* rows2, const int* columns2, const int* lengths2, int count2,
+    int width, int height, int* inter, int* only, int* union_area, int* area1);
+
+/* 留下只在其中一邊的像素。空區域失敗。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_xor(
+    const int* rows1, const int* columns1, const int* lengths1, int count1,
+    const int* rows2, const int* columns2, const int* lengths2, int count2,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_overlap_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */

@@ -666,6 +666,7 @@ static void SelfTest()
     CompareRegionSplit();
     CompareRegionSector();
     CompareRegionThick();
+    CompareRegionOverlap();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2211,6 +2212,7 @@ static void MorphNativeCheck()
     CompareRegionSplit();
     CompareRegionSector();
     CompareRegionThick();
+    CompareRegionOverlap();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -2881,6 +2883,118 @@ static void CompareRegionThick()
     try
     {
         Operators.BandThickness(square, double.NaN, 2, "chessboard");
+        throw new InvalidOperationException("非有限上下限應失敗");
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+    }
+}
+
+static void CompareRegionOverlap()
+{
+    var wide = SplitRect(80, 60, 10, 10, 19, 19);
+    var shift = SplitRect(80, 60, 10, 15, 19, 24);
+    var small = SplitRect(80, 60, 40, 40, 44, 44);
+    var big = SplitRect(80, 60, 38, 38, 48, 48);
+    var empty = new Region(80, 60, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var point = new Region(8, 8, new[] { 2 }, new[] { 2 }, new[] { 1 });
+    var line = new Region(8, 8, new[] { 3 }, new[] { 1 }, new[] { 5 });
+    var other = SplitRect(8, 8, 0, 0, 1, 1);
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    double[] managedInter = Operators.AreaIntersection(new[] { wide, small }, new[] { shift, big });
+    double[] managedUnion = Operators.AreaUnion(new[] { wide, small }, new[] { shift, big });
+    double[] managedOnly = Operators.AreaDifference(new[] { wide, small }, new[] { shift, big });
+    double[] managedIou = Operators.RegionIou(new[] { wide, small }, new[] { shift, big });
+    double[] managedCover = Operators.RegionCover(new[] { wide, small }, new[] { shift, big });
+    double[] managedInside = Operators.RegionInside(new[] { wide, small }, new[] { shift, big });
+    Region[] managedKept = Operators.SelectCover(new[] { wide, small }, new[] { shift, big }, 0.9, 1);
+    Region[] managedXor = Operators.SymDifference(new[] { wide, small }, new[] { shift, big });
+    NativeCore.UseNative = true;
+    double[] nativeInter = Operators.AreaIntersection(new[] { wide, small }, new[] { shift, big });
+    double[] nativeUnion = Operators.AreaUnion(new[] { wide, small }, new[] { shift, big });
+    double[] nativeOnly = Operators.AreaDifference(new[] { wide, small }, new[] { shift, big });
+    double[] nativeIou = Operators.RegionIou(new[] { wide, small }, new[] { shift, big });
+    double[] nativeCover = Operators.RegionCover(new[] { wide, small }, new[] { shift, big });
+    double[] nativeInside = Operators.RegionInside(new[] { wide, small }, new[] { shift, big });
+    Region[] nativeKept = Operators.SelectCover(new[] { wide, small }, new[] { shift, big }, 0.9, 1);
+    Region[] nativeXor = Operators.SymDifference(new[] { wide, small }, new[] { shift, big });
+    NativeCore.UseNative = previous;
+    if (!managedInter.SequenceEqual(nativeInter) || !managedUnion.SequenceEqual(nativeUnion) || !managedOnly.SequenceEqual(nativeOnly))
+        throw new InvalidOperationException("重疊面積和後備不同");
+    if (!managedIou.SequenceEqual(nativeIou) || !managedCover.SequenceEqual(nativeCover) || !managedInside.SequenceEqual(nativeInside))
+        throw new InvalidOperationException("重疊比例和後備不同");
+    if (managedKept.Length != nativeKept.Length || managedXor.Length != nativeXor.Length)
+        throw new InvalidOperationException("覆蓋篩選或對稱差數量和後備不同");
+    SameRegion(managedKept[0], nativeKept[0], "覆蓋篩選後備");
+    SameRegion(managedXor[0], nativeXor[0], "對稱差後備");
+    SameRegion(managedXor[1], nativeXor[1], "第二對對稱差後備");
+    if (nativeInter[0] != 50 || nativeInter[1] != 25)
+        throw new InvalidOperationException("重疊面積和 Python 不同");
+    if (nativeUnion[0] != 150 || nativeUnion[1] != 121)
+        throw new InvalidOperationException("聯集面積和 Python 不同");
+    if (nativeOnly[0] != 50 || nativeOnly[1] != 0)
+        throw new InvalidOperationException("差集面積和 Python 不同");
+    if (Math.Abs(nativeIou[0] - (1.0 / 3.0)) > 1e-12 || Math.Abs(nativeIou[1] - (25.0 / 121.0)) > 1e-12)
+        throw new InvalidOperationException("重疊比例和 Python 不同");
+    if (Math.Abs(nativeCover[0] - 0.5) > 1e-12 || nativeCover[1] != 1)
+        throw new InvalidOperationException("覆蓋比例和 Python 不同");
+    if (nativeInside[0] != 0 || nativeInside[1] != 1)
+        throw new InvalidOperationException("包含判斷和 Python 不同");
+    if (nativeKept.Length != 1 || nativeKept[0].Area != 25)
+        throw new InvalidOperationException("select_cover 應只留下被蓋住的物件");
+    if (Operators.SelectCover(new[] { wide, small }, new[] { shift, big }, 1, 0.9).Length != 1)
+        throw new InvalidOperationException("select_cover 寫反的上下限應自動對調");
+    if (Operators.SelectCover(new[] { wide, small }, new[] { shift, big }, 0.4, 0.6).Length != 1)
+        throw new InvalidOperationException("select_cover 應留下覆蓋一半的物件");
+    if (nativeXor.Length != 2 || nativeXor[0].Area != 100 || nativeXor[1].Area != 96)
+        throw new InvalidOperationException("對稱差面積和 Python 不同");
+    double[] broadcast = Operators.RegionCover(new[] { SplitRect(80, 60, 2, 2, 4, 4), SplitRect(80, 60, 30, 30, 32, 32) }, SplitRect(80, 60, 0, 0, 20, 20));
+    if (broadcast.Length != 2 || broadcast[0] != 1 || broadcast[1] != 0)
+        throw new InvalidOperationException("第二組只有一個物件時應配對每一個");
+    if (Operators.AreaIntersection(wide, wide)[0] != 100 || Operators.RegionIou(wide, wide)[0] != 1)
+        throw new InvalidOperationException("相同區域應完全重疊");
+    if (Operators.SymDifference(wide, wide).Length != 0)
+        throw new InvalidOperationException("相同區域的對稱差應是空的");
+    if (Operators.AreaIntersection(point, point)[0] != 1 || Operators.AreaUnion(line, line)[0] != 5)
+        throw new InvalidOperationException("單點或細線的面積不對");
+    if (Operators.AreaIntersection(point, other)[0] != 0 || Operators.RegionIou(point, other)[0] != 0)
+        throw new InvalidOperationException("沒碰到的物件重疊應是 0");
+    try
+    {
+        Operators.AreaIntersection(new[] { wide, small }, new[] { shift, big, wide });
+        throw new InvalidOperationException("物件數不同應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.AreaIntersection(empty, wide);
+        throw new InvalidOperationException("空區域應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.AreaIntersection(wide, SplitRect(8, 8, 1, 1, 2, 2));
+        throw new InvalidOperationException("尺寸不同應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectCover(wide, new[] { shift, big }, 0.9, 1);
+        throw new InvalidOperationException("第一組只有一個物件時不應拿來篩選多個對照");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectCover(new[] { wide, small }, new[] { shift, big }, double.NaN, 1);
         throw new InvalidOperationException("非有限上下限應失敗");
     }
     catch (ArgumentOutOfRangeException)

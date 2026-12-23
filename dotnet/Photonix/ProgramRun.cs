@@ -1988,6 +1988,42 @@ sealed class ProgramRun
                 Set(args[1], thickBand);
                 Show(thickBand);
                 return;
+            case "area_intersection":
+                Need(args, 3);
+                Set(args[2], Operators.AreaIntersection(RegionsOf(args[0]), RegionsOf(args[1])));
+                return;
+            case "area_union":
+                Need(args, 3);
+                Set(args[2], Operators.AreaUnion(RegionsOf(args[0]), RegionsOf(args[1])));
+                return;
+            case "area_difference":
+                Need(args, 3);
+                Set(args[2], Operators.AreaDifference(RegionsOf(args[0]), RegionsOf(args[1])));
+                return;
+            case "region_iou":
+                Need(args, 3);
+                Set(args[2], Operators.RegionIou(RegionsOf(args[0]), RegionsOf(args[1])));
+                return;
+            case "region_cover":
+                Need(args, 3);
+                Set(args[2], Operators.RegionCover(RegionsOf(args[0]), RegionsOf(args[1])));
+                return;
+            case "region_inside":
+                Need(args, 3);
+                Set(args[2], Operators.RegionInside(RegionsOf(args[0]), RegionsOf(args[1])));
+                return;
+            case "select_cover":
+                Need(args, 5);
+                Region[] coverKept = Operators.SelectCover(RegionsOf(args[0]), RegionsOf(args[1]), Num(args[3]), Num(args[4]));
+                Set(args[2], coverKept);
+                Show(coverKept);
+                return;
+            case "sym_difference":
+                Need(args, 3);
+                Region[] pairXor = Operators.SymDifference(RegionsOf(args[0]), RegionsOf(args[1]));
+                Set(args[2], pairXor);
+                Show(pairXor);
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;
@@ -2087,6 +2123,25 @@ sealed class ProgramRun
     {
         if (IsName(text))
             return Get(text);
+        var indexed = System.Text.RegularExpressions.Regex.Match(text, @"^([A-Za-z_]\w*)\[(.+)\]$");
+        if (indexed.Success)
+        {
+            object value = Get(indexed.Groups[1].Value);
+            int pos = (int)Math.Round(Num(indexed.Groups[2].Value.Trim()), MidpointRounding.ToEven);
+            if (value is double[] many)
+            {
+                if (pos < 1 || pos > many.Length)
+                    throw new InvalidOperationException("索引 " + pos + " 超出範圍");
+                return many[pos - 1];
+            }
+            if (value is double single)
+            {
+                if (pos != 1)
+                    throw new InvalidOperationException("索引 " + pos + " 超出範圍");
+                return single;
+            }
+            throw new InvalidOperationException(indexed.Groups[1].Value + " 必須是數字");
+        }
         if (text.Length >= 2 && text[0] is '\'' or '"')
             return Unquote(text);
         if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double number))
