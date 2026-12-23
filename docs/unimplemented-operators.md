@@ -2,10 +2,10 @@
 
 目錄共 1195 個，和 `dotnet/Photonix/operators.json` 同一份。Python 引擎裡每個都有函式。
 這裡的「還沒實作」是指 Photonix 執行到該行會停下來，訊息是「還沒接上這個算子」。
-已接上的 358 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
+已接上的 366 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
 `tuple_is_serializable` 是在問 tuple 能不能序列化，不是序列埠，所以留在 Tuple。
 
-還沒接上、且與硬體無關：810 個。排除的硬體算子：27 個。
+還沒接上、且與硬體無關：802 個。排除的硬體算子：27 個。
 
 ## 數量
 
@@ -17,7 +17,7 @@
 | 幾何 | 57 |
 | 分割 | 3 |
 | 形態學 | 0 |
-| 區域 | 67 |
+| 區域 | 59 |
 | 特徵 | 100 |
 | 輪廓 | 91 |
 | 量測 | 64 |
@@ -31,7 +31,7 @@
 | 顯示 | 10 |
 | 矩陣 | 65 |
 | Tuple | 148 |
-| 合計 | 810 |
+| 合計 | 802 |
 
 ## 已接上，不列入
 
@@ -393,6 +393,14 @@
 - Vizion.shape_rank
 - Vizion.shape_index
 - Vizion.hu_moments
+- Vizion.align_delta
+- Vizion.align_angle
+- Vizion.align_region
+- Vizion.align_overlap
+- Vizion.align_cover
+- Vizion.mismatch_area
+- Vizion.mismatch_region
+- Vizion.select_aligned
 
 ## 排除的硬體
 
@@ -544,16 +552,8 @@
 - Vizion.watersheds
 - Vizion.watersheds_threshold
 
-### 區域（67）
+### 區域（59）
 
-- Vizion.align_delta
-- Vizion.align_angle
-- Vizion.align_region
-- Vizion.align_overlap
-- Vizion.align_cover
-- Vizion.mismatch_area
-- Vizion.mismatch_region
-- Vizion.select_aligned
 - Vizion.grid_index
 - Vizion.sort_grid
 - Vizion.grid_size

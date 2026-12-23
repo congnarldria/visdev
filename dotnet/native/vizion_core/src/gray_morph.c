@@ -360,6 +360,7 @@ int vizion_region_nest_selftest(void);
 int vizion_region_border_selftest(void);
 int vizion_region_neighbor_selftest(void);
 int vizion_region_match_selftest(void);
+int vizion_region_align_selftest(void);
 
 int vizion_morph_selftest(void)
 {
@@ -436,5 +437,8 @@ int vizion_morph_selftest(void)
     if (recon != 0)
         return 570 + recon;
     recon = vizion_region_match_selftest();
-    return recon == 0 ? 0 : 620 + recon;
+    if (recon != 0)
+        return 620 + recon;
+    recon = vizion_region_align_selftest();
+    return recon == 0 ? 0 : 650 + recon;
 }

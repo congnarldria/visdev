@@ -582,6 +582,27 @@ public static class NativeCore
         int width, int height, double[] hu);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_align_pose(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int[] patRows, int[] patColumns, int[] patLengths, int patRunCount,
+        int[] patOffsets, int[] patCounts, int patterns,
+        int width, int height, double[] drow, double[] dcol, double[] dphi);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_align_apply(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int[] patRows, int[] patColumns, int[] patLengths, int patRunCount,
+        int[] patOffsets, int[] patCounts, int patterns,
+        int width, int height, int mode,
+        double[] overlap, double[] mismatch, double[] cover,
+        int[]? placedRows, int[]? placedColumns, int[]? placedLengths, int placedCapacity, out int placedWritten,
+        int[]? placedOffsets, int[]? placedCounts, int placedCap, out int placedPieces,
+        int[]? missRows, int[]? missColumns, int[]? missLengths, int missCapacity, out int missWritten,
+        int[]? missOffsets, int[]? missCounts, int missCap, out int missPieces);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_nesting(
         int[] rows, int[] columns, int[] lengths, int runCount,
         int[] offsets, int[] counts, int objects,
@@ -4640,6 +4661,137 @@ public static class NativeCore
             return false;
         }
         catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    static Region[] AlignPieces(int width, int height, int[] rows, int[] columns, int[] lengths, int[] offsets, int[] counts, int written, int pieces)
+    {
+        var kept = new Region[pieces];
+        for (int i = 0; i < pieces; i++)
+        {
+            int offset = offsets[i];
+            int count = counts[i];
+            if (offset < 0 || count < 0 || offset > written - count)
+                throw new InvalidOperationException("對齊行程超出範圍");
+            var pieceRows = new int[count];
+            var pieceCols = new int[count];
+            var pieceLens = new int[count];
+            Array.Copy(rows, offset, pieceRows, 0, count);
+            Array.Copy(columns, offset, pieceCols, 0, count);
+            Array.Copy(lengths, offset, pieceLens, 0, count);
+            kept[i] = new Region(width, height, pieceRows, pieceCols, pieceLens);
+        }
+        return kept;
+    }
+
+    public static bool TryRegionAlignPose(IReadOnlyList<Region> regions, IReadOnlyList<Region> pattern, out double[] drow, out double[] dcol, out double[] dphi)
+    {
+        drow = Array.Empty<double>();
+        dcol = Array.Empty<double>();
+        dphi = Array.Empty<double>();
+        if (!IsLoaded || !UseNative || regions == null || pattern == null || regions.Count == 0 || pattern.Count == 0)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            Operators.PackObjects(pattern, out int[] patRows, out int[] patColumns, out int[] patLengths, out int[] patOffsets, out int[] patCounts);
+            var rowValues = new double[regions.Count];
+            var colValues = new double[regions.Count];
+            var phiValues = new double[regions.Count];
+            int code = vizion_region_align_pose(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                patRows, patColumns, patLengths, patRows.Length, patOffsets, patCounts, pattern.Count,
+                regions[0].Width, regions[0].Height, rowValues, colValues, phiValues);
+            if (code != 0)
+                return false;
+            drow = rowValues;
+            dcol = colValues;
+            dphi = phiValues;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionAlignApply(IReadOnlyList<Region> regions, IReadOnlyList<Region> pattern, int mode,
+        out double[] overlap, out double[] mismatch, out double[] cover, out Region[] placed, out Region[] missed)
+    {
+        overlap = Array.Empty<double>();
+        mismatch = Array.Empty<double>();
+        cover = Array.Empty<double>();
+        placed = Array.Empty<Region>();
+        missed = Array.Empty<Region>();
+        if (!IsLoaded || !UseNative || regions == null || pattern == null || regions.Count == 0 || pattern.Count == 0)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            Operators.PackObjects(pattern, out int[] patRows, out int[] patColumns, out int[] patLengths, out int[] patOffsets, out int[] patCounts);
+            var overlapValues = new double[regions.Count];
+            var mismatchValues = new double[regions.Count];
+            var coverValues = new double[regions.Count];
+            int code = vizion_region_align_apply(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                patRows, patColumns, patLengths, patRows.Length, patOffsets, patCounts, pattern.Count,
+                regions[0].Width, regions[0].Height, mode,
+                overlapValues, mismatchValues, coverValues,
+                null, null, null, 0, out int placedWritten,
+                null, null, 0, out int placedPieces,
+                null, null, null, 0, out int missWritten,
+                null, null, 0, out int missPieces);
+            if (code != 0 || placedPieces < 0 || missPieces < 0 || placedWritten < 0 || missWritten < 0)
+                return false;
+            var placedRows = new int[Math.Max(placedWritten, 1)];
+            var placedColumns = new int[Math.Max(placedWritten, 1)];
+            var placedLengths = new int[Math.Max(placedWritten, 1)];
+            var placedOffsets = new int[Math.Max(placedPieces, 1)];
+            var placedCounts = new int[Math.Max(placedPieces, 1)];
+            var missRows = new int[Math.Max(missWritten, 1)];
+            var missColumns = new int[Math.Max(missWritten, 1)];
+            var missLengths = new int[Math.Max(missWritten, 1)];
+            var missOffsets = new int[Math.Max(missPieces, 1)];
+            var missCounts = new int[Math.Max(missPieces, 1)];
+            int filledPlaced;
+            int filledPlacedPieces;
+            int filledMiss;
+            int filledMissPieces;
+            code = vizion_region_align_apply(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                patRows, patColumns, patLengths, patRows.Length, patOffsets, patCounts, pattern.Count,
+                regions[0].Width, regions[0].Height, mode,
+                overlapValues, mismatchValues, coverValues,
+                placedRows, placedColumns, placedLengths, placedWritten, out filledPlaced,
+                placedOffsets, placedCounts, placedPieces, out filledPlacedPieces,
+                missRows, missColumns, missLengths, missWritten, out filledMiss,
+                missOffsets, missCounts, missPieces, out filledMissPieces);
+            if (code != 0 || filledPlaced != placedWritten || filledPlacedPieces != placedPieces || filledMiss != missWritten || filledMissPieces != missPieces)
+                return false;
+            overlap = overlapValues;
+            mismatch = mismatchValues;
+            cover = coverValues;
+            placed = placedPieces == 0 ? Array.Empty<Region>() : AlignPieces(regions[0].Width, regions[0].Height, placedRows, placedColumns, placedLengths, placedOffsets, placedCounts, placedWritten, placedPieces);
+            missed = missPieces == 0 ? Array.Empty<Region>() : AlignPieces(regions[0].Width, regions[0].Height, missRows, missColumns, missLengths, missOffsets, missCounts, missWritten, missPieces);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException)
         {
             return false;
         }

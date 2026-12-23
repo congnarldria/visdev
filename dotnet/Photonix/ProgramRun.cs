@@ -2382,6 +2382,46 @@ sealed class ProgramRun
                 Set(args[6], hu6);
                 Set(args[7], hu7);
                 return;
+            case "align_delta":
+                Need(args, 4);
+                Operators.AlignDelta(RegionsOf(args[0]), RegionsOf(args[1]), out double[] alignRows, out double[] alignCols);
+                Set(args[2], alignRows);
+                Set(args[3], alignCols);
+                return;
+            case "align_angle":
+                Need(args, 3);
+                Set(args[2], Operators.AlignAngle(RegionsOf(args[0]), RegionsOf(args[1])));
+                return;
+            case "align_region":
+                Need(args, 4);
+                Region[] alignedKept = Operators.AlignRegion(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[3]));
+                Set(args[2], alignedKept);
+                Show(alignedKept);
+                return;
+            case "align_overlap":
+                Need(args, 4);
+                Set(args[3], Operators.AlignOverlap(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[2])));
+                return;
+            case "align_cover":
+                Need(args, 4);
+                Set(args[3], Operators.AlignCover(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[2])));
+                return;
+            case "mismatch_area":
+                Need(args, 4);
+                Set(args[3], Operators.MismatchArea(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[2])));
+                return;
+            case "mismatch_region":
+                Need(args, 4);
+                Region[] mismatchKept = Operators.MismatchRegion(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[3]));
+                Set(args[2], mismatchKept);
+                Show(mismatchKept);
+                return;
+            case "select_aligned":
+                Need(args, 5);
+                Region[] alignedSelected = Operators.SelectAligned(RegionsOf(args[0]), RegionsOf(args[1]), Num(args[3]), Word(args[4]));
+                Set(args[2], alignedSelected);
+                Show(alignedSelected);
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;

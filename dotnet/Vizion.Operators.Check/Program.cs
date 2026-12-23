@@ -675,6 +675,7 @@ static void SelfTest()
     CompareRegionBorder();
     CompareRegionNeighbor();
     CompareRegionMatch();
+    CompareRegionAlign();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2229,6 +2230,7 @@ static void MorphNativeCheck()
     CompareRegionBorder();
     CompareRegionNeighbor();
     CompareRegionMatch();
+    CompareRegionAlign();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -4205,6 +4207,167 @@ static void CompareRegionMatch()
         var pair = new Region(20, 10, new[] { 1 }, new[] { 1 }, new[] { 2 });
         Operators.HuMoments(pair, out _, out _, out _, out _, out _, out _, out _);
         throw new InvalidOperationException("兩點應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+}
+
+static void CompareRegionAlign()
+{
+    var template = SplitRect(80, 60, 10, 10, 19, 19);
+    var shifted = SplitRect(80, 60, 10, 40, 19, 49);
+    var small = SplitRect(80, 60, 40, 40, 45, 45);
+    var bar = SplitRect(80, 60, 30, 50, 34, 69);
+    Region[] parts = { shifted, small, bar };
+    var wide = SplitRect(80, 60, 50, 10, 54, 29);
+    var tall = SplitRect(80, 60, 10, 70, 29, 74);
+    var empty = new Region(80, 60, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var pixel = new Region(8, 8, new[] { 3 }, new[] { 3 }, new[] { 1 });
+    var pairA = SplitRect(40, 20, 0, 0, 4, 4);
+    var pairB = SplitRect(40, 20, 0, 8, 4, 12);
+    var pairC = SplitRect(40, 20, 8, 0, 12, 4);
+    Region[] two = { pairA, pairB };
+    Region[] patterns = { pairA, pairC };
+    var evenPattern = SplitRect(30, 30, 10, 10, 13, 13);
+    var oddObject = SplitRect(30, 30, 8, 10, 12, 14);
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    Operators.AlignDelta(parts, new[] { template }, out double[] managedRow, out double[] managedCol);
+    double[] managedPhi = Operators.AlignAngle(new[] { tall }, new[] { wide });
+    double[] managedOverlap = Operators.AlignOverlap(parts, new[] { template }, "center");
+    double[] managedCover = Operators.AlignCover(parts, new[] { template }, "center");
+    double[] managedMiss = Operators.MismatchArea(parts, new[] { template }, "center");
+    Region[] managedMoved = Operators.AlignRegion(parts, new[] { template }, "center");
+    Region[] managedMismatch = Operators.MismatchRegion(parts, new[] { template }, "center");
+    Region[] managedKept = Operators.SelectAligned(parts, new[] { template }, 0.95, "center");
+    Region[] managedTurned = Operators.AlignRegion(new[] { tall }, new[] { wide }, "rigid");
+    double[] managedCross = Operators.AlignOverlap(new[] { tall }, new[] { wide }, "center");
+    double[] managedTurn = Operators.AlignOverlap(new[] { tall }, new[] { wide }, "rigid");
+    NativeCore.UseNative = true;
+    Operators.AlignDelta(parts, new[] { template }, out double[] nativeRow, out double[] nativeCol);
+    double[] nativePhi = Operators.AlignAngle(new[] { tall }, new[] { wide });
+    double[] nativeOverlap = Operators.AlignOverlap(parts, new[] { template }, "center");
+    double[] nativeCover = Operators.AlignCover(parts, new[] { template }, "center");
+    double[] nativeMiss = Operators.MismatchArea(parts, new[] { template }, "center");
+    Region[] nativeMoved = Operators.AlignRegion(parts, new[] { template }, "center");
+    Region[] nativeMismatch = Operators.MismatchRegion(parts, new[] { template }, "center");
+    Region[] nativeKept = Operators.SelectAligned(parts, new[] { template }, 0.95, "center");
+    Region[] nativeTurned = Operators.AlignRegion(new[] { tall }, new[] { wide }, "rigid");
+    double[] nativeCross = Operators.AlignOverlap(new[] { tall }, new[] { wide }, "center");
+    double[] nativeTurn = Operators.AlignOverlap(new[] { tall }, new[] { wide }, "rigid");
+    NativeCore.UseNative = previous;
+    if (!managedRow.SequenceEqual(nativeRow) || !managedCol.SequenceEqual(nativeCol) || !managedPhi.SequenceEqual(nativePhi))
+        throw new InvalidOperationException("對齊位移或轉角和後備不同");
+    if (!managedOverlap.SequenceEqual(nativeOverlap) || !managedCover.SequenceEqual(nativeCover) || !managedMiss.SequenceEqual(nativeMiss) || !managedCross.SequenceEqual(nativeCross) || !managedTurn.SequenceEqual(nativeTurn))
+        throw new InvalidOperationException("對齊重疊、覆蓋或差集和後備不同");
+    SameObjects(managedMoved, nativeMoved, "搬移後備");
+    SameObjects(managedMismatch, nativeMismatch, "差集後備");
+    SameObjects(managedKept, nativeKept, "夠重合後備");
+    SameObjects(managedTurned, nativeTurned, "剛體後備");
+    if (nativeRow[0] != 0 || nativeCol[0] != -30 || nativeRow[1] != -28 || nativeCol[1] != -28)
+        throw new InvalidOperationException("方塊位移和 Python 不同");
+    if (Math.Abs(nativeRow[2] + 17.5) > 1e-9 || nativeCol[2] != -45)
+        throw new InvalidOperationException("長條位移和 Python 不同");
+    if (nativeOverlap[0] != 100 || nativeOverlap[1] != 36 || nativeOverlap[2] != 50)
+        throw new InvalidOperationException("對齊重疊和 Python 不同");
+    if (nativeCover[0] != 1 || Math.Abs(nativeCover[1] - 0.36) > 1e-9 || Math.Abs(nativeCover[2] - 0.5) > 1e-9)
+        throw new InvalidOperationException("對齊覆蓋和 Python 不同");
+    if (nativeMiss[0] != 0 || nativeMiss[1] != 64 || nativeMiss[2] != 100)
+        throw new InvalidOperationException("對齊差集和 Python 不同");
+    if (nativeMismatch.Length != 2 || nativeMismatch[0].Area != 64 || nativeMismatch[1].Area != 100)
+        throw new InvalidOperationException("差集物件和 Python 不同");
+    if (nativeKept.Length != 1 || nativeKept[0].Area != 100)
+        throw new InvalidOperationException("夠重合的物件和 Python 不同");
+    var keepCenter = Operators.AreaCenterOf(nativeKept);
+    if (Math.Abs(keepCenter[0].Column - 44.5) > 1e-9)
+        throw new InvalidOperationException("留下的仍應是原來的位置");
+    if (nativeMoved.Length != 3 || nativeMoved[0].Area != 100)
+        throw new InvalidOperationException("搬移後的物件和 Python 不同");
+    var moveCenter = Operators.AreaCenterOf(nativeMoved);
+    if (Math.Abs(moveCenter[0].Row - 14.5) > 1e-9 || Math.Abs(moveCenter[0].Column - 14.5) > 1e-9)
+        throw new InvalidOperationException("搬移後的中心和 Python 不同");
+    if (Math.Abs(moveCenter[2].Row - 14.0) > 1e-9)
+        throw new InvalidOperationException("長條列差四捨五入和 Python 不同");
+    if (Math.Abs(nativePhi[0] + Math.PI / 2) > 1e-9)
+        throw new InvalidOperationException("長軸轉角和 Python 不同");
+    if (nativeCross[0] != 25 || nativeTurn[0] != 100)
+        throw new InvalidOperationException("center 或 rigid 重疊和 OpenCV 5 不同");
+    var turnCenter = Operators.AreaCenterOf(nativeTurned);
+    if (nativeTurned.Length != 1 || nativeTurned[0].Area != 100 || Math.Abs(turnCenter[0].Row - 52) > 1e-9 || Math.Abs(turnCenter[0].Column - 19.5) > 1e-9)
+        throw new InvalidOperationException("剛體搬移和 Python 不同");
+    Operators.AlignDelta(new[] { pixel }, new[] { pixel }, out double[] pixelRow, out double[] pixelCol);
+    if (pixelRow[0] != 0 || pixelCol[0] != 0)
+        throw new InvalidOperationException("單點對齊自己應是 0");
+    Operators.AlignDelta(two, patterns, out double[] pairRow, out double[] pairCol);
+    if (pairRow[0] != 0 || pairCol[0] != 0 || pairRow[1] != 8 || pairCol[1] != -8)
+        throw new InvalidOperationException("逐一配對位移和預期不同");
+    Operators.AlignDelta(new[] { oddObject }, new[] { evenPattern }, out double[] evenRow, out _);
+    if (Math.Abs(evenRow[0] - 1.5) > 1e-12)
+        throw new InvalidOperationException("1.5 的列差應保持原值");
+    Region[] evenMoved = Operators.AlignRegion(new[] { oddObject }, new[] { evenPattern }, "center");
+    var evenCenter = Operators.AreaCenterOf(evenMoved);
+    if (evenMoved.Length != 1 || Math.Abs(evenCenter[0].Row - 12.0) > 1e-9)
+        throw new InvalidOperationException("1.5 應依 Python round 取偶數成 2");
+    var clipped = MatchRuns(80, 60, new[] { -1, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 60 }, new[] { 0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0 }, new[] { 4, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 4 });
+    Operators.AlignDelta(new[] { clipped }, new[] { template }, out double[] clipRow, out double[] clipCol);
+    if (clipRow[0] != 0 || clipCol[0] != 0)
+        throw new InvalidOperationException("越界行程裁切後應對上範本");
+    if (Operators.SelectAligned(parts, new[] { template }, 0, "center").Length != 3)
+        throw new InvalidOperationException("MinCover 0 應全部留下");
+    try
+    {
+        Operators.AlignDelta(new[] { empty }, new[] { template }, out _, out _);
+        throw new InvalidOperationException("空物件應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.AlignDelta(parts, new[] { template, template }, out _, out _);
+        throw new InvalidOperationException("範本個數不合應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.AlignRegion(parts, new[] { template }, "spin");
+        throw new InvalidOperationException("無效 Mode 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectAligned(parts, new[] { template }, -0.1, "center");
+        throw new InvalidOperationException("負的 MinCover 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectAligned(parts, new[] { template }, double.NaN, "center");
+        throw new InvalidOperationException("NaN 的 MinCover 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.AlignDelta(Array.Empty<Region>(), new[] { template }, out _, out _);
+        throw new InvalidOperationException("空清單應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        var other = SplitRect(40, 20, 0, 0, 4, 4);
+        Operators.AlignDelta(new[] { template }, new[] { other }, out _, out _);
+        throw new InvalidOperationException("尺寸不同應失敗");
     }
     catch (ArgumentException)
     {

@@ -583,6 +583,29 @@ VIZION_EXPORT int VIZION_CALL vizion_region_hu_moments(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_match_selftest(void);
 
+/* 物件中心與長軸相對範本的位移和轉角。範本只有一個時會拿去比對每一個物件。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_align_pose(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    const int* pat_rows, const int* pat_columns, const int* pat_lengths, int pat_run_count,
+    const int* pat_offsets, const int* pat_counts, int patterns,
+    int width, int height, double* drow, double* dcol, double* dphi);
+
+/* 把物件搬到範本上，並算出重疊、差集與蓋住比例。center 只平移，rigid 再轉長軸。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_align_apply(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    const int* pat_rows, const int* pat_columns, const int* pat_lengths, int pat_run_count,
+    const int* pat_offsets, const int* pat_counts, int patterns,
+    int width, int height, int mode,
+    double* overlap, double* mismatch, double* cover,
+    int* placed_rows, int* placed_columns, int* placed_lengths, int placed_capacity, int* placed_written,
+    int* placed_offsets, int* placed_counts, int placed_cap, int* placed_pieces,
+    int* miss_rows, int* miss_columns, int* miss_lengths, int miss_capacity, int* miss_written,
+    int* miss_offsets, int* miss_counts, int miss_cap, int* miss_pieces);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_align_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */
