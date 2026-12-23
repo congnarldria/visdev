@@ -1453,6 +1453,36 @@ VIZION_EXPORT int VIZION_CALL vizion_optical_flow_mg(
 
 VIZION_EXPORT int VIZION_CALL vizion_optical_flow_selftest(void);
 
+/* 灰階轉複數頻譜。正向不除以點數，低頻在左上角。 */
+VIZION_EXPORT int VIZION_CALL vizion_fft_image(
+    const uint8_t* gray, double* real, double* imag, int width, int height);
+
+/* 複數頻譜反轉換成灰階。除以點數後四捨五入並裁到 0 到 255。 */
+VIZION_EXPORT int VIZION_CALL vizion_fft_image_inv(
+    const double* real, const double* imag, uint8_t* gray, int width, int height);
+
+/* 相位相關。回傳把第一張對到第二張要加的列與行，可帶小數。 */
+VIZION_EXPORT int VIZION_CALL vizion_phase_correlation(
+    const uint8_t* first, const uint8_t* second, int width, int height,
+    double* row, double* column, double* score);
+
+/* 循環相關找樣板。分數是灰階乘積的和，平局取先出現的位置。 */
+VIZION_EXPORT int VIZION_CALL vizion_locate_template(
+    const uint8_t* image, int width, int height,
+    const uint8_t* templ, int templ_width, int templ_height,
+    int* row, int* column, double* score);
+
+/* Keys 三次平移。輸出像素取樣來源的列加列位移、行加行位移，影像外補 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_translate_cubic(
+    const uint8_t* src, uint8_t* dst, int width, int height, int channels,
+    double row_shift, double col_shift);
+
+/* 最近鄰平移，給定義域用。四捨六入五成雙，影像外補 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_translate_nearest(
+    const uint8_t* src, uint8_t* dst, int width, int height, double row_shift, double col_shift);
+
+VIZION_EXPORT int VIZION_CALL vizion_fft_selftest(void);
+
 #ifdef __cplusplus
 }
 #endif

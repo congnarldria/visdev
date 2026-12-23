@@ -687,6 +687,7 @@ static void SelfTest()
     CompareGrayRestore();
     CompareGrayNoise();
     CompareOpticalFlow();
+    CompareFft();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -1394,6 +1395,7 @@ static void GrayNativeCheck()
     double managedMs = watch.Elapsed.TotalMilliseconds;
     CompareGrayNoise();
     CompareOpticalFlow();
+    CompareFft();
     Console.WriteLine("灰階原生檢查通過");
     Console.WriteLine($"1920×1080 彩色轉灰階共 8 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -1996,6 +1998,7 @@ static void FilterNativeCheck()
     NativeCore.UseNative = previous;
     CompareGrayNoise();
     CompareOpticalFlow();
+    CompareFft();
     Console.WriteLine("濾波原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 平均共 4 次：原生 {nativeMean:0.0} ms，C# {managedMean:0.0} ms，加速 {managedMean / nativeMean:0.0} 倍");
     Console.WriteLine($"1920x1080 的 5x5 高斯共 4 次：原生 {nativeGauss:0.0} ms，C# {managedGauss:0.0} ms，加速 {managedGauss / nativeGauss:0.0} 倍");
@@ -2257,6 +2260,7 @@ static void MorphNativeCheck()
     CompareGrayRestore();
     CompareGrayNoise();
     CompareOpticalFlow();
+    CompareFft();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -6673,6 +6677,295 @@ static byte[] FlowRoll(byte[] source, int width, int height, int rowShift, int c
         }
     }
     return dest;
+}
+
+static void CompareFft()
+{
+    if (!NativeCore.IsLoaded)
+        throw new InvalidOperationException("沒有載入 vizion_core：" + NativeCore.LoadDetail);
+
+    var ten = ImageBuffer.Gray(80, 60, Enumerable.Repeat((byte)10, 80 * 60).ToArray());
+    var spec = Operators.FftImage(ten);
+    Operators.GetComplex(spec, 0, 0, out double dcReal, out double dcImag);
+    Operators.GetComplex(spec, 0, 1, out double acReal, out double acImag);
+    if (Math.Abs(dcReal - 48000) > 1e-6 || Math.Abs(dcImag) > 1e-6)
+        throw new InvalidOperationException($"常數圖直流應是 48000，得到 {dcReal}+{dcImag}i");
+    if (Math.Abs(acReal) > 1e-6 || Math.Abs(acImag) > 1e-6)
+        throw new InvalidOperationException("常數圖非直流應接近 0");
+    var back = Operators.FftImageInv(spec);
+    if (back.Pixels.Any(value => value != 10))
+        throw new InvalidOperationException("常數圖反轉換應回到 10");
+    var half = Operators.FftImageInv(Operators.ScaleFft(spec, 0.5));
+    if (half.Pixels.Any(value => value != 5))
+        throw new InvalidOperationException("頻譜乘 0.5 再反轉換應是 5");
+
+    var ramp = new byte[40];
+    for (int i = 0; i < ramp.Length; i++)
+        ramp[i] = (byte)i;
+    ExpectFftNumpy("8x5 斜坡", ImageBuffer.Gray(8, 5, ramp), FftRefs.RampReal, FftRefs.RampImag, 1e-9);
+    var odd = new byte[25];
+    for (int i = 0; i < odd.Length; i++)
+        odd[i] = (byte)i;
+    ExpectFftNumpy("5x5 奇數", ImageBuffer.Gray(5, 5, odd), FftRefs.OddReal, FftRefs.OddImag, 1e-9);
+    ExpectFftRoundtrip("1x1", ImageBuffer.Gray(1, 1, new byte[] { 40 }));
+    ExpectFftRoundtrip("奇數 5x5", ImageBuffer.Gray(5, 5, odd));
+    ExpectFftRoundtrip("非 2 次方 80x60", ten);
+    ExpectFftNative("8x5 斜坡", ImageBuffer.Gray(8, 5, ramp));
+    ExpectFftNative("5x5 奇數", ImageBuffer.Gray(5, 5, odd));
+    ExpectFftNative("80x60 常數", ten);
+
+    var one = ImageBuffer.Gray(1, 1, new byte[] { 40 });
+    var oneSpec = Operators.FftImage(one);
+    Operators.GetComplex(oneSpec, 0, 0, out double oneReal, out double oneImag);
+    if (Math.Abs(oneReal - 40) > 1e-12 || Math.Abs(oneImag) > 1e-12)
+        throw new InvalidOperationException("1x1 頻譜應是像素本身");
+
+    var color = new byte[80 * 60 * 3];
+    for (int i = 0; i < 80 * 60; i++)
+    {
+        color[i * 3] = 10;
+        color[i * 3 + 1] = 10;
+        color[i * 3 + 2] = 10;
+    }
+    var colorSpec = Operators.FftImage(ImageBuffer.Bgr(80, 60, color));
+    Operators.GetComplex(colorSpec, 0, 0, out double colorDc, out double colorImag);
+    if (Math.Abs(colorDc - 48000) > 1e-4 || Math.Abs(colorImag) > 1e-4)
+        throw new InvalidOperationException("彩色傅立葉應先轉成亮度");
+
+    var nanReal = (double[])spec.Real.Clone();
+    var nanImag = (double[])spec.Imag.Clone();
+    nanReal[3] = double.NaN;
+    nanImag[4] = double.PositiveInfinity;
+    var nanBack = Operators.FftImageInv(new ComplexBuffer(80, 60, nanReal, nanImag));
+    if (nanBack.Width != 80 || nanBack.Height != 60)
+        throw new InvalidOperationException("含 NaN 的反轉換尺寸應維持頻譜尺寸");
+
+    var dots = new byte[32 * 32];
+    var movedDots = new byte[32 * 32];
+    dots[10 * 32 + 12] = 255;
+    movedDots[15 * 32 + 14] = 255;
+    var peak = Operators.PhaseCorrelation(ImageBuffer.Gray(32, 32, dots), ImageBuffer.Gray(32, 32, movedDots));
+    if (peak.Row != 5 || peak.Column != 2 || Math.Abs(peak.Score - 1) > 1e-6)
+        throw new InvalidOperationException($"整數點位移應是 5, 2, 1，得到 {peak.Row}, {peak.Column}, {peak.Score}");
+    var samePeak = Operators.PhaseCorrelation(ImageBuffer.Gray(32, 32, dots), ImageBuffer.Gray(32, 32, dots));
+    if (samePeak.Row != 0 || samePeak.Column != 0 || Math.Abs(samePeak.Score - 1) > 1e-6)
+        throw new InvalidOperationException("相同點圖位移應是 0，峰值應是 1");
+    ExpectPhaseNative("整數點", ImageBuffer.Gray(32, 32, dots), ImageBuffer.Gray(32, 32, movedDots));
+
+    var black = ImageBuffer.Gray(16, 16, new byte[256]);
+    var blackPeak = Operators.PhaseCorrelation(black, black);
+    if (blackPeak.Row != 0 || blackPeak.Column != 0 || blackPeak.Score != 0)
+        throw new InvalidOperationException("全黑圖相位相關應是 0, 0, 0");
+    var flat = ImageBuffer.Gray(16, 16, Enumerable.Repeat((byte)90, 256).ToArray());
+    var flatPeak = Operators.PhaseCorrelation(flat, flat);
+    if (Math.Abs(flatPeak.Row - 0.5) > 1e-9 || Math.Abs(flatPeak.Column - 0.5) > 1e-9 || Math.Abs(flatPeak.Score - 1.0 / 256) > 1e-9)
+        throw new InvalidOperationException($"平坦圖相位相關應是 0.5, 0.5, 1/256，得到 {flatPeak.Row}, {flatPeak.Column}, {flatPeak.Score}");
+    ExpectPhaseNative("全黑", black, black);
+    ExpectPhaseNative("平坦", flat, flat);
+
+    var sheet = ImageBuffer.Gray(96, 80, Convert.FromBase64String(FftRefs.Sheet));
+    var moved = ImageBuffer.Gray(96, 80, Convert.FromBase64String(FftRefs.Moved));
+    var side = ImageBuffer.Gray(96, 80, Convert.FromBase64String(FftRefs.Side));
+    var far = ImageBuffer.Gray(96, 80, Convert.FromBase64String(FftRefs.Far));
+    var downPeak = Operators.PhaseCorrelation(sheet, moved);
+    var sidePeak = Operators.PhaseCorrelation(sheet, side);
+    var farPeak = Operators.PhaseCorrelation(sheet, far);
+    var sameSheet = Operators.PhaseCorrelation(sheet, sheet);
+    if (Math.Abs(downPeak.Row - 1.5) > 0.02 || downPeak.Column != 0)
+        throw new InvalidOperationException($"往下 1.5 應接近 1.5, 0，得到 {downPeak.Row}, {downPeak.Column}");
+    if (Math.Abs(downPeak.Row - 1.499360132372401) > 1e-3 || Math.Abs(downPeak.Score - 0.6292929739398536) > 1e-3)
+        throw new InvalidOperationException($"往下 1.5 和 Python 差太多：{downPeak.Row}, {downPeak.Score}");
+    if (sidePeak.Row != 0 || Math.Abs(sidePeak.Column - 1.5) > 0.02)
+        throw new InvalidOperationException($"往右 1.5 應接近 0, 1.5，得到 {sidePeak.Row}, {sidePeak.Column}");
+    if (farPeak.Row != 3 || farPeak.Column != 4)
+        throw new InvalidOperationException($"整數平移應是 3, 4，得到 {farPeak.Row}, {farPeak.Column}");
+    if (sameSheet.Row != 0 || sameSheet.Column != 0 || sameSheet.Score <= 0.9)
+        throw new InvalidOperationException("相同範例圖位移應是 0，峰值應大於 0.9");
+    ExpectPhaseNative("範例往下", sheet, moved);
+    ExpectPhaseNative("範例往右", sheet, side);
+    Console.WriteLine($"相位次像素對 Python：列誤差 {Math.Abs(downPeak.Row - 1.499360132372401):0.00e+00}，峰值誤差 {Math.Abs(downPeak.Score - 0.6292929739398536):0.00e+00}");
+
+    var aligned = Operators.AlignTranslation(moved, sheet);
+    if (Math.Abs(aligned.Row - downPeak.Row) > 1e-12 || Math.Abs(aligned.Column - downPeak.Column) > 1e-12)
+        throw new InvalidOperationException("align_translation 的位移應和相位相關相同");
+    if (aligned.Aligned.Pixels[25 * 96 + 30] != 200)
+        throw new InvalidOperationException($"拉回後中心應是 200，得到 {aligned.Aligned.Pixels[25 * 96 + 30]}");
+    byte[] pythonAligned = Convert.FromBase64String(FftRefs.Aligned);
+    int alignMax = 0;
+    for (int i = 0; i < pythonAligned.Length; i++)
+        alignMax = Math.Max(alignMax, Math.Abs(aligned.Aligned.Pixels[i] - pythonAligned[i]));
+    if (alignMax > 1)
+        throw new InvalidOperationException($"拉回圖和 Python 最大灰階差 {alignMax}");
+    ExpectAlignNative(moved, sheet);
+    Console.WriteLine($"align_translation 對 Python 最大灰階差 {alignMax}");
+
+    var spot = new byte[64];
+    spot[3 * 8 + 3] = 200;
+    var halfPix = new byte[64];
+    if (!NativeCore.TryTranslateCubic(spot, halfPix, 8, 8, 1, 0.5, 0) || halfPix[3 * 8 + 3] != 112)
+        throw new InvalidOperationException($"半個像素應是 112，得到 {halfPix[3 * 8 + 3]}");
+
+    var domainImage = Operators.ReduceDomain(moved, SplitRect(96, 80, 18, 20, 33, 43));
+    var domainAligned = Operators.AlignTranslation(domainImage, sheet);
+    if (domainAligned.Aligned.Domain == null)
+        throw new InvalidOperationException("有定義域的影像拉回後應保留定義域");
+    if (domainAligned.Aligned.Pixels[0] != 0)
+        throw new InvalidOperationException("定義域外的像素應清成 0");
+
+    var templ = new byte[16];
+    templ[2 * 4 + 3] = 255;
+    var found = Operators.LocateTemplate(ImageBuffer.Gray(32, 32, dots), ImageBuffer.Gray(4, 4, templ));
+    if (found.Row != 8 || found.Column != 9 || Math.Abs(found.Score - 65025) > 1e-9)
+        throw new InvalidOperationException($"樣板應在 8, 9，分數 65025，得到 {found.Row}, {found.Column}, {found.Score}");
+    ExpectLocateNative(ImageBuffer.Gray(32, 32, dots), ImageBuffer.Gray(4, 4, templ));
+    var tieImage = ImageBuffer.Gray(8, 8, new byte[64]);
+    var tieTempl = ImageBuffer.Gray(2, 2, new byte[4]);
+    var tie = Operators.LocateTemplate(tieImage, tieTempl);
+    if (tie.Row != 0 || tie.Column != 0 || tie.Score != 0)
+        throw new InvalidOperationException("全部分數相同時應取先掃到的 0, 0");
+
+    try
+    {
+        Operators.PhaseCorrelation(sheet, ImageBuffer.Gray(8, 8, new byte[64]));
+        throw new InvalidOperationException("尺寸不同的相位相關應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.AlignTranslation(sheet, ImageBuffer.Gray(8, 8, new byte[64]));
+        throw new InvalidOperationException("尺寸不同的對齊應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.LocateTemplate(ImageBuffer.Gray(4, 4, templ), ImageBuffer.Gray(32, 32, dots));
+        throw new InvalidOperationException("樣板比較大應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.FftImage(null!);
+        throw new InvalidOperationException("空影像應失敗");
+    }
+    catch (ArgumentNullException)
+    {
+    }
+    try
+    {
+        Operators.FftImageInv(null!);
+        throw new InvalidOperationException("空頻譜應失敗");
+    }
+    catch (ArgumentNullException)
+    {
+    }
+    try
+    {
+        Operators.PhaseCorrelation(null!, sheet);
+        throw new InvalidOperationException("空的第一張應失敗");
+    }
+    catch (ArgumentNullException)
+    {
+    }
+    try
+    {
+        Operators.LocateTemplate(sheet, null!);
+        throw new InvalidOperationException("空樣板應失敗");
+    }
+    catch (ArgumentNullException)
+    {
+    }
+    Console.WriteLine("傅立葉、相位相關、對齊與樣板檢查通過");
+}
+
+static void ExpectFftNumpy(string name, ImageBuffer image, double[] real, double[] imag, double limit)
+{
+    var spec = Operators.FftImage(image);
+    double max = 0;
+    for (int i = 0; i < real.Length; i++)
+    {
+        max = Math.Max(max, Math.Abs(spec.Real[i] - real[i]));
+        max = Math.Max(max, Math.Abs(spec.Imag[i] - imag[i]));
+    }
+    if (max > limit)
+        throw new InvalidOperationException($"{name} 對 numpy 最大誤差 {max}");
+    Console.WriteLine($"{name} 對 numpy 最大誤差 {max:0.00e+00}");
+    var back = Operators.FftImageInv(spec);
+    if (!back.Pixels.AsSpan().SequenceEqual(image.Pixels))
+        throw new InvalidOperationException(name + " 反轉換沒有回到原圖");
+}
+
+static void ExpectFftRoundtrip(string name, ImageBuffer image)
+{
+    var back = Operators.FftImageInv(Operators.FftImage(image));
+    if (!back.Pixels.AsSpan().SequenceEqual(image.GrayBytes()))
+        throw new InvalidOperationException(name + " 來回轉換沒有回到原灰階");
+}
+
+static void ExpectFftNative(string name, ImageBuffer image)
+{
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = true;
+    var native = Operators.FftImage(image);
+    var nativeBack = Operators.FftImageInv(native);
+    NativeCore.UseNative = false;
+    var managed = Operators.FftImage(image);
+    var managedBack = Operators.FftImageInv(managed);
+    NativeCore.UseNative = previous;
+    double max = 0;
+    for (int i = 0; i < native.Real.Length; i++)
+    {
+        max = Math.Max(max, Math.Abs(native.Real[i] - managed.Real[i]));
+        max = Math.Max(max, Math.Abs(native.Imag[i] - managed.Imag[i]));
+    }
+    if (max > 1e-8)
+        throw new InvalidOperationException($"{name} 原生和 C# 頻譜最大誤差 {max}");
+    if (!nativeBack.Pixels.AsSpan().SequenceEqual(managedBack.Pixels))
+        throw new InvalidOperationException(name + " 原生和 C# 反轉換不同");
+    Console.WriteLine($"{name} 原生對 C# 最大誤差 {max:0.00e+00}");
+}
+
+static void ExpectPhaseNative(string name, ImageBuffer first, ImageBuffer second)
+{
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = true;
+    var native = Operators.PhaseCorrelation(first, second);
+    NativeCore.UseNative = false;
+    var managed = Operators.PhaseCorrelation(first, second);
+    NativeCore.UseNative = previous;
+    if (Math.Abs(native.Row - managed.Row) > 1e-9 || Math.Abs(native.Column - managed.Column) > 1e-9 || Math.Abs(native.Score - managed.Score) > 1e-9)
+        throw new InvalidOperationException($"{name} 原生相位和 C# 不同：{native.Row},{native.Column},{native.Score} 對 {managed.Row},{managed.Column},{managed.Score}");
+}
+
+static void ExpectAlignNative(ImageBuffer image, ImageBuffer reference)
+{
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = true;
+    var native = Operators.AlignTranslation(image, reference);
+    NativeCore.UseNative = false;
+    var managed = Operators.AlignTranslation(image, reference);
+    NativeCore.UseNative = previous;
+    if (!native.Aligned.Pixels.AsSpan().SequenceEqual(managed.Aligned.Pixels)
+        || Math.Abs(native.Row - managed.Row) > 1e-9
+        || Math.Abs(native.Column - managed.Column) > 1e-9)
+        throw new InvalidOperationException("原生對齊和 C# 後備不同");
+}
+
+static void ExpectLocateNative(ImageBuffer image, ImageBuffer template)
+{
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = true;
+    var native = Operators.LocateTemplate(image, template);
+    NativeCore.UseNative = false;
+    var managed = Operators.LocateTemplate(image, template);
+    NativeCore.UseNative = previous;
+    if (native.Row != managed.Row || native.Column != managed.Column || native.Score != managed.Score)
+        throw new InvalidOperationException("原生樣板搜尋和 C# 後備不同");
 }
 
 sealed class CompareFile

@@ -984,6 +984,40 @@ sealed class ProgramRun
                 var madeSpectrum = Operators.GenComplexConst(Num(args[0]), Num(args[1]), IntOf(args[2]), IntOf(args[3]));
                 Set(args[4], madeSpectrum);
                 return;
+            case "fft_image":
+                Need(args, 2);
+                var spectrum = Operators.FftImage(ImageOf(args[0]));
+                Set(args[1], spectrum);
+                return;
+            case "fft_image_inv":
+                Need(args, 2);
+                var spatial = Operators.FftImageInv(ComplexOf(args[1]));
+                Set(args[0], spatial);
+                Image = spatial;
+                return;
+            case "phase_correlation":
+                Need(args, 5);
+                var phase = Operators.PhaseCorrelation(ImageOf(args[0]), ImageOf(args[1]));
+                Set(args[2], phase.Row);
+                Set(args[3], phase.Column);
+                Set(args[4], phase.Score);
+                return;
+            case "align_translation":
+                Need(args, 6);
+                var aligned = Operators.AlignTranslation(ImageOf(args[0]), ImageOf(args[1]));
+                Set(args[2], aligned.Aligned);
+                Set(args[3], aligned.Row);
+                Set(args[4], aligned.Column);
+                Set(args[5], aligned.Score);
+                Image = aligned.Aligned;
+                return;
+            case "locate_template":
+                Need(args, 5);
+                var found = Operators.LocateTemplate(ImageOf(args[0]), ImageOf(args[1]));
+                Set(args[2], found.Row);
+                Set(args[3], found.Column);
+                Set(args[4], found.Score);
+                return;
             case "get_complex":
                 Need(args, 5);
                 Operators.GetComplex(ComplexOf(args[0]), Num(args[1]), Num(args[2]), out double readReal, out double readImag);

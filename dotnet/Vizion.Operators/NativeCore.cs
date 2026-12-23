@@ -1335,6 +1335,103 @@ public static class NativeCore
         return Call(() => vizion_optical_flow_mg(first, second, rowFlow, colFlow, width, height, scale));
     }
 
+    public static bool TryFftImage(byte[] gray, double[] real, double[] imag, int width, int height)
+    {
+        if (!IsLoaded || !UseNative || width < 1 || height < 1)
+            return false;
+        if (width > int.MaxValue / height)
+            return false;
+        int need = width * height;
+        if (gray.Length < need || real.Length < need || imag.Length < need)
+            return false;
+        return Call(() => vizion_fft_image(gray, real, imag, width, height));
+    }
+
+    public static bool TryFftImageInv(double[] real, double[] imag, byte[] gray, int width, int height)
+    {
+        if (!IsLoaded || !UseNative || width < 1 || height < 1)
+            return false;
+        if (width > int.MaxValue / height)
+            return false;
+        int need = width * height;
+        if (real.Length < need || imag.Length < need || gray.Length < need)
+            return false;
+        return Call(() => vizion_fft_image_inv(real, imag, gray, width, height));
+    }
+
+    public static bool TryPhaseCorrelation(byte[] first, byte[] second, int width, int height, out double row, out double column, out double score)
+    {
+        row = 0;
+        column = 0;
+        score = 0;
+        if (!IsLoaded || !UseNative || width < 1 || height < 1)
+            return false;
+        if (width > int.MaxValue / height)
+            return false;
+        int need = width * height;
+        if (first.Length < need || second.Length < need)
+            return false;
+        double foundRow = 0;
+        double foundColumn = 0;
+        double foundScore = 0;
+        bool ok = Call(() => vizion_phase_correlation(first, second, width, height, out foundRow, out foundColumn, out foundScore));
+        row = foundRow;
+        column = foundColumn;
+        score = foundScore;
+        return ok;
+    }
+
+    public static bool TryLocateTemplate(
+        byte[] image, int width, int height, byte[] templ, int templWidth, int templHeight,
+        out int row, out int column, out double score)
+    {
+        row = 0;
+        column = 0;
+        score = 0;
+        if (!IsLoaded || !UseNative || width < 1 || height < 1 || templWidth < 1 || templHeight < 1)
+            return false;
+        if (templHeight > height || templWidth > width)
+            return false;
+        if (image.Length < width * height || templ.Length < templWidth * templHeight)
+            return false;
+        int foundRow = 0;
+        int foundColumn = 0;
+        double foundScore = 0;
+        bool ok = Call(() => vizion_locate_template(image, width, height, templ, templWidth, templHeight, out foundRow, out foundColumn, out foundScore));
+        row = foundRow;
+        column = foundColumn;
+        score = foundScore;
+        return ok;
+    }
+
+    public static bool TryTranslateCubic(byte[] source, byte[] destination, int width, int height, int channels, double rowShift, double colShift)
+    {
+        if (!IsLoaded || !UseNative || width < 1 || height < 1 || channels < 1 || channels > 4)
+            return false;
+        if (!double.IsFinite(rowShift) || !double.IsFinite(colShift))
+            return false;
+        if (width > int.MaxValue / height || width * height > int.MaxValue / channels)
+            return false;
+        int need = width * height * channels;
+        if (source.Length < need || destination.Length < need)
+            return false;
+        return Call(() => vizion_translate_cubic(source, destination, width, height, channels, rowShift, colShift));
+    }
+
+    public static bool TryTranslateNearest(byte[] source, byte[] destination, int width, int height, double rowShift, double colShift)
+    {
+        if (!IsLoaded || !UseNative || width < 1 || height < 1)
+            return false;
+        if (!double.IsFinite(rowShift) || !double.IsFinite(colShift))
+            return false;
+        if (width > int.MaxValue / height)
+            return false;
+        int need = width * height;
+        if (source.Length < need || destination.Length < need)
+            return false;
+        return Call(() => vizion_translate_nearest(source, destination, width, height, rowShift, colShift));
+    }
+
     public static bool TryIsotropicDiffusion(byte[] source, byte[] destination, int width, int height, int channels, double sigma, int iterations)
     {
         if (!IsLoaded || !UseNative || width < 1 || height < 1 || channels < 1 || channels > 4)
@@ -2192,6 +2289,26 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_optical_flow_mg(byte[] first, byte[] second, byte[] rowFlow, byte[] colFlow, int width, int height, double scale);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_fft_image(byte[] gray, double[] real, double[] imag, int width, int height);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_fft_image_inv(double[] real, double[] imag, byte[] gray, int width, int height);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_phase_correlation(byte[] first, byte[] second, int width, int height, out double row, out double column, out double score);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_locate_template(
+        byte[] image, int width, int height, byte[] templ, int templWidth, int templHeight,
+        out int row, out int column, out double score);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_translate_cubic(byte[] source, byte[] destination, int width, int height, int channels, double rowShift, double colShift);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_translate_nearest(byte[] source, byte[] destination, int width, int height, double rowShift, double colShift);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_illuminate(
