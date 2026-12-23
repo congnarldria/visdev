@@ -170,6 +170,39 @@ VIZION_EXPORT int VIZION_CALL vizion_region_shape_trans(
     int width, int height, int mode,
     int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
 
+/* 區域內最大內切圓。空區域失敗。半徑是歐氏距離。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_inner_circle(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int* out_row, int* out_column, double* out_radius);
+
+/* 一像素寬線段，超出畫布的部分略過。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_gen_line(
+    int begin_row, int begin_col, int end_row, int end_col,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 測試點是否在行程內。越界寫 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_test_points(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, const int* query_rows, const int* query_cols, int query_count, int* flags);
+
+/* 對角轉置。轉出畫布的點丟掉。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_transpose(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double origin_row, double origin_col,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 依間距畫格線，合成一個區域。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_gen_grid_lines(
+    int row_steps, int column_steps, int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 用水平線段畫區域。結束行含在內。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_from_runs(
+    const int* rows, const int* begins, const int* ends, int count,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_geom_selftest(void);
 
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);

@@ -1743,6 +1743,77 @@ sealed class ProgramRun
                 Set(args[1], parts);
                 Show(parts);
                 return;
+            case "gen_region_line":
+                Need(args, 5);
+                var lineRegion = Image != null
+                    ? Operators.GenRegionLine(Image, IntOf(args[1]), IntOf(args[2]), IntOf(args[3]), IntOf(args[4]))
+                    : Operators.GenRegionLine(IntOf(args[1]), IntOf(args[2]), IntOf(args[3]), IntOf(args[4]));
+                Set(args[0], lineRegion);
+                Show(lineRegion);
+                return;
+            case "test_region_point":
+                Need(args, 4);
+                int[] inside = Operators.TestRegionPoint(RegionsOf(args[0]), NumList(args[1]), NumList(args[2]));
+                if (inside.Length == 1)
+                    Set(args[3], (double)inside[0]);
+                else
+                    Set(args[3], inside.Select(item => (double)item).ToArray());
+                return;
+            case "transpose_region":
+                Need(args, 4);
+                Region[] transposed = Operators.TransposeRegion(RegionsOf(args[0]), Num(args[2]), Num(args[3]));
+                Set(args[1], transposed);
+                Show(transposed);
+                return;
+            case "gen_grid_region":
+                Need(args, 6);
+                Region[] grid = Operators.GenGridRegion(IntOf(args[1]), IntOf(args[2]), Word(args[3]), IntOf(args[4]), IntOf(args[5]));
+                Set(args[0], grid);
+                Show(grid);
+                return;
+            case "get_region_runs":
+                Need(args, 4);
+                int[] runRows;
+                int[] runBegin;
+                int[] runEnd;
+                if (Get(args[0]) is Region[] runObjects)
+                    Operators.GetRegionRuns(runObjects, out runRows, out runBegin, out runEnd);
+                else
+                    Operators.GetRegionRuns(RegionOf(args[0]), out runRows, out runBegin, out runEnd);
+                Set(args[1], runRows.Select(item => (double)item).ToArray());
+                Set(args[2], runBegin.Select(item => (double)item).ToArray());
+                Set(args[3], runEnd.Select(item => (double)item).ToArray());
+                return;
+            case "gen_region_runs":
+                Need(args, 4);
+                int[] genRows = NumList(args[1]).Select(item => (int)Math.Round(item)).ToArray();
+                int[] genBegin = NumList(args[2]).Select(item => (int)Math.Round(item)).ToArray();
+                int[] genEnd = NumList(args[3]).Select(item => (int)Math.Round(item)).ToArray();
+                var runRegion = Image != null
+                    ? Operators.GenRegionRuns(Image, genRows, genBegin, genEnd)
+                    : Operators.GenRegionRuns(genRows, genBegin, genEnd);
+                Set(args[0], runRegion);
+                Show(runRegion);
+                return;
+            case "clip_region_rel":
+                Need(args, 6);
+                Region[] relativeClip = Operators.ClipRegionRel(RegionsOf(args[0]), IntOf(args[2]), IntOf(args[3]), IntOf(args[4]), IntOf(args[5]));
+                Set(args[1], relativeClip);
+                Show(relativeClip);
+                return;
+            case "inner_circle":
+                Need(args, 4);
+                int circleRow;
+                int circleCol;
+                double circleRadius;
+                if (Get(args[0]) is Region[] circleObjects)
+                    Operators.InnerCircle(circleObjects, out circleRow, out circleCol, out circleRadius);
+                else
+                    Operators.InnerCircle(RegionOf(args[0]), out circleRow, out circleCol, out circleRadius);
+                Set(args[1], (double)circleRow);
+                Set(args[2], (double)circleCol);
+                Set(args[3], circleRadius);
+                return;
             case "gen_region_points":
                 Need(args, 3);
                 int[] seedRows = NumList(args[1]).Select(item => (int)Math.Round(item)).ToArray();

@@ -252,6 +252,39 @@ public static class NativeCore
         int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_inner_circle(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, out int outRow, out int outColumn, out double outRadius);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_gen_line(
+        int beginRow, int beginCol, int endRow, int endCol,
+        int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_test_points(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, int[] queryRows, int[] queryCols, int queryCount, int[] flags);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_transpose(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, double originRow, double originCol,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_gen_grid_lines(
+        int rowSteps, int columnSteps, int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_from_runs(
+        int[] rows, int[] begins, int[] ends, int count,
+        int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_gray_rect(byte[] source, byte[] destination, int width, int height, int maskHeight, int maskWidth, int dilate);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3173,4 +3206,59 @@ public static class NativeCore
 
     public static bool TryRegionShapeTrans(Region region, int mode, out Region shaped)
         => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_shape_trans(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, mode, r, c, l, cap, out written), region.Width, region.Height, out shaped);
+
+    public static bool TryRegionInnerCircle(Region region, out int row, out int column, out double radius)
+    {
+        row = 0;
+        column = 0;
+        radius = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_region_inner_circle(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, out row, out column, out radius) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionGenLine(int beginRow, int beginCol, int endRow, int endCol, int width, int height, out Region region)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_gen_line(beginRow, beginCol, endRow, endCol, width, height, r, c, l, cap, out written), width, height, out region);
+
+    public static bool TryRegionTestPoints(Region region, int[] queryRows, int[] queryCols, out int[] flags)
+    {
+        flags = Array.Empty<int>();
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            flags = new int[queryRows.Length];
+            return vizion_region_test_points(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, queryRows, queryCols, queryRows.Length, flags) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionTranspose(Region region, double originRow, double originCol, out Region transposed)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_transpose(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, originRow, originCol, r, c, l, cap, out written), region.Width, region.Height, out transposed);
+
+    public static bool TryRegionGenGridLines(int rowSteps, int columnSteps, int width, int height, out Region region)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_gen_grid_lines(rowSteps, columnSteps, width, height, r, c, l, cap, out written), width, height, out region);
+
+    public static bool TryRegionFromRuns(int[] rows, int[] begins, int[] ends, int width, int height, out Region region)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_from_runs(rows, begins, ends, rows.Length, width, height, r, c, l, cap, out written), width, height, out region);
 }

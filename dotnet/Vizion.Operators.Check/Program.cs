@@ -2255,6 +2255,48 @@ static void CompareRegionGeom(Region block)
     SameRegion(managedAffine[0], nativeAffine[0], "仿射後備");
     SameRegion(managedClip[0], nativeClip[0], "裁切後備");
     SameRegion(managedPoints, nativePoints, "點區域後備");
+    double[] shift = { 1, 0, 1, 0, 1, 0 };
+    NativeCore.UseNative = false;
+    Region[] managedShift = Operators.AffineTransRegion(new[] { block }, shift, "nearest_neighbor");
+    Region managedRect2 = Operators.GenRectangle2(3, 3, 0, 2, 1);
+    Region managedLine = Operators.GenRegionLine(0, 0, 0, 4);
+    Region[] managedTranspose = Operators.TransposeRegion(block, 0, 0);
+    Region[] managedGrid = Operators.GenGridRegion(2, 2, "lines", 5, 5);
+    Region managedRuns = Operators.GenRegionRuns(new[] { 1 }, new[] { 1 }, new[] { 3 });
+    int[] managedInside = Operators.TestRegionPoint(block, new[] { 3.0, 0.0 }, new[] { 3.0, 0.0 });
+    Operators.InnerCircle(block, out int managedRow, out int managedCol, out double managedRadius);
+    NativeCore.UseNative = true;
+    Region[] nativeShift = Operators.AffineTransRegion(new[] { block }, shift, "nearest_neighbor");
+    Region nativeRect2 = Operators.GenRectangle2(3, 3, 0, 2, 1);
+    Region nativeLine = Operators.GenRegionLine(0, 0, 0, 4);
+    Region[] nativeTranspose = Operators.TransposeRegion(block, 0, 0);
+    Region[] nativeGrid = Operators.GenGridRegion(2, 2, "lines", 5, 5);
+    Region nativeRuns = Operators.GenRegionRuns(new[] { 1 }, new[] { 1 }, new[] { 3 });
+    int[] nativeInside = Operators.TestRegionPoint(block, new[] { 3.0, 0.0 }, new[] { 3.0, 0.0 });
+    Operators.InnerCircle(block, out int nativeRow, out int nativeCol, out double nativeRadius);
+    NativeCore.UseNative = previous;
+    SameRegion(managedShift[0], nativeShift[0], "仿射平移後備");
+    if (nativeShift[0].Rows[0] != block.Rows[0] + 1)
+        throw new InvalidOperationException("仿射平移方向不對");
+    SameRegion(managedRect2, nativeRect2, "旋轉矩形後備");
+    if (nativeRect2.Rows.Length != 3 || nativeRect2.Columns[0] != 1 || nativeRect2.Lengths[0] != 5)
+        throw new InvalidOperationException("旋轉矩形和預期不同");
+    SameRegion(managedLine, nativeLine, "線段後備");
+    if (nativeLine.Rows.Length != 1 || nativeLine.Lengths[0] != 5)
+        throw new InvalidOperationException("線段和預期不同");
+    SameRegion(managedTranspose[0], nativeTranspose[0], "轉置後備");
+    SameRegion(managedGrid[0], nativeGrid[0], "格線後備");
+    SameRegion(managedRuns, nativeRuns, "行程產生後備");
+    if (managedInside[0] != nativeInside[0] || nativeInside[0] != 1 || nativeInside[1] != 0)
+        throw new InvalidOperationException("test_region_point 和預期不同");
+    if (managedRow != nativeRow || managedCol != nativeCol)
+        throw new InvalidOperationException("inner_circle 圓心和後備不同");
+    Region[] relative = Operators.ClipRegionRel(block, 1, 1, 1, 1);
+    if (relative.Length != 1 || relative[0].Rows.Length == 0)
+        throw new InvalidOperationException("clip_region_rel 和預期不同");
+    Operators.GetRegionRuns(block, out int[] runRows, out int[] runBegin, out int[] runEnd);
+    if (runRows.Length != block.Rows.Length || runEnd[0] != block.Columns[0] + block.Lengths[0] - 1)
+        throw new InvalidOperationException("get_region_runs 和預期不同");
 }
 
 static void CompareRegionGenCircle(ImageBuffer canvas)
