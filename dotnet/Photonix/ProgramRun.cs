@@ -1600,6 +1600,87 @@ sealed class ProgramRun
                 Set(args[1], domainCrop);
                 Image = domainCrop;
                 return;
+            case "change_domain":
+                Need(args, 3);
+                var changed = Operators.ChangeDomain(ImageOf(args[0]), RegionOf(args[1]));
+                Set(args[2], changed);
+                Image = changed;
+                return;
+            case "crop_part":
+                Need(args, 6);
+                var part = Operators.CropPart(ImageOf(args[0]), IntOf(args[2]), IntOf(args[3]), IntOf(args[4]), IntOf(args[5]));
+                Set(args[1], part);
+                Image = part;
+                return;
+            case "distance_transform":
+                Need(args, 4);
+                var distanceImage = Operators.DistanceTransform(RegionOf(args[0]), Word(args[2]), Word(args[3]));
+                Set(args[1], distanceImage);
+                Image = distanceImage;
+                return;
+            case "region_to_bin":
+                Need(args, 4);
+                var binImage = Operators.RegionToBin(RegionOf(args[0]), IntOf(args[2]), IntOf(args[3]));
+                Set(args[1], binImage);
+                Image = binImage;
+                return;
+            case "overpaint_region":
+                Need(args, 5);
+                var overpainted = Operators.Overpaint(RegionOf(args[0]), ImageOf(args[1]), IntOf(args[3]), Word(args[4]));
+                Set(args[2], overpainted);
+                Image = overpainted;
+                return;
+            case "crop_domain_rel":
+                Need(args, 6);
+                var relativeCrop = Operators.CropDomainRel(ImageOf(args[0]), IntOf(args[2]), IntOf(args[3]), IntOf(args[4]), IntOf(args[5]));
+                Set(args[1], relativeCrop);
+                Image = relativeCrop;
+                return;
+            case "rectangle1_domain":
+                Need(args, 6);
+                var rectDomain = Operators.Rectangle1Domain(ImageOf(args[0]), IntOf(args[2]), IntOf(args[3]), IntOf(args[4]), IntOf(args[5]));
+                Set(args[1], rectDomain);
+                Image = rectDomain;
+                return;
+            case "move_region":
+                Need(args, 4);
+                if (Eval(args[0]) is Region[] moving)
+                {
+                    Region[] movedMany = Operators.MoveRegion(moving, IntOf(args[2]), IntOf(args[3]));
+                    Set(args[1], movedMany);
+                    Show(movedMany);
+                    return;
+                }
+                var moved = Operators.MoveRegion(RegionOf(args[0]), IntOf(args[2]), IntOf(args[3]));
+                Set(args[1], moved);
+                Show(moved);
+                return;
+            case "mirror_region":
+                Need(args, 3);
+                if (Eval(args[0]) is Region[] mirroring)
+                {
+                    Region[] mirroredMany = Operators.MirrorRegion(mirroring, Word(args[2]));
+                    Set(args[1], mirroredMany);
+                    Show(mirroredMany);
+                    return;
+                }
+                var mirrored = Operators.MirrorRegion(RegionOf(args[0]), Word(args[2]));
+                Set(args[1], mirrored);
+                Show(mirrored);
+                return;
+            case "zoom_region":
+                Need(args, 4);
+                if (Eval(args[0]) is Region[] zooming)
+                {
+                    Region[] zoomedMany = Operators.ZoomRegion(zooming, Num(args[2]), Num(args[3]));
+                    Set(args[1], zoomedMany);
+                    Show(zoomedMany);
+                    return;
+                }
+                var zoomed = Operators.ZoomRegion(RegionOf(args[0]), Num(args[2]), Num(args[3]));
+                Set(args[1], zoomed);
+                Show(zoomed);
+                return;
             case "difference":
                 Need(args, 3);
                 var diff = Operators.Difference(RegionOf(args[0]), RegionOf(args[1]));

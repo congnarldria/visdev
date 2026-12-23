@@ -168,6 +168,42 @@ public static class NativeCore
         int gray, int kind);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_crop_image(
+        byte[] source, int sourceWidth, int sourceHeight, int channels,
+        int top, int left, int width, int height, byte[] destination);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_to_bin(
+        byte[] destination, int width, int height,
+        int[] rows, int[] columns, int[] lengths, int count,
+        int foreground, int background);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_distance_transform(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, int metric, int foreground, byte[] destination);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_move(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, int drow, int dcol,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_mirror(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, int mode,
+        out int outWidth, out int outHeight,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_zoom(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, double scaleWidth, double scaleHeight,
+        out int outWidth, out int outHeight,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_gray_rect(byte[] source, byte[] destination, int width, int height, int maskHeight, int maskWidth, int dilate);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2832,6 +2868,165 @@ public static class NativeCore
         try
         {
             return vizion_paint_region_runs(pixels, width, height, channels, region.Rows, region.Columns, region.Lengths, region.Rows.Length, gray, margin ? 1 : 0) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryCropImage(byte[] source, int sourceWidth, int sourceHeight, int channels, int top, int left, int width, int height, byte[] destination)
+    {
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_crop_image(source, sourceWidth, sourceHeight, channels, top, left, width, height, destination) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionToBin(Region region, byte[] destination, int foreground, int background)
+    {
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_region_to_bin(destination, region.Width, region.Height, region.Rows, region.Columns, region.Lengths, region.Rows.Length, foreground, background) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryDistanceTransform(Region region, int metric, bool foreground, byte[] destination)
+    {
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_distance_transform(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, metric, foreground ? 1 : 0, destination) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionMove(Region region, int drow, int dcol, out Region moved)
+    {
+        moved = new Region(region.Width, region.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = vizion_region_move(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, drow, dcol, null, null, null, 0, out int count);
+            if (code != 0)
+                return false;
+            if (count == 0)
+                return true;
+            var outRows = new int[count];
+            var outColumns = new int[count];
+            var outLengths = new int[count];
+            code = vizion_region_move(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, drow, dcol, outRows, outColumns, outLengths, count, out int written);
+            if (code != 0 || written != count)
+                return false;
+            moved = new Region(region.Width, region.Height, outRows, outColumns, outLengths);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionMirror(Region region, int mode, out Region mirrored)
+    {
+        mirrored = new Region(region.Width, region.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = vizion_region_mirror(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, mode, out int width, out int height, null, null, null, 0, out int count);
+            if (code != 0)
+                return false;
+            if (count == 0)
+            {
+                mirrored = new Region(width, height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+                return true;
+            }
+            var outRows = new int[count];
+            var outColumns = new int[count];
+            var outLengths = new int[count];
+            code = vizion_region_mirror(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, mode, out width, out height, outRows, outColumns, outLengths, count, out int written);
+            if (code != 0 || written != count)
+                return false;
+            mirrored = new Region(width, height, outRows, outColumns, outLengths);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionZoom(Region region, double scaleWidth, double scaleHeight, out Region zoomed)
+    {
+        zoomed = new Region(region.Width, region.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = vizion_region_zoom(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, scaleWidth, scaleHeight, out int width, out int height, null, null, null, 0, out int count);
+            if (code != 0)
+                return false;
+            if (count == 0)
+            {
+                zoomed = new Region(width, height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+                return true;
+            }
+            var outRows = new int[count];
+            var outColumns = new int[count];
+            var outLengths = new int[count];
+            code = vizion_region_zoom(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, scaleWidth, scaleHeight, out width, out height, outRows, outColumns, outLengths, count, out int written);
+            if (code != 0 || written != count)
+                return false;
+            zoomed = new Region(width, height, outRows, outColumns, outLengths);
+            return true;
         }
         catch (DllNotFoundException)
         {

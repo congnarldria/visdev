@@ -1645,4 +1645,179 @@ public static partial class Operators
         }
         return new Region(width, height, rows.ToArray(), columns.ToArray(), lengths.ToArray());
     }
+
+    /// <summary>移出影像的部分會被切掉。每個物件各自平移。</summary>
+    /// <remarks>平移區域</remarks>
+    /// <example>
+    /// <code>Vizion.move_region (Region, RegionMoved, 10, 0)</code>
+    /// </example>
+    /// <param name="region">輸入區域。</param>
+    /// <param name="row">往下的列數，負數往上。</param>
+    /// <param name="column">往右的行數，負數往左。</param>
+    /// <returns>平移後區域。</returns>
+    public static Region MoveRegion(Region region, int row, int column)
+    {
+        if (region == null)
+            throw new ArgumentNullException(nameof(region));
+        if (NativeCore.TryRegionMove(region, row, column, out Region moved))
+            return moved;
+        var runs = new List<Run>();
+        for (int i = 0; i < region.Rows.Length; i++)
+            runs.Add(new Run(region.Rows[i] + row, region.Columns[i] + column, region.Columns[i] + column + region.Lengths[i] - 1));
+        return FromRuns(region.Width, region.Height, runs);
+    }
+
+    public static Region[] MoveRegion(IReadOnlyList<Region> regions, int row, int column)
+    {
+        if (regions == null)
+            throw new ArgumentNullException(nameof(regions));
+        var moved = new List<Region>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region next = MoveRegion(regions[i], row, column);
+            if (next.Rows.Length > 0)
+                moved.Add(next);
+        }
+        return moved.ToArray();
+    }
+
+    /// <summary>row 上下對調，column 左右對調，diagonal 轉置。轉置後寬高交換。</summary>
+    /// <remarks>區域鏡像</remarks>
+    /// <example>
+    /// <code>Vizion.mirror_region (Region, RegionMirror, 'row')</code>
+    /// </example>
+    /// <param name="region">輸入區域。</param>
+    /// <param name="mode">row、column 或 diagonal。</param>
+    /// <returns>鏡像後區域。</returns>
+    public static Region MirrorRegion(Region region, string mode)
+    {
+        if (region == null)
+            throw new ArgumentNullException(nameof(region));
+        string kind = (mode ?? "").Trim().Trim('\'').ToLowerInvariant();
+        int code = kind switch
+        {
+            "row" => 0,
+            "column" => 1,
+            "diagonal" => 2,
+            _ => throw new ArgumentException("Mode 只能是 row、column 或 diagonal"),
+        };
+        if (NativeCore.TryRegionMirror(region, code, out Region mirrored))
+            return mirrored;
+        return MirrorFallback(region, code);
+    }
+
+    public static Region[] MirrorRegion(IReadOnlyList<Region> regions, string mode)
+    {
+        if (regions == null)
+            throw new ArgumentNullException(nameof(regions));
+        var mirrored = new List<Region>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region next = MirrorRegion(regions[i], mode);
+            if (next.Rows.Length > 0)
+                mirrored.Add(next);
+        }
+        return mirrored.ToArray();
+    }
+
+    /// <summary>ScaleWidth 乘行數，ScaleHeight 乘列數。用最近鄰，所以邊緣是像素級。</summary>
+    /// <remarks>依倍率縮放區域</remarks>
+    /// <example>
+    /// <code>Vizion.zoom_region (Region, RegionZoom, 2, 2)</code>
+    /// </example>
+    /// <param name="region">輸入區域。</param>
+    /// <param name="scaleWidth">寬度倍率。</param>
+    /// <param name="scaleHeight">高度倍率。</param>
+    /// <returns>縮放後區域。</returns>
+    public static Region ZoomRegion(Region region, double scaleWidth, double scaleHeight)
+    {
+        if (region == null)
+            throw new ArgumentNullException(nameof(region));
+        if (!(scaleWidth > 0) || !(scaleHeight > 0))
+            throw new ArgumentException("縮放倍率必須大於 0");
+        if (NativeCore.TryRegionZoom(region, scaleWidth, scaleHeight, out Region zoomed))
+            return zoomed;
+        return ZoomFallback(region, scaleWidth, scaleHeight);
+    }
+
+    public static Region[] ZoomRegion(IReadOnlyList<Region> regions, double scaleWidth, double scaleHeight)
+    {
+        if (regions == null)
+            throw new ArgumentNullException(nameof(regions));
+        var zoomed = new List<Region>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region next = ZoomRegion(regions[i], scaleWidth, scaleHeight);
+            if (next.Rows.Length > 0)
+                zoomed.Add(next);
+        }
+        return zoomed.ToArray();
+    }
+
+    static Region MirrorFallback(Region region, int mode)
+    {
+        int width = mode == 2 ? region.Height : region.Width;
+        int height = mode == 2 ? region.Width : region.Height;
+        var mask = new byte[width * height];
+        for (int i = 0; i < region.Rows.Length; i++)
+        {
+            int row = region.Rows[i];
+            for (int column = 0; column < region.Lengths[i]; column++)
+            {
+                int source = region.Columns[i] + column;
+                int destRow = mode == 0 ? region.Height - 1 - row : mode == 2 ? source : row;
+                int destCol = mode == 1 ? region.Width - 1 - source : mode == 2 ? row : source;
+                mask[destRow * width + destCol] = 1;
+            }
+        }
+        return MaskRegion(mask, width, height);
+    }
+
+    static Region ZoomFallback(Region region, double scaleWidth, double scaleHeight)
+    {
+        int width = Math.Max(1, (int)Math.Round(region.Width * scaleWidth));
+        int height = Math.Max(1, (int)Math.Round(region.Height * scaleHeight));
+        var source = new byte[region.Width * region.Height];
+        for (int i = 0; i < region.Rows.Length; i++)
+        {
+            int offset = region.Rows[i] * region.Width + region.Columns[i];
+            for (int column = 0; column < region.Lengths[i]; column++)
+                source[offset + column] = 1;
+        }
+        var mask = new byte[width * height];
+        for (int row = 0; row < height; row++)
+        {
+            int srcRow = Math.Min(region.Height - 1, (int)Math.Floor(row * (double)region.Height / height));
+            for (int column = 0; column < width; column++)
+            {
+                int srcCol = Math.Min(region.Width - 1, (int)Math.Floor(column * (double)region.Width / width));
+                if (source[srcRow * region.Width + srcCol] != 0)
+                    mask[row * width + column] = 1;
+            }
+        }
+        return MaskRegion(mask, width, height);
+    }
+
+    static Region MaskRegion(byte[] mask, int width, int height)
+    {
+        var runs = new List<Run>();
+        for (int row = 0; row < height; row++)
+        {
+            int column = 0;
+            while (column < width)
+            {
+                if (mask[row * width + column] == 0)
+                {
+                    column++;
+                    continue;
+                }
+                int start = column;
+                column++;
+                while (column < width && mask[row * width + column] != 0)
+                    column++;
+                runs.Add(new Run(row, start, column - 1));
+            }
+        }
+        return FromRuns(width, height, runs);
+    }
 }

@@ -84,6 +84,44 @@ VIZION_EXPORT int VIZION_CALL vizion_paint_region_runs(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_basic_selftest(void);
 
+/* 依左上角與寬高複製像素。channels 為 1 或 3。 */
+VIZION_EXPORT int VIZION_CALL vizion_crop_image(
+    const uint8_t* src, int src_width, int src_height, int channels,
+    int top, int left, int width, int height, uint8_t* dst);
+
+/* 先填背景再把行程塗成前景。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_to_bin(
+    uint8_t* dst, int width, int height,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int foreground, int background);
+
+/* metric 0 歐氏、1 街區、2 棋盤。foreground 非 0 時區域距離為 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_distance_transform(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int metric, int foreground, uint8_t* dst);
+
+/* 平移行程，移出畫布的部分切掉。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_move(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int drow, int dcol,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* mode 0 上下、1 左右、2 轉置。轉置後寬高交換。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_mirror(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int mode,
+    int* out_width, int* out_height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 最近鄰縮放。輸出寬高至少 1。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_zoom(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double scale_width, double scale_height,
+    int* out_width, int* out_height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_xform_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */

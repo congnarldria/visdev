@@ -2201,8 +2201,41 @@ static void MorphNativeCheck()
     var painted = Operators.Paint(block, paintSrc, 220, "fill");
     if (painted.Pixels[3 * 9 + 3] != 220 || painted.Pixels[0] != 0)
         throw new InvalidOperationException("paint_region 和預期不同");
+    CompareRegionXform(block);
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
+}
+
+static void CompareRegionXform(Region block)
+{
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    var managedMove = Operators.MoveRegion(block, 1, 0);
+    var managedMirror = Operators.MirrorRegion(block, "row");
+    var managedZoom = Operators.ZoomRegion(block, 2, 2);
+    var managedBin = Operators.RegionToBin(block, 200, 40);
+    var managedDist = Operators.DistanceTransform(block, "chessboard", "true");
+    NativeCore.UseNative = true;
+    var nativeMove = Operators.MoveRegion(block, 1, 0);
+    var nativeMirror = Operators.MirrorRegion(block, "row");
+    var nativeZoom = Operators.ZoomRegion(block, 2, 2);
+    var nativeBin = Operators.RegionToBin(block, 200, 40);
+    var nativeDist = Operators.DistanceTransform(block, "chessboard", "true");
+    NativeCore.UseNative = previous;
+    SameRegion(nativeMove, managedMove, "平移後備");
+    SameRegion(nativeMirror, managedMirror, "鏡像後備");
+    SameRegion(nativeZoom, managedZoom, "縮放後備");
+    if (!nativeBin.Pixels.AsSpan().SequenceEqual(managedBin.Pixels) || nativeBin.Pixels[3 * 9 + 3] != 200 || nativeBin.Pixels[0] != 40)
+        throw new InvalidOperationException("region_to_bin 和後備不同");
+    if (!nativeDist.Pixels.AsSpan().SequenceEqual(managedDist.Pixels) || nativeDist.Pixels[4 * 9 + 4] != 0 || nativeDist.Pixels[0] == 0)
+        throw new InvalidOperationException("distance_transform 和後備不同");
+    var image = ImageBuffer.Gray(6, 5, new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30 });
+    var cropped = Operators.CropPart(image, 1, 1, 3, 2);
+    if (cropped.Width != 3 || cropped.Height != 2 || cropped.Pixels[0] != 8)
+        throw new InvalidOperationException("crop_part 和預期不同");
+    var relative = Operators.CropDomainRel(image, 1, 1, 1, 1);
+    if (relative.Width != 4 || relative.Height != 3 || relative.Pixels[0] != 8)
+        throw new InvalidOperationException("crop_domain_rel 和預期不同");
 }
 
 static void CompareRegionGenCircle(ImageBuffer canvas)
