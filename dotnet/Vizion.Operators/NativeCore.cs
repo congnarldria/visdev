@@ -157,6 +157,25 @@ public static class NativeCore
     static extern int vizion_spot_volume(byte[] hat, int width, int height, int[] rows, int[] columns, int[] lengths, int count, byte[]? domain, out double volume);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gray_reconstruct(byte[] source, byte[] destination, int width, int height, int size, int closing);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_spot_mean(byte[] hat, int width, int height, int[] rows, int[] columns, int[] lengths, int count, byte[]? domain, out double mean);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_spot_extreme(byte[] hat, int width, int height, int[] rows, int[] columns, int[] lengths, int count, byte[]? domain, out int row, out int column, out double heightOut);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_spot_band(
+        byte[] hat, int width, int height, int[] rows, int[] columns, int[] lengths, int count, byte[]? domain,
+        double low, double high, int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_opening_gain(
+        byte[] opened, byte[] restored, int width, int height, byte[]? domain,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_rect(
         int[] rows, int[] columns, int[] lengths, int count, int width, int height,
         int kernelWidth, int kernelHeight, int dilate,
@@ -1898,6 +1917,115 @@ public static class NativeCore
         try
         {
             return vizion_spot_volume(hat, width, height, region.Rows, region.Columns, region.Lengths, region.Rows.Length, domain, out volume) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryGrayReconstruct(byte[] source, byte[] destination, int width, int height, int size, bool closing) =>
+        IsLoaded && UseNative && Call(() => vizion_gray_reconstruct(source, destination, width, height, size, closing ? 1 : 0));
+
+    public static bool TrySpotMean(byte[] hat, int width, int height, Region region, byte[]? domain, out double mean)
+    {
+        mean = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_spot_mean(hat, width, height, region.Rows, region.Columns, region.Lengths, region.Rows.Length, domain, out mean) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TrySpotExtreme(byte[] hat, int width, int height, Region region, byte[]? domain, out int row, out int column, out double peak)
+    {
+        row = 0;
+        column = 0;
+        peak = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_spot_extreme(hat, width, height, region.Rows, region.Columns, region.Lengths, region.Rows.Length, domain, out row, out column, out peak) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TrySpotBand(byte[] hat, int width, int height, Region region, byte[]? domain, double low, double high, out Region band)
+    {
+        band = new Region(width, height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = vizion_spot_band(hat, width, height, region.Rows, region.Columns, region.Lengths, region.Rows.Length, domain, low, high, null, null, null, 0, out int count);
+            if (code != 0)
+                return false;
+            if (count == 0)
+                return true;
+            var rows = new int[count];
+            var columns = new int[count];
+            var lengths = new int[count];
+            code = vizion_spot_band(hat, width, height, region.Rows, region.Columns, region.Lengths, region.Rows.Length, domain, low, high, rows, columns, lengths, count, out int written);
+            if (code != 0 || written != count)
+                return false;
+            band = new Region(width, height, rows, columns, lengths);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryOpeningGain(byte[] opened, byte[] restored, int width, int height, byte[]? domain, out Region gain)
+    {
+        gain = new Region(width, height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = vizion_opening_gain(opened, restored, width, height, domain, null, null, null, 0, out int count);
+            if (code != 0)
+                return false;
+            if (count == 0)
+                return true;
+            var rows = new int[count];
+            var columns = new int[count];
+            var lengths = new int[count];
+            code = vizion_opening_gain(opened, restored, width, height, domain, rows, columns, lengths, count, out int written);
+            if (code != 0 || written != count)
+                return false;
+            gain = new Region(width, height, rows, columns, lengths);
+            return true;
         }
         catch (DllNotFoundException)
         {

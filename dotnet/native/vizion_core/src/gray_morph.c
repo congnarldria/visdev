@@ -339,17 +339,22 @@ static int vizion_gray_selftest(void)
 }
 
 int vizion_gray_hat_selftest(void);
+int vizion_gray_recon_selftest(void);
 
 int vizion_morph_selftest(void)
 {
     int gray = vizion_gray_selftest();
     int region;
     int hat;
+    int recon;
     if (gray != 0)
         return gray;
     region = vizion_region_morph_selftest();
     if (region != 0)
         return 10 + region;
     hat = vizion_gray_hat_selftest();
-    return hat == 0 ? 0 : 40 + hat;
+    if (hat != 0)
+        return 40 + hat;
+    recon = vizion_gray_recon_selftest();
+    return recon == 0 ? 0 : 80 + recon;
 }

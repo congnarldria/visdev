@@ -1235,6 +1235,65 @@ sealed class ProgramRun
                 double volume = Operators.SpotVolume(RegionOf(args[0]), ImageOf(args[1]), Word(args[2]), IntOf(args[3]));
                 Set(args[4], volume);
                 return;
+            case "spot_mean":
+                Need(args, 5);
+                double mean = Operators.SpotMean(RegionOf(args[0]), ImageOf(args[1]), Word(args[2]), IntOf(args[3]));
+                Set(args[4], mean);
+                return;
+            case "spot_volume_objects":
+                Need(args, 5);
+                double[] volumes = Operators.SpotVolumeObjects(RegionsOf(args[0]), ImageOf(args[1]), Word(args[2]), IntOf(args[3]));
+                Set(args[4], volumes);
+                return;
+            case "select_spot":
+                Need(args, 7);
+                Region[] keptSpots = Operators.SelectSpot(RegionsOf(args[0]), ImageOf(args[1]), Num(args[3]), Num(args[4]), Word(args[5]), IntOf(args[6]));
+                Set(args[2], keptSpots);
+                Show(keptSpots);
+                return;
+            case "extreme_spot":
+                Need(args, 7);
+                var peak = Operators.ExtremeSpot(RegionOf(args[0]), ImageOf(args[1]), Word(args[2]), IntOf(args[3]));
+                Set(args[4], (double)peak.Row);
+                Set(args[5], (double)peak.Column);
+                Set(args[6], peak.Height);
+                return;
+            case "band_spot":
+                Need(args, 7);
+                Region band = Operators.BandSpot(RegionOf(args[0]), ImageOf(args[1]), Num(args[3]), Num(args[4]), Word(args[5]), IntOf(args[6]));
+                Set(args[2], band);
+                Show(band);
+                return;
+            case "gray_opening_rect":
+                Need(args, 3);
+                ImageBuffer openedRect = Operators.GrayOpeningRect(ImageOf(args[0]), IntOf(args[2]));
+                Set(args[1], openedRect);
+                Image = openedRect;
+                return;
+            case "gray_closing_rect":
+                Need(args, 3);
+                ImageBuffer closedRect = Operators.GrayClosingRect(ImageOf(args[0]), IntOf(args[2]));
+                Set(args[1], closedRect);
+                Image = closedRect;
+                return;
+            case "gray_opening_reconstruct":
+                Need(args, 3);
+                ImageBuffer openedRestored = Operators.GrayOpeningReconstruct(ImageOf(args[0]), IntOf(args[2]));
+                Set(args[1], openedRestored);
+                Image = openedRestored;
+                return;
+            case "gray_closing_reconstruct":
+                Need(args, 3);
+                ImageBuffer closedRestored = Operators.GrayClosingReconstruct(ImageOf(args[0]), IntOf(args[2]));
+                Set(args[1], closedRestored);
+                Image = closedRestored;
+                return;
+            case "region_opening_gain":
+                Need(args, 3);
+                Region gain = Operators.RegionOpeningGain(ImageOf(args[0]), IntOf(args[2]));
+                Set(args[1], gain);
+                Show(gain);
+                return;
             case "select_grayvalues_from_channels":
                 Need(args, 3);
                 var channelPick = Operators.SelectGrayvalues(ImageOf(args[0]), ImageOf(args[1]));

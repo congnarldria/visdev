@@ -175,6 +175,254 @@ public static partial class Operators
         return sum;
     }
 
+    /// <summary>把頂帽或底帽的灰階在區域裡取平均。區域先合併，定義域外不算。平坦是 0。</summary>
+    /// <remarks>區域裡小亮點或小暗點的平均。</remarks>
+    /// <example>
+    /// <code>Vizion.spot_mean (Region, Image, 'white', 3, Mean)</code>
+    /// </example>
+    /// <param name="region">要平均的區域。</param>
+    /// <param name="image">輸入影像。</param>
+    /// <param name="mode">white 或 black。</param>
+    /// <param name="maskSize">正方形遮罩的邊長，奇數。</param>
+    /// <returns>亮點或暗點的平均強度。</returns>
+    public static double SpotMean(Region region, ImageBuffer image, string mode, int maskSize)
+    {
+        (ImageBuffer hat, Region used) = SpotUsed(region, image, mode, maskSize);
+        if (NativeCore.TrySpotMean(hat.Pixels, image.Width, image.Height, used, null, out double native))
+            return native;
+        double sum = 0;
+        int count = 0;
+        for (int i = 0; i < used.Rows.Length; i++)
+        {
+            int offset = used.Rows[i] * image.Width + used.Columns[i];
+            for (int step = 0; step < used.Lengths[i]; step++)
+            {
+                sum += hat.Pixels[offset + step];
+                count++;
+            }
+        }
+        return sum / count;
+    }
+
+    /// <summary>每個物件各自加總頂帽或底帽。不會把物件合併。平坦的物件是 0。一個物件也回傳陣列。</summary>
+    /// <remarks>每個物件的小亮點或小暗點總量。</remarks>
+    /// <example>
+    /// <code>Vizion.spot_volume_objects (Region, Image, 'white', 3, Volume)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">輸入影像。</param>
+    /// <param name="mode">white 或 black。</param>
+    /// <param name="maskSize">正方形遮罩的邊長，奇數。</param>
+    /// <returns>每個物件的灰階總和，依物件排列。</returns>
+    public static double[] SpotVolumeObjects(IReadOnlyList<Region> regions, ImageBuffer image, string mode, int maskSize)
+    {
+        if (regions == null)
+            throw new ArgumentNullException(nameof(regions));
+        if (regions.Count == 0)
+            throw new ArgumentException("區域是空的");
+        var volumes = new double[regions.Count];
+        for (int i = 0; i < regions.Count; i++)
+        {
+            try
+            {
+                volumes[i] = SpotVolume(regions[i], image, mode, maskSize);
+            }
+            catch (ArgumentException ex) when (ex.Message == "區域是空的")
+            {
+                throw new ArgumentException("第 " + (i + 1) + " 個物件是空的");
+            }
+        }
+        return volumes;
+    }
+
+    /// <summary>留下總量在下限和上限之間的物件，兩端都含在內。寫反了會自動對調。沒有符合的就得到空的物件集合。</summary>
+    /// <remarks>用小亮點或小暗點的總量篩選物件。</remarks>
+    /// <example>
+    /// <code>Vizion.select_spot (Region, Image, Selected, 1, 100, 'white', 3)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">輸入影像。</param>
+    /// <param name="minimum">總量下限。</param>
+    /// <param name="maximum">總量上限。</param>
+    /// <param name="mode">white 或 black。</param>
+    /// <param name="maskSize">正方形遮罩的邊長，奇數。</param>
+    /// <returns>總量落在範圍裡的物件。</returns>
+    public static Region[] SelectSpot(IReadOnlyList<Region> regions, ImageBuffer image, double minimum, double maximum, string mode, int maskSize)
+    {
+        double[] volumes = SpotVolumeObjects(regions, image, mode, maskSize);
+        if (maximum < minimum)
+            (minimum, maximum) = (maximum, minimum);
+        var kept = new List<Region>();
+        for (int i = 0; i < volumes.Length; i++)
+        {
+            if (volumes[i] >= minimum && volumes[i] <= maximum)
+                kept.Add(regions[i]);
+        }
+        return kept.ToArray();
+    }
+
+    /// <summary>white 找頂帽最高的像素，black 找底帽最高的像素。一樣高時留列最小、再來行最小的那一點。區域先合併，定義域外不算。</summary>
+    /// <remarks>找區域裡最亮的小亮點或最暗的小暗點。</remarks>
+    /// <example>
+    /// <code>Vizion.extreme_spot (Region, Image, 'white', 3, Row, Column, Height)</code>
+    /// </example>
+    /// <param name="region">要搜尋的區域。</param>
+    /// <param name="image">輸入影像。</param>
+    /// <param name="mode">white 或 black。</param>
+    /// <param name="maskSize">正方形遮罩的邊長，奇數。</param>
+    /// <returns>列、行，以及這一點比周圍突出多少。</returns>
+    public static (int Row, int Column, double Height) ExtremeSpot(Region region, ImageBuffer image, string mode, int maskSize)
+    {
+        (ImageBuffer hat, Region used) = SpotUsed(region, image, mode, maskSize);
+        if (NativeCore.TrySpotExtreme(hat.Pixels, image.Width, image.Height, used, null, out int nativeRow, out int nativeColumn, out double nativePeak))
+            return (nativeRow, nativeColumn, nativePeak);
+        int bestRow = 0;
+        int bestColumn = 0;
+        int best = -1;
+        for (int i = 0; i < used.Rows.Length; i++)
+        {
+            int row = used.Rows[i];
+            int offset = row * image.Width + used.Columns[i];
+            for (int step = 0; step < used.Lengths[i]; step++)
+            {
+                int column = used.Columns[i] + step;
+                int value = hat.Pixels[offset + step];
+                if (best < 0 || value > best || (value == best && (row < bestRow || (row == bestRow && column < bestColumn))))
+                {
+                    best = value;
+                    bestRow = row;
+                    bestColumn = column;
+                }
+            }
+        }
+        return (bestRow, bestColumn, best);
+    }
+
+    /// <summary>white 看頂帽，black 看底帽。下限和上限含在內，寫反了會自動對調。區域外面的像素不會留下。定義域外不算。</summary>
+    /// <remarks>留下小亮點或小暗點落在範圍內的像素。</remarks>
+    /// <example>
+    /// <code>Vizion.band_spot (Region, Image, RegionBand, 20, 40, 'white', 3)</code>
+    /// </example>
+    /// <param name="region">要檢查的區域。</param>
+    /// <param name="image">輸入影像。</param>
+    /// <param name="minimum">強度下限。</param>
+    /// <param name="maximum">強度上限。</param>
+    /// <param name="mode">white 或 black。</param>
+    /// <param name="maskSize">正方形遮罩的邊長，奇數。</param>
+    /// <returns>強度落在範圍裡的像素。</returns>
+    public static Region BandSpot(Region region, ImageBuffer image, double minimum, double maximum, string mode, int maskSize)
+    {
+        if (region == null)
+            throw new ArgumentNullException(nameof(region));
+        if (image == null)
+            throw new ArgumentNullException(nameof(image));
+        if (region.Width != image.Width || region.Height != image.Height)
+            throw new ArgumentException("區域和影像的尺寸要相同");
+        string kind = SpotMode(mode);
+        if (maximum < minimum)
+            (minimum, maximum) = (maximum, minimum);
+        ImageBuffer hat = GraySpot(image, maskSize, kind == "black");
+        byte[]? domain = OwnDomain(image);
+        if (NativeCore.TrySpotBand(hat.Pixels, image.Width, image.Height, region, domain, minimum, maximum, out Region native))
+            return native;
+        Region used = region;
+        if (domain != null)
+            used = Intersection(region, RegionFromMask(image.Width, image.Height, domain));
+        var rows = new List<int>();
+        var columns = new List<int>();
+        var lengths = new List<int>();
+        for (int i = 0; i < used.Rows.Length; i++)
+        {
+            int row = used.Rows[i];
+            int start = used.Columns[i];
+            int column = start;
+            int end = start + used.Lengths[i];
+            while (column < end)
+            {
+                while (column < end && (hat.Pixels[row * image.Width + column] < minimum || hat.Pixels[row * image.Width + column] > maximum))
+                    column++;
+                int run = column;
+                while (column < end && hat.Pixels[row * image.Width + column] >= minimum && hat.Pixels[row * image.Width + column] <= maximum)
+                    column++;
+                if (column > run)
+                {
+                    rows.Add(row);
+                    columns.Add(run);
+                    lengths.Add(column - run);
+                }
+            }
+        }
+        return new Region(image.Width, image.Height, rows.ToArray(), columns.ToArray(), lengths.ToArray());
+    }
+
+    /// <summary>先用正方形侵蝕再膨脹。比遮罩細的亮部會消失。邊長要是正奇數。彩色先轉成亮度。定義域不改。</summary>
+    /// <remarks>正方形開運算。</remarks>
+    /// <example>
+    /// <code>Vizion.gray_opening_rect (Image, ImageOpening, 3)</code>
+    /// </example>
+    /// <param name="image">輸入影像。</param>
+    /// <param name="maskSize">正方形遮罩的邊長，奇數。</param>
+    /// <returns>開運算後的影像。沿用原來的定義域。</returns>
+    public static ImageBuffer GrayOpeningRect(ImageBuffer image, int maskSize) =>
+        SquareMorph(image, maskSize, opening: true);
+
+    /// <summary>先用正方形膨脹再侵蝕。比遮罩細的暗部會被填上。邊長要是正奇數。彩色先轉成亮度。定義域不改。</summary>
+    /// <remarks>正方形閉運算。</remarks>
+    /// <example>
+    /// <code>Vizion.gray_closing_rect (Image, ImageClosing, 3)</code>
+    /// </example>
+    /// <param name="image">輸入影像。</param>
+    /// <param name="maskSize">正方形遮罩的邊長，奇數。</param>
+    /// <returns>閉運算後的影像。沿用原來的定義域。</returns>
+    public static ImageBuffer GrayClosingRect(ImageBuffer image, int maskSize) =>
+        SquareMorph(image, maskSize, opening: false);
+
+    /// <summary>先用正方形侵蝕，再以 3x3 沿著原圖膨脹。還連著留下的大塊的細亮部會長回來。單獨的小點不會回來。邊長要是正奇數。彩色先轉成亮度。定義域不改。</summary>
+    /// <remarks>開運算後沿著原圖長回亮部。</remarks>
+    /// <example>
+    /// <code>Vizion.gray_opening_reconstruct (Image, ImageRestored, 3)</code>
+    /// </example>
+    /// <param name="image">輸入影像。</param>
+    /// <param name="maskSize">正方形遮罩的邊長，奇數。</param>
+    /// <returns>重建後的影像。沿用原來的定義域。</returns>
+    public static ImageBuffer GrayOpeningReconstruct(ImageBuffer image, int maskSize) =>
+        SquareReconstruct(image, maskSize, closing: false);
+
+    /// <summary>先用正方形膨脹，再以 3x3 沿著原圖侵蝕。還連著留下的大塊暗區的細暗部會長回來。單獨的小洞會被填上。邊長要是正奇數。彩色先轉成亮度。定義域不改。</summary>
+    /// <remarks>閉運算後沿著原圖長回暗部。</remarks>
+    /// <example>
+    /// <code>Vizion.gray_closing_reconstruct (Image, ImageRestored, 3)</code>
+    /// </example>
+    /// <param name="image">輸入影像。</param>
+    /// <param name="maskSize">正方形遮罩的邊長，奇數。</param>
+    /// <returns>重建後的影像。沿用原來的定義域。</returns>
+    public static ImageBuffer GrayClosingReconstruct(ImageBuffer image, int maskSize) =>
+        SquareReconstruct(image, maskSize, closing: true);
+
+    /// <summary>留下重建比開運算更亮的像素。這些像素被正方形開運算削掉，但因為連著比較大的亮塊，重建時又長了回來。定義域外不算。</summary>
+    /// <remarks>留下重建長回來的亮部。</remarks>
+    /// <example>
+    /// <code>Vizion.region_opening_gain (Image, RegionGain, 3)</code>
+    /// </example>
+    /// <param name="image">輸入影像。</param>
+    /// <param name="maskSize">正方形遮罩的邊長，奇數。</param>
+    /// <returns>重建長回來的亮部。</returns>
+    public static Region RegionOpeningGain(ImageBuffer image, int maskSize)
+    {
+        ImageBuffer opened = GrayOpeningRect(image, maskSize);
+        ImageBuffer restored = GrayOpeningReconstruct(image, maskSize);
+        byte[]? domain = OwnDomain(image);
+        if (NativeCore.TryOpeningGain(opened.Pixels, restored.Pixels, image.Width, image.Height, domain, out Region native))
+            return native;
+        var mask = new byte[image.Width * image.Height];
+        for (int i = 0; i < mask.Length; i++)
+        {
+            if (restored.Pixels[i] > opened.Pixels[i] && (domain == null || domain[i] != 0))
+                mask[i] = 255;
+        }
+        return RegionFromMask(image.Width, image.Height, mask);
+    }
+
     /// <summary>灰階矩形開運算。先侵蝕再膨脹。比遮罩小的亮點會消失。</summary>
     public static ImageBuffer GrayOpenRectangle(ImageBuffer image, int maskHeight, int maskWidth) =>
         GrayDilation(GrayErosion(image, maskHeight, maskWidth), maskHeight, maskWidth);
@@ -438,6 +686,90 @@ public static partial class Operators
         if (domain != null)
             FillOutside(destination, image.Channels, domain, 0);
         return ImageBuffer.Wrap(image.Width, image.Height, image.Channels, destination, image.Domain);
+    }
+
+    static string SpotMode(string mode)
+    {
+        string kind = (mode ?? "").Trim().Trim('\'').ToLowerInvariant();
+        if (kind is not ("white" or "black"))
+            throw new ArgumentException("Mode 只能是 white 或 black");
+        return kind;
+    }
+
+    static (ImageBuffer Hat, Region Used) SpotUsed(Region region, ImageBuffer image, string mode, int maskSize)
+    {
+        if (region == null)
+            throw new ArgumentNullException(nameof(region));
+        if (image == null)
+            throw new ArgumentNullException(nameof(image));
+        if (region.Width != image.Width || region.Height != image.Height)
+            throw new ArgumentException("區域和影像的尺寸要相同");
+        string kind = SpotMode(mode);
+        ImageBuffer hat = GraySpot(image, maskSize, kind == "black");
+        byte[]? domain = OwnDomain(image);
+        Region used = region;
+        if (domain != null)
+            used = Intersection(region, RegionFromMask(image.Width, image.Height, domain));
+        if (used.Area == 0)
+            throw new ArgumentException("區域是空的");
+        return (hat, used);
+    }
+
+    static ImageBuffer SquareMorph(ImageBuffer image, int maskSize, bool opening)
+    {
+        if (image == null)
+            throw new ArgumentNullException(nameof(image));
+        if (maskSize < 1 || (maskSize & 1) == 0)
+            throw new ArgumentException("遮罩邊長要是正的奇數");
+        byte[] gray = image.GrayBytes();
+        byte[] first = RectPlane(gray, image.Width, image.Height, maskSize, dilate: !opening);
+        byte[] second = RectPlane(first, image.Width, image.Height, maskSize, dilate: opening);
+        return ImageBuffer.Wrap(image.Width, image.Height, 1, second, image.Domain);
+    }
+
+    static ImageBuffer SquareReconstruct(ImageBuffer image, int maskSize, bool closing)
+    {
+        if (image == null)
+            throw new ArgumentNullException(nameof(image));
+        if (maskSize < 1 || (maskSize & 1) == 0)
+            throw new ArgumentException("遮罩邊長要是正的奇數");
+        byte[] gray = image.GrayBytes();
+        var destination = new byte[gray.Length];
+        if (!NativeCore.TryGrayReconstruct(gray, destination, image.Width, image.Height, maskSize, closing))
+            destination = ReconstructManaged(gray, image.Width, image.Height, maskSize, closing);
+        return ImageBuffer.Wrap(image.Width, image.Height, 1, destination, image.Domain);
+    }
+
+    static byte[] RectPlane(byte[] source, int width, int height, int maskSize, bool dilate)
+    {
+        var native = new byte[source.Length];
+        if (NativeCore.TryGrayRect(source, width, height, maskSize, maskSize, dilate, native))
+            return native;
+        return Filter(source, width, height, maskSize, maskSize, dark: !dilate);
+    }
+
+    static byte[] ReconstructManaged(byte[] source, int width, int height, int maskSize, bool closing)
+    {
+        byte[] current = RectPlane(source, width, height, maskSize, dilate: closing);
+        int limit = width + height;
+        for (int step = 0; step < limit; step++)
+        {
+            byte[] moved = RectPlane(current, width, height, 3, dilate: !closing);
+            var next = new byte[source.Length];
+            bool same = true;
+            for (int i = 0; i < source.Length; i++)
+            {
+                next[i] = closing
+                    ? (moved[i] > source[i] ? moved[i] : source[i])
+                    : (moved[i] < source[i] ? moved[i] : source[i]);
+                if (next[i] != current[i])
+                    same = false;
+            }
+            if (same)
+                return next;
+            current = next;
+        }
+        throw new InvalidOperationException("重建沒有收斂");
     }
 
     static ImageBuffer GraySpot(ImageBuffer image, int maskSize, bool black)

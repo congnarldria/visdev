@@ -104,6 +104,34 @@ VIZION_EXPORT int VIZION_CALL vizion_region_boundary(
     int width, int height, int outer,
     int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
 
+/* 正方形開運算或閉運算後，用 3x3 沿著原圖長回去。size 要是正奇數。closing 非 0 是閉運算重建。 */
+VIZION_EXPORT int VIZION_CALL vizion_gray_reconstruct(
+    const uint8_t* src, uint8_t* dst, int width, int height, int size, int closing);
+
+/* 區域行程裡的灰階取平均。domain 可為 NULL。空的區域回 -1。 */
+VIZION_EXPORT int VIZION_CALL vizion_spot_mean(
+    const uint8_t* hat, int width, int height,
+    const int* rows, const int* columns, const int* lengths, int count,
+    const uint8_t* domain, double* mean);
+
+/* 區域裡最高的灰階。一樣高時留列最小、再來行最小。 */
+VIZION_EXPORT int VIZION_CALL vizion_spot_extreme(
+    const uint8_t* hat, int width, int height,
+    const int* rows, const int* columns, const int* lengths, int count,
+    const uint8_t* domain, int* row, int* column, double* height_out);
+
+/* 區域裡灰階落在下限和上限之間的像素。兩端都含，寫反了會對調。out 傳 NULL 時只回傳段數。 */
+VIZION_EXPORT int VIZION_CALL vizion_spot_band(
+    const uint8_t* hat, int width, int height,
+    const int* rows, const int* columns, const int* lengths, int count,
+    const uint8_t* domain, double low, double high,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 重建比開運算更亮的像素收成行程。domain 可為 NULL。out 傳 NULL 時只回傳段數。 */
+VIZION_EXPORT int VIZION_CALL vizion_opening_gain(
+    const uint8_t* opened, const uint8_t* restored, int width, int height, const uint8_t* domain,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
 VIZION_EXPORT int VIZION_CALL vizion_morph_selftest(void);
 
 /* 平均遮罩至少 1。高斯 Size 是大於等於 3 的奇數。邊界是 REFLECT_101。 */

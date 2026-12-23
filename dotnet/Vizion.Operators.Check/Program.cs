@@ -2047,6 +2047,71 @@ static void MorphNativeCheck()
         throw new InvalidOperationException("白點應留下 50");
     if (Math.Abs(Operators.SpotVolume(new Region(5, 5, new[] { 2 }, new[] { 2 }, new[] { 1 }), ImageBuffer.Gray(5, 5, hatSrc), "white", 3) - 50) > 1e-9)
         throw new InvalidOperationException("亮點總量應是 50");
+    var spotBox = new Region(5, 5, new[] { 1, 2, 3 }, new[] { 1, 1, 1 }, new[] { 3, 3, 3 });
+    var spotImage = ImageBuffer.Gray(5, 5, hatSrc);
+    if (Math.Abs(Operators.SpotMean(spotBox, spotImage, "white", 3) - (50.0 / 9.0)) > 1e-9)
+        throw new InvalidOperationException("亮點平均應是 50/9");
+    var objects = Operators.SpotVolumeObjects(new[] { new Region(5, 5, new[] { 2 }, new[] { 2 }, new[] { 1 }), new Region(5, 5, new[] { 0 }, new[] { 0 }, new[] { 1 }) }, spotImage, "white", 3);
+    if (objects.Length != 2 || Math.Abs(objects[0] - 50) > 1e-9 || Math.Abs(objects[1]) > 1e-9)
+        throw new InvalidOperationException("物件總量應依物件排列");
+    var kept = Operators.SelectSpot(new[] { new Region(5, 5, new[] { 2 }, new[] { 2 }, new[] { 1 }), new Region(5, 5, new[] { 0 }, new[] { 0 }, new[] { 1 }) }, spotImage, 100, 1, "white", 3);
+    if (kept.Length != 1 || kept[0].Area != 1)
+        throw new InvalidOperationException("總量篩選應留下亮點");
+    var peak = Operators.ExtremeSpot(spotBox, spotImage, "white", 3);
+    if (peak.Row != 2 || peak.Column != 2 || Math.Abs(peak.Height - 50) > 1e-9)
+        throw new InvalidOperationException("最亮的小亮點應在中心");
+    SameRegion(Operators.BandSpot(spotBox, spotImage, 40, 50, "white", 3), new Region(5, 5, new[] { 2 }, new[] { 2 }, new[] { 1 }), "亮點範圍");
+    var reconSrc = new byte[16 * 12];
+    for (int row = 4; row <= 8; row++)
+        for (int column = 4; column <= 8; column++)
+            reconSrc[row * 16 + column] = 200;
+    for (int column = 9; column <= 13; column++)
+        reconSrc[6 * 16 + column] = 200;
+    reconSrc[10 * 16 + 14] = 200;
+    var reconImage = ImageBuffer.Gray(16, 12, reconSrc);
+    var openedSq = Operators.GrayOpeningRect(reconImage, 3);
+    var restoredSq = Operators.GrayOpeningReconstruct(reconImage, 3);
+    if (openedSq.Pixels[6 * 16 + 6] != 200 || openedSq.Pixels[6 * 16 + 11] != 0 || openedSq.Pixels[10 * 16 + 14] != 0)
+        throw new InvalidOperationException("正方形開運算應去掉細臂和小點");
+    if (restoredSq.Pixels[6 * 16 + 6] != 200 || restoredSq.Pixels[6 * 16 + 11] != 200 || restoredSq.Pixels[10 * 16 + 14] != 0)
+        throw new InvalidOperationException("開運算重建應長回細臂");
+    SameRegion(Operators.RegionOpeningGain(reconImage, 3), new Region(16, 12, new[] { 6 }, new[] { 9 }, new[] { 5 }), "開運算長回的亮部");
+    var darkSrc = new byte[16 * 12];
+    for (int i = 0; i < darkSrc.Length; i++)
+        darkSrc[i] = 200;
+    for (int row = 4; row <= 8; row++)
+        for (int column = 4; column <= 8; column++)
+            darkSrc[row * 16 + column] = 0;
+    for (int column = 9; column <= 13; column++)
+        darkSrc[6 * 16 + column] = 0;
+    darkSrc[10 * 16 + 14] = 0;
+    var darkImage = ImageBuffer.Gray(16, 12, darkSrc);
+    var closedSq = Operators.GrayClosingRect(darkImage, 3);
+    var closedRestored = Operators.GrayClosingReconstruct(darkImage, 3);
+    if (closedSq.Pixels[6 * 16 + 11] != 200 || closedSq.Pixels[10 * 16 + 14] != 200)
+        throw new InvalidOperationException("正方形閉運算應填上細縫和小洞");
+    if (closedRestored.Pixels[6 * 16 + 11] != 0 || closedRestored.Pixels[10 * 16 + 14] != 200)
+        throw new InvalidOperationException("閉運算重建應長回細縫");
+    try
+    {
+        Operators.GrayOpeningRect(reconImage, 4);
+        throw new InvalidOperationException("偶數遮罩應失敗");
+    }
+    catch (ArgumentException ex) when (ex.Message.Contains("奇數"))
+    {
+    }
+    bool previousSpot = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    var managedOpen = Operators.GrayOpeningRect(reconImage, 3);
+    var managedRestored = Operators.GrayOpeningReconstruct(reconImage, 3);
+    double managedMean = Operators.SpotMean(spotBox, spotImage, "white", 3);
+    NativeCore.UseNative = true;
+    var nativeOpen = Operators.GrayOpeningRect(reconImage, 3);
+    var nativeRestored = Operators.GrayOpeningReconstruct(reconImage, 3);
+    double nativeMean = Operators.SpotMean(spotBox, spotImage, "white", 3);
+    NativeCore.UseNative = previousSpot;
+    if (!managedOpen.Pixels.AsSpan().SequenceEqual(nativeOpen.Pixels) || !managedRestored.Pixels.AsSpan().SequenceEqual(nativeRestored.Pixels) || Math.Abs(managedMean - nativeMean) > 1e-9)
+        throw new InvalidOperationException("開運算、重建和亮點平均和 C# 後備不同");
     var band = new byte[25];
     for (int row = 1; row <= 3; row++)
         for (int column = 0; column < 5; column++)
