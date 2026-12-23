@@ -191,5 +191,11 @@ int main(void)
         return 1;
     }
     printf("灰階雜訊自我檢查通過\n");
+    code = vizion_optical_flow_selftest();
+    if (code != 0) {
+        fprintf(stderr, "光流自我檢查失敗 %d\n", code);
+        return 1;
+    }
+    printf("光流自我檢查通過\n");
     return 0;
 }

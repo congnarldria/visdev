@@ -402,6 +402,14 @@ sealed class ProgramRun
                 Set(args[1], pepper);
                 Image = pepper;
                 return;
+            case "optical_flow_mg":
+                Need(args, 4);
+                double flowScale = args.Length > 4 ? Num(args[4]) : 1;
+                var flow = Operators.OpticalFlowMg(ImageOf(args[0]), ImageOf(args[1]), flowScale);
+                Set(args[2], flow.RowFlow);
+                Set(args[3], flow.ColFlow);
+                Image = flow.ColFlow;
+                return;
             case "pow_image":
                 Need(args, 3);
                 var powered = Operators.PowImage(ImageOf(args[0]), Num(args[2]));

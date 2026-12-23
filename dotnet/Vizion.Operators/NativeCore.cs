@@ -1323,6 +1323,18 @@ public static class NativeCore
         return Call(() => vizion_add_noise_salt_pepper(source, destination, width, height, channels, percent, seed));
     }
 
+    public static bool TryOpticalFlowMg(byte[] first, byte[] second, byte[] rowFlow, byte[] colFlow, int width, int height, double scale)
+    {
+        if (!IsLoaded || !UseNative || width < 1 || height < 1 || !double.IsFinite(scale) || scale <= 0)
+            return false;
+        if (width > int.MaxValue / height)
+            return false;
+        int need = width * height;
+        if (first.Length < need || second.Length < need || rowFlow.Length < need || colFlow.Length < need)
+            return false;
+        return Call(() => vizion_optical_flow_mg(first, second, rowFlow, colFlow, width, height, scale));
+    }
+
     public static bool TryIsotropicDiffusion(byte[] source, byte[] destination, int width, int height, int channels, double sigma, int iterations)
     {
         if (!IsLoaded || !UseNative || width < 1 || height < 1 || channels < 1 || channels > 4)
@@ -2177,6 +2189,9 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_isotropic_diffusion(byte[] source, byte[] destination, int width, int height, int channels, double sigma, int iterations);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_optical_flow_mg(byte[] first, byte[] second, byte[] rowFlow, byte[] colFlow, int width, int height, double scale);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_illuminate(

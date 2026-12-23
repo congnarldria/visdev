@@ -1442,6 +1442,17 @@ VIZION_EXPORT int VIZION_CALL vizion_isotropic_diffusion(
 
 VIZION_EXPORT int VIZION_CALL vizion_gray_noise_selftest(void);
 
+/* Farneback 稠密光流。flow_xy 交錯存放行位移與列位移，單位是像素。 */
+VIZION_EXPORT int VIZION_CALL vizion_farneback_flow(
+    const uint8_t* first, const uint8_t* second, float* flow_xy, int width, int height);
+
+/* 光流收成 8 位元。scale 是一個灰階代表幾像素，必須是有限正數。 */
+VIZION_EXPORT int VIZION_CALL vizion_optical_flow_mg(
+    const uint8_t* first, const uint8_t* second, uint8_t* row_flow, uint8_t* col_flow,
+    int width, int height, double scale);
+
+VIZION_EXPORT int VIZION_CALL vizion_optical_flow_selftest(void);
+
 #ifdef __cplusplus
 }
 #endif
