@@ -2283,6 +2283,360 @@ public static partial class Operators
     public static (double[] Row, double[] Column, double[] Gray) DarkPoint(Region region, ImageBuffer image) =>
         DarkPoint(new[] { region }, image);
 
+    /// <summary>留下物件裡最亮的像素。</summary>
+    /// <remarks>
+    /// 留下物件裡最亮的像素。原理：只留等於這個物件最大灰階的像素。整個物件一樣亮時，就是整個物件。一樣亮的點全部留下，不只是第一點。每個物件各自看。彩色先轉成亮度。
+    /// 用途：把物件裡最亮的像素畫出來。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.peak_region (Region, Image, Peak)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>各物件最亮的像素。</returns>
+    public static Region[] PeakRegion(IReadOnlyList<Region> regions, ImageBuffer image)
+    {
+        byte[] gray = GrayImageBytes(regions, image);
+        var kept = new Region[regions.Count];
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            kept[i] = PeakRegionOne(gray, region, i);
+        }
+        return kept;
+    }
+
+    /// <summary>留下物件裡最亮的像素。</summary>
+    /// <remarks>
+    /// 留下物件裡最亮的像素。原理：一樣亮的點全部留下。
+    /// 用途：把物件裡最亮的像素畫出來。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.peak_region (Region, Image, Peak)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>最亮的像素。</returns>
+    public static Region[] PeakRegion(Region region, ImageBuffer image) =>
+        PeakRegion(new[] { region }, image);
+
+    /// <summary>留下灰階很均勻的物件。</summary>
+    /// <remarks>
+    /// 留下灰階很均勻的物件。原理：每個物件各自看最亮減最暗。差距小於等於 MaxSpan 加 1e-9 才留下。0 是整個物件同一個灰階。留下的是原來的整個物件。MaxSpan 不能是負的。
+    /// 用途：留下灰階幾乎一樣的物件。用法：給物件、影像與最大跨距。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_uniform (Region, Image, Selected, 0)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="maxSpan">最亮和最暗最多差這麼多。</param>
+    /// <returns>灰階夠均勻的原來物件。</returns>
+    public static Region[] SelectUniform(IReadOnlyList<Region> regions, ImageBuffer image, double maxSpan)
+    {
+        byte[] gray = GrayImageBytes(regions, image);
+        var spans = new double[regions.Count];
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            int code = NativeCore.GraySpanNative(gray, region, out double low, out double high);
+            if (code == -99)
+                code = GraySpanManaged(gray, region, out low, out high);
+            if (code == 1)
+                throw new ArgumentException($"第 {i + 1} 個物件是空的");
+            if (code != 0)
+                throw new ArgumentException("無法計算灰階跨距");
+            spans[i] = high - low;
+        }
+        if (maxSpan < 0)
+            throw new ArgumentException("MaxSpan 不能是負的");
+        var kept = new List<Region>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            if (spans[i] <= maxSpan + 1e-9)
+                kept.Add(regions[i]);
+        }
+        return kept.ToArray();
+    }
+
+    /// <summary>留下灰階很均勻的物件。</summary>
+    /// <remarks>
+    /// 留下灰階很均勻的物件。原理：0 是整個物件同一個灰階。
+    /// 用途：留下灰階幾乎一樣的物件。用法：給物件、影像與最大跨距。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_uniform (Region, Image, Selected, 0)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="maxSpan">最大跨距。</param>
+    /// <returns>符合條件的物件。</returns>
+    public static Region[] SelectUniform(Region region, ImageBuffer image, double maxSpan) =>
+        SelectUniform(new[] { region }, image, maxSpan);
+
+    /// <summary>物件主要是哪個灰階。</summary>
+    /// <remarks>
+    /// 物件主要是哪個灰階。原理：數出現最多次的灰階，不是最亮的那一點。兩種灰階一樣多時，留較暗的那個。彩色先轉成亮度。
+    /// 用途：看物件主要落在哪個灰階。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.gray_mode (Region, Image, Gray)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件出現最多次的灰階。</returns>
+    public static double[] GrayMode(IReadOnlyList<Region> regions, ImageBuffer image) =>
+        ModeSet(regions, image).Mode;
+
+    /// <summary>物件主要是哪個灰階。</summary>
+    /// <remarks>
+    /// 物件主要是哪個灰階。原理：一樣多時留較暗的。
+    /// 用途：看物件主要落在哪個灰階。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.gray_mode (Region, Image, Gray)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>出現最多次的灰階。</returns>
+    public static double[] GrayMode(Region region, ImageBuffer image) =>
+        GrayMode(new[] { region }, image);
+
+    /// <summary>主要灰階佔了幾個像素。</summary>
+    /// <remarks>
+    /// 主要灰階佔了幾個像素。原理：和 gray_mode 是同一種灰階。一個結果也是 tuple。
+    /// 用途：看主要灰階有幾個像素。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.mode_count (Region, Image, Count)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件主要灰階的像素數。</returns>
+    public static double[] ModeCount(IReadOnlyList<Region> regions, ImageBuffer image) =>
+        ModeSet(regions, image).Count;
+
+    /// <summary>主要灰階佔了幾個像素。</summary>
+    /// <remarks>
+    /// 主要灰階佔了幾個像素。原理：和 gray_mode 是同一種灰階。
+    /// 用途：看主要灰階有幾個像素。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.mode_count (Region, Image, Count)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>主要灰階的像素數。</returns>
+    public static double[] ModeCount(Region region, ImageBuffer image) =>
+        ModeCount(new[] { region }, image);
+
+    /// <summary>主要灰階佔物件多少。</summary>
+    /// <remarks>
+    /// 主要灰階佔物件多少。原理：主要個數除以物件自己的像素。1 是整個物件同一個灰階。
+    /// 用途：看主要灰階佔物件的比例。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.mode_ratio (Region, Image, Ratio)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件主要灰階的比例。</returns>
+    public static double[] ModeRatio(IReadOnlyList<Region> regions, ImageBuffer image) =>
+        ModeSet(regions, image).Ratio;
+
+    /// <summary>主要灰階佔物件多少。</summary>
+    /// <remarks>
+    /// 主要灰階佔物件多少。原理：分母是物件自己的像素。
+    /// 用途：看主要灰階佔物件的比例。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.mode_ratio (Region, Image, Ratio)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>主要灰階的比例。</returns>
+    public static double[] ModeRatio(Region region, ImageBuffer image) =>
+        ModeRatio(new[] { region }, image);
+
+    /// <summary>第二多的是哪個灰階。</summary>
+    /// <remarks>
+    /// 第二多的是哪個灰階。原理：比的是個數，不是灰階的大小。一樣多時留較暗的。只有一種灰階時，個數是 0，灰階仍回傳那一個，才不會和黑色搞混。
+    /// 用途：看物件第二常見的灰階。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.second_mode (Region, Image, Gray, Count)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件次眾數的灰階與個數。</returns>
+    public static (double[] Gray, double[] Count) SecondMode(IReadOnlyList<Region> regions, ImageBuffer image)
+    {
+        ModeFacts facts = ModeSet(regions, image);
+        return (facts.Second, facts.SecondCount);
+    }
+
+    /// <summary>第二多的是哪個灰階。</summary>
+    /// <remarks>
+    /// 第二多的是哪個灰階。原理：只有一種灰階時個數是 0。
+    /// 用途：看物件第二常見的灰階。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.second_mode (Region, Image, Gray, Count)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>次眾數的灰階與個數。</returns>
+    public static (double[] Gray, double[] Count) SecondMode(Region region, ImageBuffer image) =>
+        SecondMode(new[] { region }, image);
+
+    /// <summary>兩種主要灰階差多少。</summary>
+    /// <remarks>
+    /// 兩種主要灰階差多少。原理：第二種灰階減主要灰階。正的表示第二種比較亮。只有一種灰階時是 0。
+    /// 用途：看兩種主要灰階差多少。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.mode_gap (Region, Image, Gap)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件的灰階差。</returns>
+    public static double[] ModeGap(IReadOnlyList<Region> regions, ImageBuffer image) =>
+        ModeSet(regions, image).Gap;
+
+    /// <summary>兩種主要灰階差多少。</summary>
+    /// <remarks>
+    /// 兩種主要灰階差多少。原理：只有一種灰階時是 0。
+    /// 用途：看兩種主要灰階差多少。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.mode_gap (Region, Image, Gap)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>灰階差。</returns>
+    public static double[] ModeGap(Region region, ImageBuffer image) =>
+        ModeGap(new[] { region }, image);
+
+    /// <summary>留下主要灰階的像素。</summary>
+    /// <remarks>
+    /// 留下主要灰階的像素。原理：等於 gray_mode 的那些像素。兩種一樣多時，留較暗的那一種。整個物件同一個灰階時，就是整個物件。
+    /// 用途：把主要灰階的像素畫出來。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.mode_region (Region, Image, Main)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>各物件主要灰階的像素。</returns>
+    public static Region[] ModeRegion(IReadOnlyList<Region> regions, ImageBuffer image)
+    {
+        byte[] gray = GrayImageBytes(regions, image);
+        var kept = new Region[regions.Count];
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            kept[i] = ModeRegionOne(gray, region, i);
+        }
+        return kept;
+    }
+
+    /// <summary>留下主要灰階的像素。</summary>
+    /// <remarks>
+    /// 留下主要灰階的像素。原理：兩種一樣多時留較暗的那一種。
+    /// 用途：把主要灰階的像素畫出來。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.mode_region (Region, Image, Main)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>主要灰階的像素。</returns>
+    public static Region[] ModeRegion(Region region, ImageBuffer image) =>
+        ModeRegion(new[] { region }, image);
+
+    /// <summary>留下主要灰階在這個範圍的物件。</summary>
+    /// <remarks>
+    /// 留下主要灰階在這個範圍的物件。原理：看的是出現最多次的灰階，不是平均，也不是最亮。下限和上限含在內，寫反了會自動對調。留下的是原來的整個物件。
+    /// 用途：留下主要灰階落在指定範圍的物件。用法：給物件、影像與灰階下限、上限。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_mode (Region, Image, Selected, 150, 255)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="low">灰階下限，含。</param>
+    /// <param name="high">灰階上限，含。</param>
+    /// <returns>主要灰階落在範圍裡的原來物件。</returns>
+    public static Region[] SelectMode(IReadOnlyList<Region> regions, ImageBuffer image, double low, double high)
+    {
+        double[] mode = GrayMode(regions, image);
+        BandOrder(ref low, ref high);
+        var kept = new List<Region>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            if (mode[i] >= low && mode[i] <= high)
+                kept.Add(regions[i]);
+        }
+        return kept.ToArray();
+    }
+
+    /// <summary>留下主要灰階在這個範圍的物件。</summary>
+    /// <remarks>
+    /// 留下主要灰階在這個範圍的物件。原理：上下限含在內，寫反了會對調。
+    /// 用途：留下主要灰階落在指定範圍的物件。用法：給物件、影像與灰階下限、上限。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_mode (Region, Image, Selected, 150, 255)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="low">灰階下限，含。</param>
+    /// <param name="high">灰階上限，含。</param>
+    /// <returns>符合條件的物件。</returns>
+    public static Region[] SelectMode(Region region, ImageBuffer image, double low, double high) =>
+        SelectMode(new[] { region }, image, low, high);
+
+    /// <summary>留下灰階混在一起的物件。</summary>
+    /// <remarks>
+    /// 留下灰階混在一起的物件。原理：第二多的灰階個數加上 1e-9 仍達到 MinCount 才留下。1 表示只要有第二種就算。0 會全部留下。整個物件同一個灰階時不會留下。留下的是原來的整個物件。MinCount 不能是負的。
+    /// 用途：留下有兩種主要灰階的物件。用法：給物件、影像與最少個數。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_mixed (Region, Image, Selected, 1)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="minCount">第二種至少要有幾個像素。</param>
+    /// <returns>灰階混在一起的原來物件。</returns>
+    public static Region[] SelectMixed(IReadOnlyList<Region> regions, ImageBuffer image, double minCount)
+    {
+        double[] second = SecondMode(regions, image).Count;
+        if (minCount < 0)
+            throw new ArgumentException("MinCount 不能是負的");
+        var kept = new List<Region>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            if (second[i] + 1e-9 >= minCount)
+                kept.Add(regions[i]);
+        }
+        return kept.ToArray();
+    }
+
+    /// <summary>留下灰階混在一起的物件。</summary>
+    /// <remarks>
+    /// 留下灰階混在一起的物件。原理：整個物件同一個灰階時不會留下。
+    /// 用途：留下有兩種主要灰階的物件。用法：給物件、影像與最少個數。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_mixed (Region, Image, Selected, 1)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="minCount">最少個數。</param>
+    /// <returns>符合條件的物件。</returns>
+    public static Region[] SelectMixed(Region region, ImageBuffer image, double minCount) =>
+        SelectMixed(new[] { region }, image, minCount);
+
     static Region[] GrayHalfSet(IReadOnlyList<Region> regions, ImageBuffer image, bool dark)
     {
         byte[] gray = GrayImageBytes(regions, image);
@@ -2499,6 +2853,91 @@ public static partial class Operators
         return (rows, columns, values);
     }
 
+    static Region PeakRegionOne(byte[] gray, Region region, int index)
+    {
+        int capacity = region.Width * region.Height;
+        var rows = new int[capacity];
+        var columns = new int[capacity];
+        var lengths = new int[capacity];
+        int code = NativeCore.PeakRegionNative(gray, region, rows, columns, lengths, out int count);
+        Region peak;
+        if (code == -99)
+            code = PeakRegionManaged(gray, region, out peak);
+        else if (code == 0 && count > 0)
+        {
+            Array.Resize(ref rows, count);
+            Array.Resize(ref columns, count);
+            Array.Resize(ref lengths, count);
+            peak = new Region(region.Width, region.Height, rows, columns, lengths);
+        }
+        else
+            peak = new Region(region.Width, region.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (code == 1)
+            throw new ArgumentException($"第 {index + 1} 個物件是空的");
+        if (code != 0)
+            throw new ArgumentException("無法取出最亮像素");
+        return peak;
+    }
+
+    static Region ModeRegionOne(byte[] gray, Region region, int index)
+    {
+        int capacity = region.Width * region.Height;
+        var rows = new int[capacity];
+        var columns = new int[capacity];
+        var lengths = new int[capacity];
+        int code = NativeCore.ModeRegionNative(gray, region, rows, columns, lengths, out int count);
+        Region main;
+        if (code == -99)
+            code = ModeRegionManaged(gray, region, out main);
+        else if (code == 0 && count > 0)
+        {
+            Array.Resize(ref rows, count);
+            Array.Resize(ref columns, count);
+            Array.Resize(ref lengths, count);
+            main = new Region(region.Width, region.Height, rows, columns, lengths);
+        }
+        else
+            main = new Region(region.Width, region.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (code == 1)
+            throw new ArgumentException($"第 {index + 1} 個物件是空的");
+        if (code != 0)
+            throw new ArgumentException("無法取出主要灰階像素");
+        return main;
+    }
+
+    static ModeFacts ModeSet(IReadOnlyList<Region> regions, ImageBuffer image)
+    {
+        byte[] gray = GrayImageBytes(regions, image);
+        var facts = new ModeFacts
+        {
+            Mode = new double[regions.Count],
+            Count = new double[regions.Count],
+            Ratio = new double[regions.Count],
+            Second = new double[regions.Count],
+            SecondCount = new double[regions.Count],
+            Gap = new double[regions.Count],
+        };
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            int code = NativeCore.GrayModesNative(
+                gray, region, out double mode, out double count, out double second, out double secondCount, out double area);
+            if (code == -99)
+                code = GrayModesManaged(gray, region, out mode, out count, out second, out secondCount, out area);
+            if (code == 1)
+                throw new ArgumentException($"第 {i + 1} 個物件是空的");
+            if (code != 0)
+                throw new ArgumentException("無法計算灰階眾數");
+            facts.Mode[i] = mode;
+            facts.Count[i] = count;
+            facts.Ratio[i] = count / area;
+            facts.Second[i] = second;
+            facts.SecondCount[i] = secondCount;
+            facts.Gap[i] = secondCount == 0 ? 0 : second - mode;
+        }
+        return facts;
+    }
+
     static void ThrowEdgeCode(int code, int index, string fallback, bool spot)
     {
         if (code == 1)
@@ -2538,6 +2977,16 @@ public static partial class Operators
     {
         public double[] Count = Array.Empty<double>();
         public double[] Ratio = Array.Empty<double>();
+    }
+
+    sealed class ModeFacts
+    {
+        public double[] Mode = Array.Empty<double>();
+        public double[] Count = Array.Empty<double>();
+        public double[] Ratio = Array.Empty<double>();
+        public double[] Second = Array.Empty<double>();
+        public double[] SecondCount = Array.Empty<double>();
+        public double[] Gap = Array.Empty<double>();
     }
 
     sealed class EdgeSpotFacts

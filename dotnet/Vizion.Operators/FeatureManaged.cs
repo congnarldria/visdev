@@ -2083,6 +2083,126 @@ public static partial class Operators
         return 0;
     }
 
+    static int ObjectHist(byte[] gray, Region region, out byte[] mask, out int[] hist, out int area)
+    {
+        mask = FeatureMask(region);
+        area = 0;
+        GrayHistoManaged(gray, mask, null, out hist, out _);
+        for (int i = 0; i < hist.Length; i++)
+            area += hist[i];
+        return area == 0 ? 1 : 0;
+    }
+
+    static void HistSpan(int[] hist, out int low, out int high)
+    {
+        low = 0;
+        high = 0;
+        for (int i = 0; i < 256; i++)
+        {
+            if (hist[i] != 0)
+            {
+                low = i;
+                break;
+            }
+        }
+        for (int i = 255; i >= 0; i--)
+        {
+            if (hist[i] != 0)
+            {
+                high = i;
+                break;
+            }
+        }
+    }
+
+    static void HistModes(int[] hist, out int mode, out int count, out int second, out int secondCount)
+    {
+        mode = 0;
+        for (int i = 1; i < 256; i++)
+        {
+            if (hist[i] > hist[mode])
+                mode = i;
+        }
+        count = hist[mode];
+        second = -1;
+        secondCount = 0;
+        for (int i = 0; i < 256; i++)
+        {
+            if (i == mode)
+                continue;
+            if (hist[i] > secondCount)
+            {
+                secondCount = hist[i];
+                second = i;
+            }
+        }
+        if (secondCount == 0)
+            second = mode;
+    }
+
+    static Region KeepGray(byte[] gray, byte[] mask, int width, int height, int value)
+    {
+        var kept = new byte[mask.Length];
+        for (int i = 0; i < mask.Length; i++)
+        {
+            if (mask[i] != 0 && gray[i] == value)
+                kept[i] = 255;
+        }
+        return RegionFromMask(width, height, kept);
+    }
+
+    static int GraySpanManaged(byte[] gray, Region region, out double low, out double high)
+    {
+        low = 0;
+        high = 0;
+        int code = ObjectHist(gray, region, out _, out int[] hist, out _);
+        if (code != 0)
+            return code;
+        HistSpan(hist, out int lowI, out int highI);
+        low = lowI;
+        high = highI;
+        return 0;
+    }
+
+    static int PeakRegionManaged(byte[] gray, Region region, out Region peak)
+    {
+        peak = new Region(region.Width, region.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        int code = ObjectHist(gray, region, out byte[] mask, out int[] hist, out _);
+        if (code != 0)
+            return code;
+        HistSpan(hist, out _, out int high);
+        peak = KeepGray(gray, mask, region.Width, region.Height, high);
+        return 0;
+    }
+
+    static int GrayModesManaged(
+        byte[] gray, Region region,
+        out double mode, out double count, out double second, out double secondCount, out double area)
+    {
+        mode = count = second = secondCount = area = 0;
+        int code = ObjectHist(gray, region, out _, out int[] hist, out int objectN);
+        if (code != 0)
+            return code;
+        HistModes(hist, out int modeI, out int countI, out int secondI, out int secondN);
+        mode = modeI;
+        count = countI;
+        second = secondI;
+        secondCount = secondN;
+        area = objectN;
+        return 0;
+    }
+
+    static int ModeRegionManaged(byte[] gray, Region region, out Region main)
+    {
+        main = new Region(region.Width, region.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        int code = ObjectHist(gray, region, out byte[] mask, out int[] hist, out _);
+        if (code != 0)
+            return code;
+        HistModes(hist, out int mode, out _, out _, out _);
+        main = KeepGray(gray, mask, region.Width, region.Height, mode);
+        return 0;
+    }
+
     static bool GrayErodePixel(byte[] mask, int width, int height, int y, int x)
     {
         for (int dy = -1; dy <= 1; dy++)

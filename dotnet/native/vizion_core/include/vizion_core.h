@@ -2299,6 +2299,33 @@ VIZION_EXPORT int VIZION_CALL vizion_gray_extreme(
     int width, int height, int bright,
     double* row, double* column, double* value);
 
+/* 物件最小與最大灰階。空物件回 1。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_gray_span(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double* low, double* high);
+
+/* 留下等於物件最大灰階的像素。空物件回 1。 */
+VIZION_EXPORT int VIZION_CALL vizion_peak_region(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* out_count);
+
+/* 眾數與次眾數。同分留較小灰階。只有一種時 second_count 是 0。空物件回 1。 */
+VIZION_EXPORT int VIZION_CALL vizion_gray_modes(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    double* mode, double* mode_count, double* second, double* second_count, double* area);
+
+/* 留下等於眾數的像素。空物件回 1。 */
+VIZION_EXPORT int VIZION_CALL vizion_mode_region(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* out_count);
+
 VIZION_EXPORT int VIZION_CALL vizion_feature_gray_selftest(void);
 
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);

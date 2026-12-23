@@ -7698,8 +7698,9 @@ static void CompareGauge()
     double batch69 = CompareBatch69();
     double batch70 = CompareBatch70();
     double batch71 = CompareBatch71();
+    double batch72 = CompareBatch72();
 
-    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66), batch67), batch68), batch69), batch70), batch71);
+    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66), batch67), batch68), batch69), batch70), batch71), batch72);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
 }
@@ -9848,6 +9849,170 @@ static double CompareBatch71()
     if (worst > 0)
         throw new InvalidOperationException($"第 71 批原生與 C# 差 {worst}");
     Console.WriteLine($"第 71 批原生與 C# 最大差 {worst:0.0e+0}");
+    return worst;
+}
+
+static double CompareBatch72()
+{
+    var bandPixels = new byte[80 * 60];
+    for (int row = 10; row <= 19; row++)
+    {
+        for (int col = 10; col <= 19; col++)
+            bandPixels[row * 80 + col] = 40;
+        for (int col = 20; col <= 29; col++)
+            bandPixels[row * 80 + col] = 180;
+    }
+    for (int row = 30; row <= 39; row++)
+        for (int col = 10; col <= 19; col++)
+            bandPixels[row * 80 + col] = 200;
+    for (int row = 30; row <= 39; row++)
+        for (int col = 40; col <= 59; col++)
+            bandPixels[row * 80 + col] = 20;
+    for (int row = 30; row <= 31; row++)
+        for (int col = 40; col <= 41; col++)
+            bandPixels[row * 80 + col] = 255;
+    ImageBuffer bandPic = ImageBuffer.Gray(80, 60, bandPixels);
+    Region blockA = Operators.Union(Operators.Rectangle(bandPic, 10, 10, 19, 19), Operators.Rectangle(bandPic, 10, 20, 19, 29));
+    Region blockB = Operators.Rectangle(bandPic, 30, 10, 39, 19);
+    Region blockC = Operators.Rectangle(bandPic, 30, 40, 39, 59);
+    Region[] bandParts = { blockA, blockB, blockC };
+
+    Region[] peak = Operators.PeakRegion(bandParts, bandPic);
+    if (peak.Length != 3 || peak[0].Area != 100 || peak[2].Area != 4)
+        throw new InvalidOperationException("peak_region 不對");
+    var peakCenter = Operators.AreaCenterOf(peak[2])[0];
+    ExpectGaugeNear("peak_region 列", peakCenter.Row, 30.5, 1e-12);
+    ExpectGaugeNear("peak_region 行", peakCenter.Column, 40.5, 1e-12);
+    Region[] flat = Operators.SelectUniform(bandParts, bandPic, 0);
+    if (flat.Length != 1 || flat[0].Area != 100)
+        throw new InvalidOperationException("select_uniform 不對");
+
+    double[] mode = Operators.GrayMode(bandParts, bandPic);
+    double[] modeCount = Operators.ModeCount(bandParts, bandPic);
+    double[] modeRatio = Operators.ModeRatio(bandParts, bandPic);
+    var second = Operators.SecondMode(bandParts, bandPic);
+    double[] gap = Operators.ModeGap(bandParts, bandPic);
+    if (mode[0] != 40 || mode[1] != 200 || mode[2] != 20)
+        throw new InvalidOperationException("gray_mode 不對");
+    if (modeCount[0] != 100 || modeCount[1] != 100 || modeCount[2] != 196)
+        throw new InvalidOperationException("mode_count 不對");
+    ExpectGaugeNear("mode_ratio 半邊", modeRatio[0], 0.5, 1e-12);
+    if (modeRatio[1] != 1)
+        throw new InvalidOperationException("mode_ratio 全同應是 1");
+    ExpectGaugeNear("mode_ratio 小點", modeRatio[2], 0.98, 1e-12);
+    if (second.Gray[0] != 180 || second.Gray[1] != 200 || second.Gray[2] != 255)
+        throw new InvalidOperationException("second_mode 灰階不對");
+    if (second.Count[0] != 100 || second.Count[1] != 0 || second.Count[2] != 4)
+        throw new InvalidOperationException("second_mode 個數不對");
+    if (gap[0] != 140 || gap[1] != 0 || gap[2] != 235)
+        throw new InvalidOperationException("mode_gap 不對");
+    Region[] main = Operators.ModeRegion(bandParts, bandPic);
+    if (main.Length != 3 || main[0].Area != 100 || main[2].Area != 196)
+        throw new InvalidOperationException("mode_region 不對");
+    Region[] modeKept = Operators.SelectMode(bandParts, bandPic, 150, 255);
+    Region[] modeSwap = Operators.SelectMode(bandParts, bandPic, 255, 150);
+    if (modeKept.Length != 1 || modeKept[0].Area != 100 || modeSwap.Length != 1)
+        throw new InvalidOperationException("select_mode 不對");
+    Region[] mixed = Operators.SelectMixed(bandParts, bandPic, 10);
+    if (mixed.Length != 1 || mixed[0].Area != 200)
+        throw new InvalidOperationException("select_mixed 不對");
+
+    ImageBuffer flatPic = ImageBuffer.Gray(8, 8, FlatGray(33));
+    Region flatBox = Operators.Rectangle(flatPic, 2, 2, 5, 5);
+    if (Operators.PeakRegion(flatBox, flatPic)[0].Area != 16 || Operators.SelectUniform(flatBox, flatPic, 0).Length != 1)
+        throw new InvalidOperationException("常數物件的峰值與均勻不對");
+    if (Operators.GrayMode(flatBox, flatPic)[0] != 33 || Operators.SecondMode(flatBox, flatPic).Count[0] != 0 || Operators.ModeGap(flatBox, flatPic)[0] != 0)
+        throw new InvalidOperationException("常數物件的眾數不對");
+    if (Operators.SecondMode(flatBox, flatPic).Gray[0] != 33)
+        throw new InvalidOperationException("只有一種灰階時 second_mode 應回傳那一個");
+
+    ImageBuffer pixPic = ImageBuffer.Gray(8, 8, PixelGray(3, 3, 200));
+    Region pix = Operators.Rectangle(pixPic, 3, 3, 3, 3);
+    if (Operators.PeakRegion(pix, pixPic)[0].Area != 1 || Operators.GrayMode(pix, pixPic)[0] != 200)
+        throw new InvalidOperationException("單像素峰值或眾數不對");
+    if (Operators.SecondMode(pix, pixPic).Gray[0] != 200 || Operators.SecondMode(pix, pixPic).Count[0] != 0)
+        throw new InvalidOperationException("單像素 second_mode 不對");
+
+    var tiePixels = new byte[100];
+    for (int row = 2; row <= 5; row++)
+    {
+        for (int col = 2; col <= 5; col++)
+            tiePixels[row * 10 + col] = 10;
+        for (int col = 6; col <= 9; col++)
+            tiePixels[row * 10 + col] = 20;
+    }
+    ImageBuffer tiePic = ImageBuffer.Gray(10, 10, tiePixels);
+    Region tie = Operators.Rectangle(tiePic, 2, 2, 5, 9);
+    if (Operators.GrayMode(tie, tiePic)[0] != 10 || Operators.SecondMode(tie, tiePic).Gray[0] != 20 || Operators.ModeGap(tie, tiePic)[0] != 10)
+        throw new InvalidOperationException("眾數同分應留較暗的");
+    if (Operators.SelectMixed(tie, tiePic, 16).Length != 1 || Operators.SelectMixed(tie, tiePic, 16 + 2e-9).Length != 0)
+        throw new InvalidOperationException("select_mixed 1e-9 不對");
+    if (Operators.SelectMixed(tie, tiePic, 0).Length != 1)
+        throw new InvalidOperationException("select_mixed 0 應全部留下");
+
+    var threePixels = new byte[36];
+    for (int col = 0; col <= 1; col++)
+    {
+        threePixels[0 * 6 + col] = 30;
+        threePixels[1 * 6 + col] = 30;
+        threePixels[0 * 6 + col + 2] = 10;
+        threePixels[1 * 6 + col + 2] = 10;
+        threePixels[0 * 6 + col + 4] = 20;
+        threePixels[1 * 6 + col + 4] = 20;
+    }
+    ImageBuffer threePic = ImageBuffer.Gray(6, 6, threePixels);
+    Region three = Operators.Rectangle(threePic, 0, 0, 1, 5);
+    if (Operators.GrayMode(three, threePic)[0] != 10 || Operators.SecondMode(three, threePic).Gray[0] != 20)
+        throw new InvalidOperationException("三種同分應留較暗再其次");
+
+    var spanPixels = new byte[64];
+    for (int row = 2; row <= 5; row++)
+        for (int col = 2; col <= 5; col++)
+            spanPixels[row * 8 + col] = 40;
+    spanPixels[2 * 8 + 2] = 50;
+    ImageBuffer spanPic = ImageBuffer.Gray(8, 8, spanPixels);
+    Region spanBox = Operators.Rectangle(spanPic, 2, 2, 5, 5);
+    if (Operators.SelectUniform(spanBox, spanPic, 10).Length != 1 || Operators.SelectUniform(spanBox, spanPic, 9).Length != 0)
+        throw new InvalidOperationException("select_uniform 跨距不對");
+    if (Operators.SelectUniform(spanBox, spanPic, 10 + 1e-9).Length != 1)
+        throw new InvalidOperationException("select_uniform 應含 1e-9");
+
+    ExpectGaugeThrow(() => Operators.PeakRegion(Array.Empty<Region>(), bandPic), "空");
+    ExpectGaugeThrow(() => Operators.SelectUniform(Array.Empty<Region>(), bandPic, -1), "空");
+    ExpectGaugeThrow(() => Operators.SelectMixed(Array.Empty<Region>(), bandPic, -1), "空");
+    ExpectGaugeThrow(() => Operators.SelectUniform(bandParts, bandPic, -1), "MaxSpan");
+    ExpectGaugeThrow(() => Operators.SelectMixed(bandParts, bandPic, -1), "MinCount");
+    ExpectGaugeThrow(() => Operators.GrayMode(blockA, ImageBuffer.Gray(20, 10, new byte[200])), "尺寸");
+    ExpectGaugeThrow(() => Operators.PeakRegion(new Region(80, 60, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>()), bandPic), "空");
+
+    double[] nativeMode = mode;
+    double[] nativeCount = modeCount;
+    double[] nativeRatio = modeRatio;
+    double worst = 0;
+    NativeCore.UseNative = false;
+    try
+    {
+        worst = Math.Max(worst, FeatureDiff(nativeMode, Operators.GrayMode(bandParts, bandPic)));
+        worst = Math.Max(worst, FeatureDiff(nativeCount, Operators.ModeCount(bandParts, bandPic)));
+        worst = Math.Max(worst, FeatureDiff(nativeRatio, Operators.ModeRatio(bandParts, bandPic)));
+        var managedSecond = Operators.SecondMode(bandParts, bandPic);
+        worst = Math.Max(worst, FeatureDiff(second.Gray, managedSecond.Gray));
+        worst = Math.Max(worst, FeatureDiff(second.Count, managedSecond.Count));
+        worst = Math.Max(worst, FeatureDiff(gap, Operators.ModeGap(bandParts, bandPic)));
+        if (Operators.PeakRegion(bandParts, bandPic)[2].Area != 4)
+            throw new InvalidOperationException("C# 後備的峰值面積不同");
+        if (Operators.ModeRegion(bandParts, bandPic)[0].Area != 100)
+            throw new InvalidOperationException("C# 後備的眾數面積不同");
+        if (Operators.SelectUniform(bandParts, bandPic, 0).Length != 1)
+            throw new InvalidOperationException("C# 後備的均勻篩選不同");
+    }
+    finally
+    {
+        NativeCore.UseNative = true;
+    }
+    if (worst > 0)
+        throw new InvalidOperationException($"第 72 批原生與 C# 差 {worst}");
+    Console.WriteLine($"第 72 批原生與 C# 最大差 {worst:0.0e+0}");
     return worst;
 }
 

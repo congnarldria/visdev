@@ -9107,8 +9107,93 @@ public static class NativeCore
         byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height, double low, double high,
         int[] outRows, int[] outColumns, int[] outLengths, int capacity, ref int outCount);
 
+    public static int GraySpanNative(byte[] gray, Region region, out double low, out double high)
+    {
+        low = 0;
+        high = 0;
+        if (!IsLoaded || !UseNative || gray == null || region == null)
+            return -99;
+        try
+        {
+            return vizion_region_gray_span(
+                gray, region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height,
+                ref low, ref high);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    public static int PeakRegionNative(
+        byte[] gray, Region region, int[] outRows, int[] outColumns, int[] outLengths, out int outCount)
+    {
+        outCount = 0;
+        if (!IsLoaded || !UseNative || gray == null || region == null || outRows == null || outColumns == null || outLengths == null)
+            return -99;
+        try
+        {
+            return vizion_peak_region(
+                gray, region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height,
+                outRows, outColumns, outLengths, outRows.Length, ref outCount);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    public static int GrayModesNative(
+        byte[] gray, Region region,
+        out double mode, out double count, out double second, out double secondCount, out double area)
+    {
+        mode = count = second = secondCount = area = 0;
+        if (!IsLoaded || !UseNative || gray == null || region == null)
+            return -99;
+        try
+        {
+            return vizion_gray_modes(
+                gray, region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height,
+                ref mode, ref count, ref second, ref secondCount, ref area);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    public static int ModeRegionNative(
+        byte[] gray, Region region, int[] outRows, int[] outColumns, int[] outLengths, out int outCount)
+    {
+        outCount = 0;
+        if (!IsLoaded || !UseNative || gray == null || region == null || outRows == null || outColumns == null || outLengths == null)
+            return -99;
+        try
+        {
+            return vizion_mode_region(
+                gray, region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height,
+                outRows, outColumns, outLengths, outRows.Length, ref outCount);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_gray_extreme(
         byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height, int bright,
         ref double row, ref double column, ref double value);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_gray_span(
+        byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height,
+        ref double low, ref double high);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_peak_region(
+        byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height,
+        int[] outRows, int[] outColumns, int[] outLengths, int capacity, ref int outCount);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gray_modes(
+        byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height,
+        ref double mode, ref double modeCount, ref double second, ref double secondCount, ref double area);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_mode_region(
+        byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height,
+        int[] outRows, int[] outColumns, int[] outLengths, int capacity, ref int outCount);
 }

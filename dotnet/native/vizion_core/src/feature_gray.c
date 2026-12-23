@@ -6,8 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* 第 69–71 批：亮度重心偏移、半邊切開、內外圈灰階、最弱邊緣點、弱點、頻帶與亮暗極值。
-   加權矩、3×3 形態學與逐點掃描走純量，對齊 Python／OpenCV 的逐點次序與預設邊界。
+/* 第 69–72 批：亮度重心偏移、半邊切開、內外圈灰階、最弱邊緣點、弱點、頻帶、亮暗極值、峰值與眾數。
+   加權矩、3×3 形態學、逐點掃描與 256 格直方圖走純量，對齊 Python／OpenCV 的逐點次序與預設邊界。
    x86 由 CMake 加上 -msse2 -mfpmath=sse，避免 x87 擴展精度把重心算歪。 */
 
 enum {
@@ -835,6 +835,236 @@ int vizion_gray_extreme(
     return 0;
 }
 
+static int object_hist(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, uint8_t* mask, int* hist, int* area)
+{
+    double relative[256];
+    int index;
+    int total = 0;
+    if (!gray || !mask || !hist || !area || !canvas_ok(width, height) || !runs_ok(rows, columns, lengths, count))
+        return -1;
+    fill_mask(mask, width, height, rows, columns, lengths, count);
+    if (vizion_gray_histo(gray, mask, 0, width, height, hist, relative) != 0)
+        return -1;
+    for (index = 0; index < 256; index++)
+        total += hist[index];
+    if (total == 0)
+        return 1;
+    *area = total;
+    return 0;
+}
+
+static void hist_span(const int* hist, int* low, int* high)
+{
+    int index;
+    *low = 0;
+    *high = 0;
+    for (index = 0; index < 256; index++) {
+        if (hist[index]) {
+            *low = index;
+            break;
+        }
+    }
+    for (index = 255; index >= 0; index--) {
+        if (hist[index]) {
+            *high = index;
+            break;
+        }
+    }
+}
+
+static void hist_modes(const int* hist, int* mode, int* count, int* second, int* second_count)
+{
+    int index;
+    int best = 0;
+    int next = -1;
+    int next_n = 0;
+    for (index = 1; index < 256; index++) {
+        if (hist[index] > hist[best])
+            best = index;
+    }
+    *mode = best;
+    *count = hist[best];
+    for (index = 0; index < 256; index++) {
+        if (index == best)
+            continue;
+        if (hist[index] > next_n) {
+            next_n = hist[index];
+            next = index;
+        }
+    }
+    if (next_n == 0) {
+        *second = best;
+        *second_count = 0;
+    } else {
+        *second = next;
+        *second_count = next_n;
+    }
+}
+
+static int keep_gray(
+    const uint8_t* gray, const uint8_t* mask, int width, int height, int value,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* out_count)
+{
+    uint8_t* kept;
+    int y;
+    int x;
+    int code;
+    kept = (uint8_t*)malloc((size_t)width * (size_t)height);
+    if (!kept)
+        return -1;
+    memset(kept, 0, (size_t)width * (size_t)height);
+    for (y = 0; y < height; y++) {
+        for (x = 0; x < width; x++) {
+            size_t at = (size_t)y * (size_t)width + (size_t)x;
+            if (mask[at] && gray[at] == (uint8_t)value)
+                kept[at] = 255;
+        }
+    }
+    code = mask_to_runs(kept, width, height, out_rows, out_columns, out_lengths, capacity, out_count);
+    free(kept);
+    return code;
+}
+
+/* 物件最小與最大灰階。空物件回 1。直方圖走既有 256 格純量統計。 */
+int vizion_region_gray_span(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double* low, double* high)
+{
+    uint8_t* mask = 0;
+    int hist[256];
+    int area = 0;
+    int low_i = 0;
+    int high_i = 0;
+    int code;
+    if (!low || !high)
+        return -1;
+    *low = 0.0;
+    *high = 0.0;
+    if (!canvas_ok(width, height))
+        return -1;
+    mask = (uint8_t*)malloc((size_t)width * (size_t)height);
+    if (!mask)
+        return -1;
+    code = object_hist(gray, rows, columns, lengths, count, width, height, mask, hist, &area);
+    free(mask);
+    if (code != 0)
+        return code;
+    hist_span(hist, &low_i, &high_i);
+    *low = (double)low_i;
+    *high = (double)high_i;
+    return 0;
+}
+
+/* 留下等於物件最大灰階的像素。一樣亮的點全部留下。空物件回 1。 */
+int vizion_peak_region(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* out_count)
+{
+    uint8_t* mask = 0;
+    int hist[256];
+    int area = 0;
+    int low_i = 0;
+    int high_i = 0;
+    int code;
+    if (!out_count)
+        return -1;
+    *out_count = 0;
+    if (!canvas_ok(width, height))
+        return -1;
+    mask = (uint8_t*)malloc((size_t)width * (size_t)height);
+    if (!mask)
+        return -1;
+    code = object_hist(gray, rows, columns, lengths, count, width, height, mask, hist, &area);
+    if (code != 0) {
+        free(mask);
+        return code;
+    }
+    hist_span(hist, &low_i, &high_i);
+    code = keep_gray(gray, mask, width, height, high_i, out_rows, out_columns, out_lengths, capacity, out_count);
+    free(mask);
+    return code;
+}
+
+/* 眾數與次眾數。同分留較小灰階。只有一種時 second=mode、second_count=0。空物件回 1。 */
+int vizion_gray_modes(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    double* mode, double* mode_count, double* second, double* second_count, double* area)
+{
+    uint8_t* mask = 0;
+    int hist[256];
+    int object_n = 0;
+    int mode_i = 0;
+    int count_i = 0;
+    int second_i = 0;
+    int second_n = 0;
+    int code;
+    if (!mode || !mode_count || !second || !second_count || !area)
+        return -1;
+    *mode = 0.0;
+    *mode_count = 0.0;
+    *second = 0.0;
+    *second_count = 0.0;
+    *area = 0.0;
+    if (!canvas_ok(width, height))
+        return -1;
+    mask = (uint8_t*)malloc((size_t)width * (size_t)height);
+    if (!mask)
+        return -1;
+    code = object_hist(gray, rows, columns, lengths, count, width, height, mask, hist, &object_n);
+    free(mask);
+    if (code != 0)
+        return code;
+    hist_modes(hist, &mode_i, &count_i, &second_i, &second_n);
+    *mode = (double)mode_i;
+    *mode_count = (double)count_i;
+    *second = (double)second_i;
+    *second_count = (double)second_n;
+    *area = (double)object_n;
+    return 0;
+}
+
+/* 留下等於眾數的像素。同分留較暗的那一種。空物件回 1。 */
+int vizion_mode_region(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* out_count)
+{
+    uint8_t* mask = 0;
+    int hist[256];
+    int area = 0;
+    int mode_i = 0;
+    int count_i = 0;
+    int second_i = 0;
+    int second_n = 0;
+    int code;
+    if (!out_count)
+        return -1;
+    *out_count = 0;
+    if (!canvas_ok(width, height))
+        return -1;
+    mask = (uint8_t*)malloc((size_t)width * (size_t)height);
+    if (!mask)
+        return -1;
+    code = object_hist(gray, rows, columns, lengths, count, width, height, mask, hist, &area);
+    if (code != 0) {
+        free(mask);
+        return code;
+    }
+    hist_modes(hist, &mode_i, &count_i, &second_i, &second_n);
+    code = keep_gray(gray, mask, width, height, mode_i, out_rows, out_columns, out_lengths, capacity, out_count);
+    free(mask);
+    return code;
+}
+
 int vizion_feature_gray_selftest(void)
 {
     uint8_t gray[80 * 60];
@@ -1033,6 +1263,13 @@ int vizion_feature_gray_selftest(void)
             int band_or[32];
             int band_oc[32];
             int band_ol[32];
+            double span_low = 0.0;
+            double span_high = 0.0;
+            double mode = 0.0;
+            double mode_n = 0.0;
+            double second = 0.0;
+            double second_n = 0.0;
+            double mode_area = 0.0;
             memset(band, 0, sizeof(band));
             for (y = 10; y <= 19; y++) {
                 int x;
@@ -1068,6 +1305,26 @@ int vizion_feature_gray_selftest(void)
                 return 44;
             if (vizion_band_count(band, 0, 0, 0, 0, 80, 60, 0.0, 255.0, &hit, &area) != 1)
                 return 45;
+            if (vizion_region_gray_span(band, band_r, band_c, band_l, 10, 80, 60, &span_low, &span_high) != 0)
+                return 46;
+            if (fabs(span_low - 40.0) > 1e-12 || fabs(span_high - 180.0) > 1e-12)
+                return 47;
+            if (vizion_peak_region(band, band_r, band_c, band_l, 10, 80, 60, band_or, band_oc, band_ol, 32, &band_runs) != 0)
+                return 48;
+            if (band_runs != 10 || band_oc[0] != 20 || band_ol[0] != 10)
+                return 49;
+            if (vizion_gray_modes(band, band_r, band_c, band_l, 10, 80, 60, &mode, &mode_n, &second, &second_n, &mode_area) != 0)
+                return 50;
+            if (fabs(mode - 40.0) > 1e-12 || fabs(mode_n - 100.0) > 1e-12)
+                return 51;
+            if (fabs(second - 180.0) > 1e-12 || fabs(second_n - 100.0) > 1e-12 || fabs(mode_area - 200.0) > 1e-12)
+                return 52;
+            if (vizion_mode_region(band, band_r, band_c, band_l, 10, 80, 60, band_or, band_oc, band_ol, 32, &band_runs) != 0)
+                return 53;
+            if (band_runs != 10 || band_oc[0] != 10 || band_ol[0] != 10)
+                return 54;
+            if (vizion_gray_modes(band, 0, 0, 0, 0, 80, 60, &mode, &mode_n, &second, &second_n, &mode_area) != 1)
+                return 55;
         }
     }
     return 0;

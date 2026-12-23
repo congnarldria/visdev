@@ -4480,6 +4480,78 @@ sealed class ProgramRun
                 Set(args[4], dark.Gray);
                 return;
             }
+            case "peak_region":
+            {
+                Need(args, 3);
+                Region[] peak = Operators.PeakRegion(RegionsOf(args[0]), ImageOf(args[1]));
+                Set(args[2], peak);
+                Show(peak);
+                return;
+            }
+            case "select_uniform":
+            {
+                string[] filled = FillGauge(args, 3, 4, 1, "0");
+                Region[] uniform = Operators.SelectUniform(RegionsOf(filled[0]), ImageOf(filled[1]), Num(filled[3]));
+                Set(filled[2], uniform);
+                Show(uniform);
+                return;
+            }
+            case "gray_mode":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.GrayMode(RegionsOf(args[0]), ImageOf(args[1])));
+                return;
+            }
+            case "mode_count":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.ModeCount(RegionsOf(args[0]), ImageOf(args[1])));
+                return;
+            }
+            case "mode_ratio":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.ModeRatio(RegionsOf(args[0]), ImageOf(args[1])));
+                return;
+            }
+            case "second_mode":
+            {
+                Need(args, 4);
+                var second = Operators.SecondMode(RegionsOf(args[0]), ImageOf(args[1]));
+                Set(args[2], second.Gray);
+                Set(args[3], second.Count);
+                return;
+            }
+            case "mode_gap":
+            {
+                Need(args, 3);
+                Set(args[2], Operators.ModeGap(RegionsOf(args[0]), ImageOf(args[1])));
+                return;
+            }
+            case "mode_region":
+            {
+                Need(args, 3);
+                Region[] main = Operators.ModeRegion(RegionsOf(args[0]), ImageOf(args[1]));
+                Set(args[2], main);
+                Show(main);
+                return;
+            }
+            case "select_mode":
+            {
+                Need(args, 5);
+                Region[] modeKept = Operators.SelectMode(RegionsOf(args[0]), ImageOf(args[1]), Num(args[3]), Num(args[4]));
+                Set(args[2], modeKept);
+                Show(modeKept);
+                return;
+            }
+            case "select_mixed":
+            {
+                string[] filled = FillGauge(args, 3, 4, 1, "1");
+                Region[] mixed = Operators.SelectMixed(RegionsOf(filled[0]), ImageOf(filled[1]), Num(filled[3]));
+                Set(filled[2], mixed);
+                Show(mixed);
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }
