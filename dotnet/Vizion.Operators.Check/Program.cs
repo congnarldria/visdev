@@ -669,6 +669,7 @@ static void SelfTest()
     CompareRegionOverlap();
     CompareRegionDistance();
     CompareRegionSide();
+    CompareRegionPartition();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2217,6 +2218,7 @@ static void MorphNativeCheck()
     CompareRegionOverlap();
     CompareRegionDistance();
     CompareRegionSide();
+    CompareRegionPartition();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -3246,6 +3248,149 @@ static void CompareRegionSide()
     {
         Operators.SelectSide(refer, parts, "right");
         throw new InvalidOperationException("第一組只有一個物件時不應拿來篩選多個對照");
+    }
+    catch (ArgumentException)
+    {
+    }
+}
+
+static void CompareRegionPartition()
+{
+    var left = SplitRect(80, 60, 10, 10, 19, 19);
+    var right = SplitRect(80, 60, 10, 30, 19, 39);
+    var strip = SplitRect(80, 60, 0, 20, 59, 29);
+    var empty = new Region(80, 60, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var sameA = SplitRect(20, 10, 0, 0, 9, 9);
+    var sameB = SplitRect(20, 10, 0, 0, 9, 9);
+    var dotA = new Region(80, 60, new[] { 40 }, new[] { 10 }, new[] { 1 });
+    var dotB = new Region(80, 60, new[] { 40 }, new[] { 12 }, new[] { 1 });
+    var single = SplitRect(8, 6, 1, 1, 2, 2);
+    Region[] parts = { left, right };
+    Region[] overlap = { sameA, sameB };
+    Region[] dots = { dotA, dotB };
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    Region[] managedGrown = Operators.PartitionNearest(parts, "city-block");
+    double[] managedArea = Operators.PartitionArea(parts, "city-block");
+    ImageBuffer managedLabel = Operators.PartitionLabel(parts, "city-block");
+    double[] managedOwn = Operators.OwnerIndex(parts, new[] { 14.0, 14.0 }, new[] { 24.0, 25.0 }, "city-block");
+    Region[] managedBorder = Operators.PartitionBorder(parts, "city-block");
+    Region[] managedBig = Operators.SelectTerritory(parts, "large", "city-block");
+    Region[] managedSmall = Operators.SelectTerritory(parts, "small", "city-block");
+    Region[] managedInside = Operators.PartitionDomain(parts, strip, "city-block");
+    Region[] managedTies = Operators.TieRegion(dots, "city-block");
+    NativeCore.UseNative = true;
+    Region[] nativeGrown = Operators.PartitionNearest(parts, "city-block");
+    double[] nativeArea = Operators.PartitionArea(parts, "city-block");
+    ImageBuffer nativeLabel = Operators.PartitionLabel(parts, "city-block");
+    double[] nativeOwn = Operators.OwnerIndex(parts, new[] { 14.0, 14.0 }, new[] { 24.0, 25.0 }, "city-block");
+    Region[] nativeBorder = Operators.PartitionBorder(parts, "city-block");
+    Region[] nativeBig = Operators.SelectTerritory(parts, "large", "city-block");
+    Region[] nativeSmall = Operators.SelectTerritory(parts, "small", "city-block");
+    Region[] nativeInside = Operators.PartitionDomain(parts, strip, "city-block");
+    Region[] nativeTies = Operators.TieRegion(dots, "city-block");
+    NativeCore.UseNative = previous;
+    SameObjects(managedGrown, nativeGrown, "地盤後備");
+    SameObjects(managedBorder, nativeBorder, "地盤交界後備");
+    SameObjects(managedBig, nativeBig, "最大地盤後備");
+    SameObjects(managedSmall, nativeSmall, "最小地盤後備");
+    SameObjects(managedInside, nativeInside, "範圍地盤後備");
+    SameObjects(managedTies, nativeTies, "平手後備");
+    if (!managedArea.SequenceEqual(nativeArea) || !managedOwn.SequenceEqual(nativeOwn) || !managedLabel.Pixels.SequenceEqual(nativeLabel.Pixels))
+        throw new InvalidOperationException("地盤面積、歸屬或標籤和後備不同");
+    if (nativeGrown.Length != 2 || nativeBorder.Length != 2 || nativeInside.Length != 2 || nativeTies.Length != 1)
+        throw new InvalidOperationException("地盤物件數和 Python 不同");
+    if (nativeArea[0] != 1500 || nativeArea[1] != 3300 || nativeGrown[0].Area != 1500 || nativeGrown[1].Area != 3300)
+        throw new InvalidOperationException("地盤面積和 Python 不同");
+    var grownCenter = Operators.AreaCenterOf(nativeGrown);
+    if (Math.Abs(grownCenter[0].Row - 29.5) > 1e-9 || Math.Abs(grownCenter[0].Column - 12) > 1e-9 || Math.Abs(grownCenter[1].Column - 52) > 1e-9)
+        throw new InvalidOperationException("地盤中心和 Python 不同");
+    if (nativeOwn[0] != 1 || nativeOwn[1] != 2)
+        throw new InvalidOperationException("空隙歸屬和 Python 不同");
+    if (Operators.OwnerIndex(parts, new[] { 0.0, 59.0 }, new[] { 0.0, 79.0 }, "city-block")[0] != 1
+        || Operators.OwnerIndex(parts, new[] { 0.0, 59.0 }, new[] { 0.0, 79.0 }, "city-block")[1] != 2)
+        throw new InvalidOperationException("角落歸屬和 Python 不同");
+    if (nativeBorder[0].Area != 60 || nativeBorder[1].Area != 60)
+        throw new InvalidOperationException("地盤交界和 Python 不同");
+    var borderCenter = Operators.AreaCenterOf(nativeBorder);
+    if (Math.Abs(borderCenter[0].Column - 24) > 1e-9 || Math.Abs(borderCenter[1].Column - 25) > 1e-9)
+        throw new InvalidOperationException("地盤交界位置和 Python 不同");
+    if (nativeBig[0].Area != 3300 || nativeSmall[0].Area != 1500)
+        throw new InvalidOperationException("最大或最小地盤和 Python 不同");
+    if (nativeInside[0].Area != 300 || nativeInside[1].Area != 300)
+        throw new InvalidOperationException("範圍地盤和 Python 不同");
+    if (nativeLabel.Pixels[14 * 80 + 24] != 1 || nativeLabel.Pixels[14 * 80 + 25] != 2)
+        throw new InvalidOperationException("地盤標籤和 Python 不同");
+    if (nativeTies[0].Area != 60 || nativeTies[0].Columns[0] != 11)
+        throw new InvalidOperationException("平手像素和 Python 不同");
+    double[] overlapArea = Operators.PartitionArea(overlap, "city-block");
+    if (overlapArea[0] != 200 || overlapArea[1] != 0 || Operators.PartitionNearest(overlap, "city-block").Length != 1)
+        throw new InvalidOperationException("重疊物件應把地盤都給前面的物件");
+    if (Operators.PartitionArea(single, "chessboard")[0] != 48 || Operators.PartitionBorder(single, "chessboard").Length != 0
+        || Operators.TieRegion(single, "chessboard").Length != 0)
+        throw new InvalidOperationException("單一物件應分到整張影像，而且沒有交界或平手");
+    if (Operators.OwnerIndex(single, new[] { 1.5 }, new[] { 1.5 }, "chessboard")[0] != 1)
+        throw new InvalidOperationException("座標應先四捨五入再查歸屬");
+    var euclidA = new Region(8, 8, new[] { 1 }, new[] { 1 }, new[] { 1 });
+    var euclidB = new Region(8, 8, new[] { 4 }, new[] { 5 }, new[] { 1 });
+    double[] euclidArea = Operators.PartitionArea(new[] { euclidA, euclidB }, "euclidean");
+    if (euclidArea[0] != 22 || euclidArea[1] != 42)
+        throw new InvalidOperationException("斜向單點的歐氏地盤和 OpenCV 5 不同");
+    try
+    {
+        Operators.PartitionNearest(empty, "city-block");
+        throw new InvalidOperationException("空區域應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.PartitionNearest(parts, "diagonal");
+        throw new InvalidOperationException("無效 Metric 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectTerritory(parts, "middle", "city-block");
+        throw new InvalidOperationException("無效 Which 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.OwnerIndex(parts, new[] { 60.0 }, new[] { 0.0 }, "city-block");
+        throw new InvalidOperationException("越界的點應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.OwnerIndex(parts, new[] { 14.0 }, new[] { 24.0, 25.0 }, "city-block");
+        throw new InvalidOperationException("列和行長度不同應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.PartitionDomain(parts, empty, "city-block");
+        throw new InvalidOperationException("空範圍應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        var many = new Region[256];
+        for (int i = 0; i < many.Length; i++)
+            many[i] = new Region(16, 16, new[] { i / 16 }, new[] { i % 16 }, new[] { 1 });
+        Operators.PartitionLabel(many, "chessboard");
+        throw new InvalidOperationException("超過 255 個物件不應編成標籤");
     }
     catch (ArgumentException)
     {

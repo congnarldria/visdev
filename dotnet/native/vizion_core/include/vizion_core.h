@@ -461,6 +461,57 @@ VIZION_EXPORT int VIZION_CALL vizion_gap_width(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_side_selftest(void);
 
+/* 每個像素分給最近的物件。距離相同時算排前面的物件。範圍外是 -1。domain_count 小於 0 表示整張影像。 */
+VIZION_EXPORT int VIZION_CALL vizion_partition_owner(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, int metric,
+    const int* domain_rows, const int* domain_columns, const int* domain_lengths, int domain_count,
+    int* owner);
+
+/* 每個物件分到的像素數。沒分到是 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_partition_area(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, int metric, double* areas);
+
+/* 把地盤畫成標籤影像。1 是第一個物件。超過 255 個物件會失敗。 */
+VIZION_EXPORT int VIZION_CALL vizion_partition_label(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, int metric, uint8_t* labels);
+
+/* 這個點分給第幾個物件。編號從 1 開始。 */
+VIZION_EXPORT int VIZION_CALL vizion_owner_index(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, int metric, int row, int column, int* index);
+
+/* 留下指定物件的地盤。沒分到時行程數是 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_partition_piece(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, int metric,
+    const int* domain_rows, const int* domain_columns, const int* domain_lengths, int domain_count,
+    int object,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 留下指定物件地盤交界的那一層像素。 */
+VIZION_EXPORT int VIZION_CALL vizion_partition_border_piece(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, int metric, int object,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 留下兩個以上物件一樣近的像素。 */
+VIZION_EXPORT int VIZION_CALL vizion_tie_region(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, int metric,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_partition_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */

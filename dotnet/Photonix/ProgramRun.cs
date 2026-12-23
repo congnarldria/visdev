@@ -2114,6 +2114,50 @@ sealed class ProgramRun
                 Need(args, 4);
                 Set(args[3], Operators.GapWidth(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[2])));
                 return;
+            case "partition_nearest":
+                Need(args, 3);
+                Region[] grown = Operators.PartitionNearest(RegionsOf(args[0]), Word(args[2]));
+                Set(args[1], grown);
+                Show(grown);
+                return;
+            case "partition_area":
+                Need(args, 3);
+                Set(args[2], Operators.PartitionArea(RegionsOf(args[0]), Word(args[1])));
+                return;
+            case "partition_label":
+                Need(args, 3);
+                var territoryLabel = Operators.PartitionLabel(RegionsOf(args[0]), Word(args[2]));
+                Set(args[1], territoryLabel);
+                Image = territoryLabel;
+                return;
+            case "owner_index":
+                Need(args, 5);
+                Set(args[4], Operators.OwnerIndex(RegionsOf(args[0]), NumList(args[1]), NumList(args[2]), Word(args[3])));
+                return;
+            case "partition_border":
+                Need(args, 3);
+                Region[] territoryBorder = Operators.PartitionBorder(RegionsOf(args[0]), Word(args[2]));
+                Set(args[1], territoryBorder);
+                Show(territoryBorder);
+                return;
+            case "select_territory":
+                Need(args, 4);
+                Region[] territoryKept = Operators.SelectTerritory(RegionsOf(args[0]), Word(args[2]), Word(args[3]));
+                Set(args[1], territoryKept);
+                Show(territoryKept);
+                return;
+            case "partition_domain":
+                Need(args, 4);
+                Region[] inside = Operators.PartitionDomain(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[3]));
+                Set(args[2], inside);
+                Show(inside);
+                return;
+            case "tie_region":
+                Need(args, 3);
+                Region[] ties = Operators.TieRegion(RegionsOf(args[0]), Word(args[2]));
+                Set(args[1], ties);
+                Show(ties);
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;

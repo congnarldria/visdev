@@ -521,6 +521,21 @@ public static class NativeCore
         int width, int height, int metric, out double gapWidth);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_partition_owner(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height, int metric,
+        int[]? domainRows, int[]? domainColumns, int[]? domainLengths, int domainCount,
+        int[] owner);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_tie_region(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height, int metric,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_from_runs(
         int[] rows, int[] begins, int[] ends, int count,
         int width, int height,
@@ -4218,5 +4233,43 @@ public static class NativeCore
             left.Width, left.Height, metric, out value));
         width = value;
         return ok;
+    }
+
+    public static bool TryPartitionOwner(IReadOnlyList<Region> regions, Region? domain, int metric, out int[] owner)
+    {
+        owner = Array.Empty<int>();
+        if (!IsLoaded || !UseNative || regions == null || regions.Count == 0)
+            return false;
+        Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+        int[]? domainRows = null;
+        int[]? domainColumns = null;
+        int[]? domainLengths = null;
+        int domainCount = -1;
+        if (domain != null)
+        {
+            domainRows = domain.Rows;
+            domainColumns = domain.Columns;
+            domainLengths = domain.Lengths;
+            domainCount = domain.Rows.Length;
+        }
+        var map = new int[regions[0].Width * regions[0].Height];
+        bool ok = TryDistanceCall(() => vizion_partition_owner(
+            rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+            regions[0].Width, regions[0].Height, metric,
+            domainRows, domainColumns, domainLengths, domainCount, map));
+        if (ok)
+            owner = map;
+        return ok;
+    }
+
+    public static bool TryTieRegion(IReadOnlyList<Region> regions, int metric, out Region region)
+    {
+        region = new Region(regions[0].Width, regions[0].Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (regions == null || regions.Count == 0)
+            return false;
+        Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+        return TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_tie_region(
+            rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+            regions[0].Width, regions[0].Height, metric, r, c, l, cap, out written), regions[0].Width, regions[0].Height, out region);
     }
 }
