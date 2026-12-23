@@ -7703,8 +7703,9 @@ static void CompareGauge()
     double batch74 = CompareBatch74();
     double batch75 = CompareBatch75();
     double batch76 = CompareBatch76();
+    double batch77 = CompareBatch77();
 
-    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66), batch67), batch68), batch69), batch70), batch71), batch72), batch73), batch74), batch75), batch76);
+    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66), batch67), batch68), batch69), batch70), batch71), batch72), batch73), batch74), batch75), batch76), batch77);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
 }
@@ -10713,6 +10714,137 @@ static double CompareBatch76()
     if (worst > 0)
         throw new InvalidOperationException($"第 76 批原生與 C# 差 {worst}");
     Console.WriteLine($"第 76 批原生與 C# 最大差 {worst:0.0e+0}");
+    return worst;
+}
+
+static double CompareBatch77()
+{
+    var contour = new[]
+    {
+        new[] { new EdgePoint(2.25, 1.5), new EdgePoint(2, 4), new EdgePoint(5.5, 1) }
+    };
+    ContourBox[] boxes = Operators.SmallestRectangle1Xld(contour);
+    ExpectGaugeNear("外接框上", boxes[0].Row1, 2, 1e-12);
+    ExpectGaugeNear("外接框右", boxes[0].Column2, 4, 1e-12);
+    ExpectGaugeThrow(() => Operators.SmallestRectangle1Xld(Array.Empty<EdgePoint[]>()), "沒有輪廓");
+    ExpectGaugeThrow(() => Operators.SmallestRectangle1Xld(new[] { Array.Empty<EdgePoint>() }), "輪廓是空的");
+
+    EnclosingCircle[] circles = Operators.SmallestCircleXld(new[] { new[] { new EdgePoint(4, 3) } });
+    ExpectGaugeNear("單點圓半徑", circles[0].Radius, 9.999999747378752e-05, 1e-12);
+    var wave = new EdgePoint[17];
+    for (int i = 0; i < 17; i++)
+        wave[i] = new EdgePoint(Math.Sin(i) * 3 + 4, i * 0.37);
+    var many = new[] { wave };
+    EnclosingCircle[] waved = Operators.SmallestCircleXld(many);
+    if (!(waved[0].Radius > 3))
+        throw new InvalidOperationException("多點外接圓半徑太小");
+
+    EdgePoint[][] arrow = Operators.GenArrowContourXld(5, 5, 5, 25, 6, 3);
+    if (arrow.Length != 3 || arrow[0].Length != 2 || arrow[0][1].Column != 25)
+        throw new InvalidOperationException("箭頭應有三條兩點輪廓");
+    ExpectGaugeThrow(() => Operators.GenArrowContourXld(1, 1, 1, 1, 4, 2), "箭頭的兩點不能重合");
+
+    var left = new[] { new[] { new EdgePoint(0, 0), new EdgePoint(0, 10) } };
+    var right = new[] { new[] { new EdgePoint(2, 3), new EdgePoint(8, 3) } };
+    ContourDistance gap = Operators.DistanceCc(left, right, "point_to_segment");
+    ExpectGaugeNear("輪廓最近距離", gap.Min, 2, 1e-12);
+    ContourDistance same = Operators.DistanceCc(left, left, "'point_to_point'");
+    ExpectGaugeNear("重合輪廓距離", same.Min, 0, 1e-12);
+    ExpectGaugeThrow(() => Operators.DistanceCc(left, right, "other"), "Mode 只能是 point_to_point 或 point_to_segment");
+
+    var canvas = ImageBuffer.Gray(16, 12, Enumerable.Repeat((byte)10, 16 * 12).ToArray());
+    ImageBuffer painted = Operators.PaintXld(new[] { new[] { new EdgePoint(2, 1), new EdgePoint(2, 6) } }, canvas, 200.5);
+    if (painted.Pixels[2 * 16 + 1] != 200 || canvas.Pixels[2 * 16 + 1] != 10)
+        throw new InvalidOperationException("畫輪廓應產生新影像，且 200.5 收成 200");
+    ExpectGaugeThrow(() => Operators.PaintXld(contour, canvas, new[] { 1.0, 2.0 }), "灰階圖只能填一個灰階");
+
+    EdgePoint[][] moved = Operators.ProjectiveTransContourXld(contour, new[] { 1.0, 0.0, 2.0, 0.0, 1.0, 3.0 });
+    ExpectGaugeNear("投影後列", moved[0][0].Row, 4.25, 1e-12);
+    ExpectGaugeNear("投影後行", moved[0][0].Column, 4.5, 1e-12);
+    ExpectGaugeThrow(() => Operators.ProjectiveTransContourXld(new[] { new[] { new EdgePoint(0, 0) } }, new[] { 1.0, 0.0, 0.0, 0.0, 1.0, 0.0 }), "沒有可以轉換的輪廓");
+    ExpectGaugeThrow(() => Operators.ProjectiveTransContourXld(contour, new[] { 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0 }), "投影後的權重是 0");
+
+    var lineMask = new byte[16 * 20];
+    for (int col = 3; col < 16; col++)
+        lineMask[8 * 20 + col] = 255;
+    EdgePoint[][] skeleton = Operators.GenContoursSkeletonXld(Operators.Threshold(ImageBuffer.Gray(20, 16, lineMask), 255, 255));
+    if (skeleton.Length != 1 || skeleton[0].Length < 2)
+        throw new InvalidOperationException("細線骨架應連成輪廓");
+    var one = new byte[64];
+    one[3 * 8 + 3] = 255;
+    ExpectGaugeThrow(() => Operators.GenContoursSkeletonXld(Operators.Threshold(ImageBuffer.Gray(8, 8, one), 255, 255)), "骨架沒有可連成線的點");
+
+    var ridge = new byte[32 * 40];
+    for (int i = 0; i < ridge.Length; i++)
+        ridge[i] = 30;
+    for (int col = 4; col < 34; col++)
+        ridge[8 * 40 + col] = 220;
+    var ridgeImage = ImageBuffer.Gray(40, 32, ridge);
+    EdgePoint[][] lines = Operators.LinesGauss(ridgeImage, 1.2, 1, 5, "light");
+    if (lines.Length < 1)
+        throw new InvalidOperationException("亮線應抽出輪廓");
+    EdgePoint[][] none = Operators.LinesGauss(ImageBuffer.Gray(12, 12, Enumerable.Repeat((byte)40, 144).ToArray()), 1, 1, 2, "both");
+    if (none.Length != 0)
+        throw new InvalidOperationException("平坦影像不應有脊線");
+    ExpectGaugeThrow(() => Operators.LinesGauss(ridgeImage, 0, 1, 2, "light"), "Sigma 必須大於 0");
+    ExpectGaugeThrow(() => Operators.LinesGauss(ridgeImage, 1, 5, 1, "light"), "High 不能小於 Low");
+    ExpectGaugeThrow(() => Operators.LinesGauss(ridgeImage, 1, 1, 2, "other"), "LightDark 只能是 light、dark 或 both");
+
+    ImageBuffer response = Operators.RidgeResponse(ridgeImage, 1.2, "light");
+    int lit = 0;
+    for (int i = 0; i < response.Pixels.Length; i++)
+    {
+        if (response.Pixels[i] != 0)
+            lit++;
+    }
+    if (lit < 4)
+        throw new InvalidOperationException("脊線中心應有強度");
+    Region[] regions = Operators.RidgeRegion(ridgeImage, 1.2, 8, "light");
+    if (regions.Length < 1 || regions[0].Area < 1)
+        throw new InvalidOperationException("脊線中心應成為區域");
+    ExpectGaugeThrow(() => Operators.RidgeRegion(ridgeImage, 1, -1, "light"), "MinStrength 不能是負的");
+
+    bool previous = NativeCore.UseNative;
+    double worst = 0;
+    try
+    {
+        NativeCore.UseNative = true;
+        ContourBox[] nativeBox = Operators.SmallestRectangle1Xld(contour);
+        EnclosingCircle[] nativeCircle = Operators.SmallestCircleXld(many);
+        EdgePoint[][] nativeArrow = Operators.GenArrowContourXld(2, 3, 8, 1, 20, -1);
+        ContourDistance nativeGap = Operators.DistanceCc(left, right, "point_to_segment");
+        ImageBuffer nativePaint = Operators.PaintXld(contour, canvas, 180);
+        EdgePoint[][] nativeProj = Operators.ProjectiveTransContourXld(contour, new[] { 1.0, 0.02, 0.5, -0.01, 1.0, 1.5, 0.001, -0.002, 1.0 });
+        EdgePoint[][] nativeSkel = Operators.GenContoursSkeletonXld(Operators.Threshold(ImageBuffer.Gray(20, 16, lineMask), 255, 255));
+        EdgePoint[][] nativeLines = Operators.LinesGauss(ridgeImage, 1.2, 1, 5, "light");
+        ImageBuffer nativeResponse = Operators.RidgeResponse(ridgeImage, 1.2, "light");
+        Region[] nativeRegion = Operators.RidgeRegion(ridgeImage, 1.2, 8, "light");
+        NativeCore.UseNative = false;
+        ContourBox[] managedBox = Operators.SmallestRectangle1Xld(contour);
+        worst = Math.Max(worst, ProfileDiff(nativeBox[0].Row1, managedBox[0].Row1));
+        worst = Math.Max(worst, ProfileDiff(nativeBox[0].Column2, managedBox[0].Column2));
+        EnclosingCircle[] managedCircle = Operators.SmallestCircleXld(many);
+        worst = Math.Max(worst, ProfileDiff(nativeCircle[0].Row, managedCircle[0].Row));
+        worst = Math.Max(worst, ProfileDiff(nativeCircle[0].Column, managedCircle[0].Column));
+        worst = Math.Max(worst, ProfileDiff(nativeCircle[0].Radius, managedCircle[0].Radius));
+        worst = Math.Max(worst, ContourDiff(nativeArrow, Operators.GenArrowContourXld(2, 3, 8, 1, 20, -1)));
+        ContourDistance managedGap = Operators.DistanceCc(left, right, "point_to_segment");
+        worst = Math.Max(worst, ProfileDiff(nativeGap.Min, managedGap.Min));
+        worst = Math.Max(worst, ProfileDiff(nativeGap.Max, managedGap.Max));
+        worst = Math.Max(worst, PixelDiff(nativePaint, Operators.PaintXld(contour, canvas, 180)));
+        worst = Math.Max(worst, ContourDiff(nativeProj, Operators.ProjectiveTransContourXld(contour, new[] { 1.0, 0.02, 0.5, -0.01, 1.0, 1.5, 0.001, -0.002, 1.0 })));
+        worst = Math.Max(worst, ContourDiff(nativeSkel, Operators.GenContoursSkeletonXld(Operators.Threshold(ImageBuffer.Gray(20, 16, lineMask), 255, 255))));
+        worst = Math.Max(worst, ContourDiff(nativeLines, Operators.LinesGauss(ridgeImage, 1.2, 1, 5, "light")));
+        worst = Math.Max(worst, PixelDiff(nativeResponse, Operators.RidgeResponse(ridgeImage, 1.2, "light")));
+        worst = Math.Max(worst, ContourRegionDiff(nativeRegion, Operators.RidgeRegion(ridgeImage, 1.2, 8, "light")));
+    }
+    finally
+    {
+        NativeCore.UseNative = previous;
+    }
+    if (worst > 0)
+        throw new InvalidOperationException($"第 77 批原生與 C# 差 {worst}");
+    Console.WriteLine($"第 77 批原生與 C# 最大差 {worst:0.0e+0}");
     return worst;
 }
 

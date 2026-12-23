@@ -2513,6 +2513,66 @@ VIZION_EXPORT int VIZION_CALL vizion_gen_parallel_contour_xld(
 
 VIZION_EXPORT int VIZION_CALL vizion_contour_more_selftest(void);
 
+/* 每條輪廓的正外包矩形。沒有輪廓或空輪廓回 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_smallest_rectangle1_xld(
+    const double* cols, const double* rows, const int* chain_len, int chain_count,
+    double* row1, double* col1, double* row2, double* col2);
+
+/* 每條輪廓的最小外接圓。點先收成 float32。 */
+VIZION_EXPORT int VIZION_CALL vizion_smallest_circle_xld(
+    const double* cols, const double* rows, const int* chain_len, int chain_count,
+    double* out_rows, double* out_cols, double* radii);
+
+/* 箭頭輪廓，三條各兩點。兩點重合回 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_gen_arrow_contour_xld(
+    double row1, double col1, double row2, double col2, double head_length, double head_width,
+    double* out_cols, double* out_rows, int* out_chain_len,
+    int point_capacity, int chain_capacity, int* point_count, int* chain_count_out);
+
+/* 兩組輪廓的最近與最遠距離。mode 0 point_to_point、1 point_to_segment。 */
+VIZION_EXPORT int VIZION_CALL vizion_distance_cc(
+    const double* cols1, const double* rows1, const int* len1, int count1,
+    const double* cols2, const double* rows2, const int* len2, int count2,
+    int mode, double* distance_min, double* distance_max);
+
+/* 把輪廓畫進影像。color 是紅、綠、藍或單一灰階。 */
+VIZION_EXPORT int VIZION_CALL vizion_paint_xld(
+    uint8_t* image, int width, int height, int channels,
+    const double* cols, const double* rows, const int* chain_len, int chain_count,
+    const uint8_t* color, int color_count);
+
+/* 投影轉換輪廓。權重接近 0 回 -3，沒有可轉換輪廓回 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_projective_trans_contour_xld(
+    const double* matrix, int matrix_count,
+    const double* cols, const double* rows, const int* chain_len, int chain_count,
+    double* out_cols, double* out_rows, int* out_chain_len,
+    int point_capacity, int chain_capacity, int* point_count, int* chain_count_out);
+
+/* 區域骨架轉成輪廓。沒有可連成線的點回 -2。 */
+VIZION_EXPORT int VIZION_CALL vizion_gen_contours_skeleton_xld(
+    const uint8_t* mask, int width, int height,
+    double* out_cols, double* out_rows, int* out_chain_len,
+    int point_capacity, int chain_capacity, int* point_count, int* chain_count_out);
+
+/* 抽出亮線或暗線。kind 0 light、1 dark、2 both。 */
+VIZION_EXPORT int VIZION_CALL vizion_lines_gauss(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double sigma, double low, double high, int kind,
+    double* out_cols, double* out_rows, int* out_chain_len,
+    int point_capacity, int chain_capacity, int* point_count, int* chain_count_out);
+
+/* 脊線中心強度圖。 */
+VIZION_EXPORT int VIZION_CALL vizion_ridge_response(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double sigma, int kind, uint8_t* out);
+
+/* 脊線中心連通物件。labels 可為 NULL。 */
+VIZION_EXPORT int VIZION_CALL vizion_ridge_region(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double sigma, double minimum, int kind, int32_t* labels, int* object_count);
+
+VIZION_EXPORT int VIZION_CALL vizion_contour_ridge_selftest(void);
+
 #ifdef __cplusplus
 }
 #endif

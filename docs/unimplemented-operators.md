@@ -2,10 +2,10 @@
 
 目錄共 1195 個，和 `dotnet/Photonix/operators.json` 同一份。Python 引擎裡每個都有函式。
 這裡的「還沒實作」是指 Photonix 執行到該行會停下來，訊息是「還沒接上這個算子」。
-已接上的 693 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
+已接上的 703 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
 `tuple_is_serializable` 是在問 tuple 能不能序列化，不是序列埠，所以留在 Tuple。
 
-還沒接上、且與硬體無關：475 個。排除的硬體算子：27 個。
+還沒接上、且與硬體無關：465 個。排除的硬體算子：27 個。
 
 ## 數量
 
@@ -19,7 +19,7 @@
 | 形態學 | 0 |
 | 區域 | 0 |
 | 特徵 | 0 |
-| 輪廓 | 61 |
+| 輪廓 | 51 |
 | 量測 | 0 |
 | 文字 | 8 |
 | 條碼 | 18 |
@@ -31,7 +31,7 @@
 | 顯示 | 10 |
 | 矩陣 | 65 |
 | Tuple | 148 |
-| 合計 | 475 |
+| 合計 | 465 |
 
 ## 已接上，不列入
 
@@ -763,6 +763,16 @@
 - Vizion.gen_ellipse_contour_xld
 - Vizion.gen_rectangle2_contour_xld
 - Vizion.gen_parallel_contour_xld
+- Vizion.smallest_rectangle1_xld
+- Vizion.smallest_circle_xld
+- Vizion.gen_arrow_contour_xld
+- Vizion.distance_cc
+- Vizion.paint_xld
+- Vizion.projective_trans_contour_xld
+- Vizion.gen_contours_skeleton_xld
+- Vizion.lines_gauss
+- Vizion.ridge_response
+- Vizion.ridge_region
 
 ## 還沒接上
 
@@ -804,18 +814,8 @@
 
 ### 特徵（0）
 
-### 輪廓（61）
+### 輪廓（51）
 
-- Vizion.smallest_rectangle1_xld
-- Vizion.smallest_circle_xld
-- Vizion.gen_arrow_contour_xld
-- Vizion.distance_cc
-- Vizion.paint_xld
-- Vizion.projective_trans_contour_xld
-- Vizion.gen_contours_skeleton_xld
-- Vizion.lines_gauss
-- Vizion.ridge_response
-- Vizion.ridge_region
 - Vizion.ridge_stats
 - Vizion.edges_zernike
 - Vizion.edge_response

@@ -4893,6 +4893,92 @@ sealed class ProgramRun
                 ShowEdges(parallel);
                 return;
             }
+            case "smallest_rectangle1_xld":
+            {
+                Need(args, 5);
+                ContourBox[] boxes = Operators.SmallestRectangle1Xld(ContoursOf(args[0]));
+                Set(args[1], boxes.Select(item => item.Row1).ToArray());
+                Set(args[2], boxes.Select(item => item.Column1).ToArray());
+                Set(args[3], boxes.Select(item => item.Row2).ToArray());
+                Set(args[4], boxes.Select(item => item.Column2).ToArray());
+                return;
+            }
+            case "smallest_circle_xld":
+            {
+                Need(args, 4);
+                EnclosingCircle[] circles = Operators.SmallestCircleXld(ContoursOf(args[0]));
+                Set(args[1], circles.Select(item => item.Row).ToArray());
+                Set(args[2], circles.Select(item => item.Column).ToArray());
+                Set(args[3], circles.Select(item => item.Radius).ToArray());
+                return;
+            }
+            case "gen_arrow_contour_xld":
+            {
+                Need(args, 7);
+                EdgePoint[][] arrow = Operators.GenArrowContourXld(Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), args.Length > 5 ? Num(args[5]) : 8, args.Length > 6 ? Num(args[6]) : 4);
+                Set(args[0], arrow);
+                ShowEdges(arrow);
+                return;
+            }
+            case "distance_cc":
+            {
+                Need(args, 5);
+                ContourDistance gap = Operators.DistanceCc(ContoursOf(args[0]), ContoursOf(args[1]), Word(args[2]));
+                Set(args[3], gap.Min);
+                Set(args[4], gap.Max);
+                return;
+            }
+            case "paint_xld":
+            {
+                Need(args, 4);
+                double[] gray = args.Length > 3 ? NumList(args[3]) : new[] { 255.0 };
+                ImageBuffer painted = Operators.PaintXld(ContoursOf(args[0]), ImageOf(args[1]), gray);
+                Set(args[2], painted);
+                Image = painted;
+                return;
+            }
+            case "projective_trans_contour_xld":
+            {
+                Need(args, 3);
+                EdgePoint[][] projected = Operators.ProjectiveTransContourXld(ContoursOf(args[0]), NumList(args[2]));
+                Set(args[1], projected);
+                ShowEdges(projected);
+                return;
+            }
+            case "gen_contours_skeleton_xld":
+            {
+                Need(args, 2);
+                EdgePoint[][] skeletonContours = Get(args[0]) is Region[] many
+                    ? Operators.GenContoursSkeletonXld(many)
+                    : Operators.GenContoursSkeletonXld(RegionOf(args[0]));
+                Set(args[1], skeletonContours);
+                ShowEdges(skeletonContours);
+                return;
+            }
+            case "lines_gauss":
+            {
+                Need(args, 6);
+                EdgePoint[][] lines = Operators.LinesGauss(ImageOf(args[0]), Num(args[2]), Num(args[3]), Num(args[4]), Word(args[5]));
+                Set(args[1], lines);
+                ShowEdges(lines);
+                return;
+            }
+            case "ridge_response":
+            {
+                Need(args, 4);
+                ImageBuffer response = Operators.RidgeResponse(ImageOf(args[0]), args.Length > 2 ? Num(args[2]) : 1, args.Length > 3 ? Word(args[3]) : "dark");
+                Set(args[1], response);
+                Image = response;
+                return;
+            }
+            case "ridge_region":
+            {
+                Need(args, 4);
+                Region[] ridges = Operators.RidgeRegion(ImageOf(args[0]), args.Length > 2 ? Num(args[2]) : 1, args.Length > 3 ? Num(args[3]) : 8, args.Length > 4 ? Word(args[4]) : "dark");
+                Set(args[1], ridges);
+                Show(ridges);
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }
