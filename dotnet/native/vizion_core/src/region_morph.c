@@ -6,6 +6,12 @@
 
 /* 區域膨脹、侵蝕只改水平行程，不把區域畫成遮罩。矩形偶數寬高加 1。圓沿用 C# 的偶數捨入。 */
 
+int vizion_region_rank(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int mask_width, int mask_height, int rank,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+int vizion_region_rank_selftest(void);
+
 typedef struct {
     int start;
     int end;
@@ -165,6 +171,7 @@ static int vizion_odd(int size)
     return size % 2 == 0 ? size + 1 : size;
 }
 
+/* 矩形結構元素在行程上膨脹或侵蝕。偶數寬高加 1，讓中心對齊像素。 */
 int vizion_region_rect(
     const int* rows, const int* columns, const int* lengths, int count,
     int width, int height, int kernel_width, int kernel_height, int dilate,
@@ -317,6 +324,7 @@ static int vizion_disk_count(double radius, int* dy, int* dx, int capacity)
     return count;
 }
 
+/* 圓形結構元素在行程上膨脹或侵蝕。半徑乘 2 後用偶數捨入，再補成奇數邊長。 */
 int vizion_region_disk(
     const int* rows, const int* columns, const int* lengths, int count,
     int width, int height, double radius, int dilate,
@@ -457,6 +465,122 @@ static int vizion_expect_runs(const int* rows, const int* columns, const int* le
     return code;
 }
 
+static int vizion_expect_rank(const int* rows, const int* columns, const int* lengths, int count, int width, int height,
+    int mask_width, int mask_height, int rank, const int* expect, int expect_count)
+{
+    int written = 0;
+    int* out_rows;
+    int* out_columns;
+    int* out_lengths;
+    int code;
+    int index;
+    code = vizion_region_rank(rows, columns, lengths, count, width, height, mask_width, mask_height, rank, 0, 0, 0, 0, &written);
+    if (code != 0 || written != expect_count)
+        return -1;
+    if (expect_count == 0)
+        return 0;
+    out_rows = (int*)malloc((size_t)written * sizeof(int) * 3);
+    out_columns = out_rows + written;
+    out_lengths = out_columns + written;
+    code = vizion_region_rank(rows, columns, lengths, count, width, height, mask_width, mask_height, rank, out_rows, out_columns, out_lengths, written, &written);
+    if (code != 0)
+        code = -1;
+    for (index = 0; code == 0 && index < expect_count; index++) {
+        if (out_rows[index] != expect[index * 3] || out_columns[index] != expect[index * 3 + 1] || out_lengths[index] != expect[index * 3 + 2])
+            code = -1;
+    }
+    free(out_rows);
+    return code;
+}
+
+/* inner 是原區域減去 3x3 侵蝕，outer 是 3x3 膨脹再減去原區域。 */
+int vizion_region_boundary(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int outer,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written)
+{
+    int morph_count = 0;
+    int* morph_rows;
+    int* morph_columns;
+    int* morph_lengths;
+    uint8_t* source;
+    uint8_t* morph;
+    uint8_t* border;
+    int pixels;
+    int index;
+    int code;
+    if (!written || !rows || !columns || !lengths || width < 1 || height < 1 || count < 0)
+        return -1;
+    if (outer != 0 && outer != 1)
+        return -1;
+    code = vizion_region_rect(rows, columns, lengths, count, width, height, 3, 3, outer, 0, 0, 0, 0, &morph_count);
+    if (code != 0)
+        return code;
+    morph_rows = (int*)malloc((size_t)(morph_count > 0 ? morph_count : 1) * sizeof(int) * 3);
+    if (!morph_rows)
+        return -1;
+    morph_columns = morph_rows + (morph_count > 0 ? morph_count : 1);
+    morph_lengths = morph_columns + (morph_count > 0 ? morph_count : 1);
+    if (morph_count > 0) {
+        code = vizion_region_rect(rows, columns, lengths, count, width, height, 3, 3, outer, morph_rows, morph_columns, morph_lengths, morph_count, &morph_count);
+        if (code != 0) {
+            free(morph_rows);
+            return code;
+        }
+    }
+    pixels = width * height;
+    source = (uint8_t*)calloc((size_t)pixels, 1);
+    morph = (uint8_t*)calloc((size_t)pixels, 1);
+    border = (uint8_t*)malloc((size_t)pixels);
+    if (!source || !morph || !border) {
+        free(morph_rows);
+        free(source);
+        free(morph);
+        free(border);
+        return -1;
+    }
+    for (index = 0; index < count; index++) {
+        int row = rows[index];
+        int start = columns[index];
+        int end = columns[index] + lengths[index] - 1;
+        int col;
+        if ((unsigned)row >= (unsigned)height)
+            continue;
+        if (start < 0)
+            start = 0;
+        if (end >= width)
+            end = width - 1;
+        for (col = start; col <= end; col++)
+            source[(size_t)row * (size_t)width + col] = 255;
+    }
+    for (index = 0; index < morph_count; index++) {
+        int row = morph_rows[index];
+        int start = morph_columns[index];
+        int end = morph_columns[index] + morph_lengths[index] - 1;
+        int col;
+        if ((unsigned)row >= (unsigned)height)
+            continue;
+        if (start < 0)
+            start = 0;
+        if (end >= width)
+            end = width - 1;
+        for (col = start; col <= end; col++)
+            morph[(size_t)row * (size_t)width + col] = 255;
+    }
+    for (index = 0; index < pixels; index++) {
+        if (outer)
+            border[index] = (morph[index] && !source[index]) ? 255 : 0;
+        else
+            border[index] = (source[index] && !morph[index]) ? 255 : 0;
+    }
+    code = vizion_threshold_runs(border, width, height, 255, 255, out_rows, out_columns, out_lengths, capacity, written);
+    free(morph_rows);
+    free(source);
+    free(morph);
+    free(border);
+    return code;
+}
+
 int vizion_region_morph_selftest(void)
 {
     int rows[3] = {3, 4, 5};
@@ -466,7 +590,11 @@ int vizion_region_morph_selftest(void)
     int dilate_expect[15] = {
         2, 2, 5, 3, 2, 5, 4, 2, 5, 5, 2, 5, 6, 2, 5
     };
+    int inner_expect[24] = {
+        3, 3, 3, 4, 3, 1, 4, 5, 1, 5, 3, 3
+    };
     int circle_written = 0;
+    int boundary_written = 0;
     int code = vizion_expect_runs(rows, columns, lengths, 3, 9, 9, 3, 3, 0, erode_expect, 1);
     if (code != 0)
         return 1;
@@ -479,5 +607,37 @@ int vizion_region_morph_selftest(void)
     code = vizion_region_disk(rows, columns, lengths, 3, 9, 9, 1.0, 1, 0, 0, 0, 0, &circle_written);
     if (code != 0 || circle_written != 5)
         return 4;
+    code = vizion_expect_rank(rows, columns, lengths, 3, 9, 9, 3, 3, 9, erode_expect, 1);
+    if (code != 0)
+        return 5;
+    code = vizion_expect_rank(rows, columns, lengths, 3, 9, 9, 3, 3, 1, dilate_expect, 5);
+    if (code != 0)
+        return 6;
+    code = vizion_region_boundary(rows, columns, lengths, 3, 9, 9, 0, 0, 0, 0, 0, &boundary_written);
+    if (code != 0 || boundary_written != 4)
+        return 7;
+    {
+        int* out_rows = (int*)malloc(4 * sizeof(int) * 3);
+        int* out_columns;
+        int* out_lengths;
+        int index;
+        if (!out_rows)
+            return 7;
+        out_columns = out_rows + 4;
+        out_lengths = out_columns + 4;
+        code = vizion_region_boundary(rows, columns, lengths, 3, 9, 9, 0, out_rows, out_columns, out_lengths, 4, &boundary_written);
+        if (code != 0 || boundary_written != 4)
+            code = -1;
+        for (index = 0; code == 0 && index < 4; index++) {
+            if (out_rows[index] != inner_expect[index * 3] || out_columns[index] != inner_expect[index * 3 + 1] || out_lengths[index] != inner_expect[index * 3 + 2])
+                code = -1;
+        }
+        free(out_rows);
+        if (code != 0)
+            return 8;
+    }
+    code = vizion_region_rank_selftest();
+    if (code != 0)
+        return 20 + code;
     return 0;
 }

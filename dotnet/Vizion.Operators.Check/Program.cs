@@ -2025,7 +2025,12 @@ static void MorphNativeCheck()
     SameRegion(Operators.OpenRectangle(block, 3, 3), block, "區域開運算");
     SameRegion(Operators.DilateCircle(block, 1), new Region(9, 9, new[] { 2, 3, 4, 5, 6 }, new[] { 3, 2, 2, 2, 3 }, new[] { 3, 5, 5, 5, 3 }), "圓形膨脹");
     SameRegion(Operators.OpenCircle(block, 1), Operators.DilateCircle(Operators.ErodeCircle(block, 1), 1), "圓形開運算");
+    SameRegion(Operators.RankRegion(block, 3, 3, 9), Operators.ErodeRectangle(block, 3, 3), "Rank 9 等於矩形侵蝕");
+    SameRegion(Operators.RankRegion(block, 3, 3, 1), Operators.DilateRectangle(block, 3, 3), "Rank 1 等於矩形膨脹");
+    SameRegion(Operators.Boundary(block, "inner"), Operators.Difference(block, Operators.ErodeRectangle(block, 3, 3)), "內邊界");
+    SameRegion(Operators.Boundary(block, "outer"), Operators.Difference(Operators.DilateRectangle(block, 3, 3), block), "外邊界");
     CompareRegion(block, 4, 5, 2.5);
+    CompareRank(block);
 
     var bench = new byte[1920 * 1080];
     for (int i = 0; i < bench.Length; i++)
@@ -2080,6 +2085,20 @@ static void CompareRegion(Region region, int width, int height, double radius)
     SameRegion(native, managed, "矩形侵蝕後備");
     SameRegion(nativeDisk, managedDisk, "圓形膨脹後備");
     SameRegion(nativeOpen, managedOpen, "開運算後備");
+}
+
+static void CompareRank(Region region)
+{
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    var managed = Operators.RankRegion(region, 4, 3, 5);
+    var managedBorder = Operators.Boundary(region, "inner");
+    NativeCore.UseNative = true;
+    var native = Operators.RankRegion(region, 4, 3, 5);
+    var nativeBorder = Operators.Boundary(region, "inner");
+    NativeCore.UseNative = previous;
+    SameRegion(native, managed, "排序濾波後備");
+    SameRegion(nativeBorder, managedBorder, "邊界後備");
 }
 
 static void ConnectionNativeCheck()

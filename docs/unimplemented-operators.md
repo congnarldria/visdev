@@ -2,10 +2,10 @@
 
 目錄共 1195 個，和 `dotnet/Photonix/operators.json` 同一份。Python 引擎裡每個都有函式。
 這裡的「還沒實作」是指 Photonix 執行到該行會停下來，訊息是「還沒接上這個算子」。
-已接上的 169 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
+已接上的 179 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
 `tuple_is_serializable` 是在問 tuple 能不能序列化，不是序列埠，所以留在 Tuple。
 
-還沒接上、且與硬體無關：999 個。排除的硬體算子：27 個。
+還沒接上、且與硬體無關：989 個。排除的硬體算子：27 個。
 
 ## 數量
 
@@ -16,7 +16,7 @@
 | 灰階與濾波 | 14 |
 | 幾何 | 57 |
 | 分割 | 3 |
-| 形態學 | 45 |
+| 形態學 | 35 |
 | 區域 | 211 |
 | 特徵 | 100 |
 | 輪廓 | 91 |
@@ -31,7 +31,7 @@
 | 顯示 | 10 |
 | 矩陣 | 65 |
 | Tuple | 148 |
-| 合計 | 999 |
+| 合計 | 989 |
 
 ## 已接上，不列入
 
@@ -204,6 +204,16 @@
 - Vizion.dots_image
 - Vizion.gray_erosion_rect
 - Vizion.gray_dilation_rect
+- Vizion.opening_circle
+- Vizion.closing_circle
+- Vizion.erosion_circle
+- Vizion.dilation_circle
+- Vizion.erosion_rectangle1
+- Vizion.dilation_rectangle1
+- Vizion.rank_region
+- Vizion.opening_rectangle1
+- Vizion.closing_rectangle1
+- Vizion.boundary
 
 ## 排除的硬體
 
@@ -355,18 +365,8 @@
 - Vizion.watersheds
 - Vizion.watersheds_threshold
 
-### 形態學（45）
+### 形態學（35）
 
-- Vizion.opening_circle
-- Vizion.closing_circle
-- Vizion.erosion_circle
-- Vizion.dilation_circle
-- Vizion.erosion_rectangle1
-- Vizion.dilation_rectangle1
-- Vizion.rank_region
-- Vizion.opening_rectangle1
-- Vizion.closing_rectangle1
-- Vizion.boundary
 - Vizion.gray_erosion_circle
 - Vizion.gray_dilation_circle
 - Vizion.gray_opening_circle

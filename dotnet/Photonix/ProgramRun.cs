@@ -1194,6 +1194,66 @@ sealed class ProgramRun
                 Set(args[1], filled);
                 Show(filled);
                 return;
+            case "opening_circle":
+                Need(args, 3);
+                var openedCircle = Operators.OpenCircle(RegionOf(args[0]), Num(args[2]));
+                Set(args[1], openedCircle);
+                Show(openedCircle);
+                return;
+            case "closing_circle":
+                Need(args, 3);
+                var closedCircle = Operators.CloseCircle(RegionOf(args[0]), Num(args[2]));
+                Set(args[1], closedCircle);
+                Show(closedCircle);
+                return;
+            case "erosion_circle":
+                Need(args, 3);
+                var erodedCircle = Operators.ErodeCircle(RegionOf(args[0]), Num(args[2]));
+                Set(args[1], erodedCircle);
+                Show(erodedCircle);
+                return;
+            case "dilation_circle":
+                Need(args, 3);
+                var dilatedCircle = Operators.DilateCircle(RegionOf(args[0]), Num(args[2]));
+                Set(args[1], dilatedCircle);
+                Show(dilatedCircle);
+                return;
+            case "erosion_rectangle1":
+                Need(args, 4);
+                var erodedRect = Operators.ErodeRectangle(RegionOf(args[0]), IntOf(args[2]), IntOf(args[3]));
+                Set(args[1], erodedRect);
+                Show(erodedRect);
+                return;
+            case "dilation_rectangle1":
+                Need(args, 4);
+                var dilatedRect = Operators.DilateRectangle(RegionOf(args[0]), IntOf(args[2]), IntOf(args[3]));
+                Set(args[1], dilatedRect);
+                Show(dilatedRect);
+                return;
+            case "rank_region":
+                Need(args, 5);
+                var ranked = Operators.RankRegion(RegionOf(args[0]), IntOf(args[2]), IntOf(args[3]), IntOf(args[4]));
+                Set(args[1], ranked);
+                Show(ranked);
+                return;
+            case "opening_rectangle1":
+                Need(args, 4);
+                var openedRect = Operators.OpenRectangle(RegionOf(args[0]), IntOf(args[2]), IntOf(args[3]));
+                Set(args[1], openedRect);
+                Show(openedRect);
+                return;
+            case "closing_rectangle1":
+                Need(args, 4);
+                var closedRect = Operators.CloseRectangle(RegionOf(args[0]), IntOf(args[2]), IntOf(args[3]));
+                Set(args[1], closedRect);
+                Show(closedRect);
+                return;
+            case "boundary":
+                Need(args, 3);
+                var border = Operators.Boundary(RegionOf(args[0]), Word(args[2]));
+                Set(args[1], border);
+                Show(border);
+                return;
             case "difference":
                 Need(args, 3);
                 var diff = Operators.Difference(RegionOf(args[0]), RegionOf(args[1]));

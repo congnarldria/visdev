@@ -367,60 +367,230 @@ public static partial class Operators
 
     public static Region Complement(IReadOnlyList<Region> regions) => Invert(Union(regions));
 
-    /// <summary>矩形膨脹。直接改行程，不把區域畫成遮罩。偶數寬高會加 1。</summary>
+    /// <summary>實心矩形蓋到的像素都留下。偶數寬高會加 1，讓中心對齊像素。運算在行程上做。</summary>
+    /// <remarks>矩形膨脹。作用在區域聯集上，結果是單一區域。</remarks>
+    /// <example>
+    /// <code>Vizion.dilation_rectangle1 (Region, RegionDilation, 5, 5)</code>
+    /// </example>
+    /// <param name="region">輸入區域。</param>
+    /// <param name="width">矩形寬。</param>
+    /// <param name="height">矩形高。</param>
+    /// <returns>膨脹後的單一區域。</returns>
     public static Region DilateRectangle(Region region, int width, int height) =>
         Morphology(new[] { region }, width, height, "dilate");
 
+    /// <summary>實心矩形蓋到的像素都留下。偶數寬高會加 1，讓中心對齊像素。運算在行程上做。</summary>
+    /// <remarks>矩形膨脹。作用在區域聯集上，結果是單一區域。</remarks>
+    /// <example>
+    /// <code>Vizion.dilation_rectangle1 (Region, RegionDilation, 5, 5)</code>
+    /// </example>
+    /// <param name="regions">物件集合。先合併再膨脹。</param>
+    /// <param name="width">矩形寬。</param>
+    /// <param name="height">矩形高。</param>
+    /// <returns>膨脹後的單一區域。</returns>
     public static Region DilateRectangle(IReadOnlyList<Region> regions, int width, int height) =>
         Morphology(regions, width, height, "dilate");
 
-    /// <summary>矩形侵蝕。直接改行程，不把區域畫成遮罩。偶數寬高會加 1。</summary>
+    /// <summary>實心矩形完全落在區域裡才留下。偶數寬高會加 1，讓中心對齊像素。運算在行程上做。</summary>
+    /// <remarks>矩形侵蝕。作用在區域聯集上，結果是單一區域。</remarks>
+    /// <example>
+    /// <code>Vizion.erosion_rectangle1 (Region, RegionErosion, 5, 5)</code>
+    /// </example>
+    /// <param name="region">輸入區域。</param>
+    /// <param name="width">矩形寬。</param>
+    /// <param name="height">矩形高。</param>
+    /// <returns>侵蝕後的單一區域。</returns>
     public static Region ErodeRectangle(Region region, int width, int height) =>
         Morphology(new[] { region }, width, height, "erode");
 
+    /// <summary>實心矩形完全落在區域裡才留下。偶數寬高會加 1，讓中心對齊像素。運算在行程上做。</summary>
+    /// <remarks>矩形侵蝕。作用在區域聯集上，結果是單一區域。</remarks>
+    /// <example>
+    /// <code>Vizion.erosion_rectangle1 (Region, RegionErosion, 5, 5)</code>
+    /// </example>
+    /// <param name="regions">物件集合。先合併再侵蝕。</param>
+    /// <param name="width">矩形寬。</param>
+    /// <param name="height">矩形高。</param>
+    /// <returns>侵蝕後的單一區域。</returns>
     public static Region ErodeRectangle(IReadOnlyList<Region> regions, int width, int height) =>
         Morphology(regions, width, height, "erode");
 
-    /// <summary>矩形開運算。先侵蝕再膨脹，兩步都在行程上做。</summary>
+    /// <summary>先用實心矩形侵蝕再膨脹。比矩形小的突出會去掉。偶數寬高會加 1。</summary>
+    /// <remarks>矩形開運算。作用在區域聯集上，結果是單一區域。</remarks>
+    /// <example>
+    /// <code>Vizion.opening_rectangle1 (Region, RegionOpening, 5, 5)</code>
+    /// </example>
+    /// <param name="region">輸入區域。</param>
+    /// <param name="width">矩形寬。</param>
+    /// <param name="height">矩形高。</param>
+    /// <returns>開運算後的單一區域。</returns>
     public static Region OpenRectangle(Region region, int width, int height) =>
         DilateRectangle(ErodeRectangle(region, width, height), width, height);
 
+    /// <summary>先用實心矩形侵蝕再膨脹。比矩形小的突出會去掉。偶數寬高會加 1。</summary>
+    /// <remarks>矩形開運算。作用在區域聯集上，結果是單一區域。</remarks>
+    /// <example>
+    /// <code>Vizion.opening_rectangle1 (Region, RegionOpening, 5, 5)</code>
+    /// </example>
+    /// <param name="regions">物件集合。先合併再開運算。</param>
+    /// <param name="width">矩形寬。</param>
+    /// <param name="height">矩形高。</param>
+    /// <returns>開運算後的單一區域。</returns>
     public static Region OpenRectangle(IReadOnlyList<Region> regions, int width, int height) =>
         DilateRectangle(ErodeRectangle(regions, width, height), width, height);
 
-    /// <summary>矩形閉運算。先膨脹再侵蝕，兩步都在行程上做。</summary>
+    /// <summary>先用實心矩形膨脹再侵蝕。比矩形小的缺口會補上。偶數寬高會加 1。</summary>
+    /// <remarks>矩形閉運算。作用在區域聯集上，結果是單一區域。</remarks>
+    /// <example>
+    /// <code>Vizion.closing_rectangle1 (Region, RegionClosing, 5, 5)</code>
+    /// </example>
+    /// <param name="region">輸入區域。</param>
+    /// <param name="width">矩形寬。</param>
+    /// <param name="height">矩形高。</param>
+    /// <returns>閉運算後的單一區域。</returns>
     public static Region CloseRectangle(Region region, int width, int height) =>
         ErodeRectangle(DilateRectangle(region, width, height), width, height);
 
+    /// <summary>先用實心矩形膨脹再侵蝕。比矩形小的缺口會補上。偶數寬高會加 1。</summary>
+    /// <remarks>矩形閉運算。作用在區域聯集上，結果是單一區域。</remarks>
+    /// <example>
+    /// <code>Vizion.closing_rectangle1 (Region, RegionClosing, 5, 5)</code>
+    /// </example>
+    /// <param name="regions">物件集合。先合併再閉運算。</param>
+    /// <param name="width">矩形寬。</param>
+    /// <param name="height">矩形高。</param>
+    /// <returns>閉運算後的單一區域。</returns>
     public static Region CloseRectangle(IReadOnlyList<Region> regions, int width, int height) =>
         ErodeRectangle(DilateRectangle(regions, width, height), width, height);
 
-    /// <summary>圓形膨脹。結構元素是實心圓，運算在行程上做。</summary>
+    /// <summary>實心圓蓋到的像素都留下。半徑乘 2 後偶數捨入，再補成奇數邊長。運算在行程上做。</summary>
+    /// <remarks>圓形膨脹。作用在區域聯集上，結果是單一區域。</remarks>
+    /// <example>
+    /// <code>Vizion.dilation_circle (Region, RegionDilation, 2.5)</code>
+    /// </example>
+    /// <param name="region">輸入區域。</param>
+    /// <param name="radius">圓形結構元素半徑。</param>
+    /// <returns>膨脹後的單一區域。</returns>
     public static Region DilateCircle(Region region, double radius) => Circle(new[] { region }, radius, "dilate");
 
+    /// <summary>實心圓蓋到的像素都留下。半徑乘 2 後偶數捨入，再補成奇數邊長。運算在行程上做。</summary>
+    /// <remarks>圓形膨脹。作用在區域聯集上，結果是單一區域。</remarks>
+    /// <example>
+    /// <code>Vizion.dilation_circle (Region, RegionDilation, 2.5)</code>
+    /// </example>
+    /// <param name="regions">物件集合。先合併再膨脹。</param>
+    /// <param name="radius">圓形結構元素半徑。</param>
+    /// <returns>膨脹後的單一區域。</returns>
     public static Region DilateCircle(IReadOnlyList<Region> regions, double radius) => Circle(regions, radius, "dilate");
 
-    /// <summary>圓形侵蝕。結構元素是實心圓，運算在行程上做。</summary>
+    /// <summary>實心圓完全落在區域裡才留下。半徑乘 2 後偶數捨入，再補成奇數邊長。運算在行程上做。</summary>
+    /// <remarks>圓形侵蝕。作用在區域聯集上，結果是單一區域。</remarks>
+    /// <example>
+    /// <code>Vizion.erosion_circle (Region, RegionErosion, 2.5)</code>
+    /// </example>
+    /// <param name="region">輸入區域。</param>
+    /// <param name="radius">圓形結構元素半徑。</param>
+    /// <returns>侵蝕後的單一區域。</returns>
     public static Region ErodeCircle(Region region, double radius) => Circle(new[] { region }, radius, "erode");
 
+    /// <summary>實心圓完全落在區域裡才留下。半徑乘 2 後偶數捨入，再補成奇數邊長。運算在行程上做。</summary>
+    /// <remarks>圓形侵蝕。作用在區域聯集上，結果是單一區域。</remarks>
+    /// <example>
+    /// <code>Vizion.erosion_circle (Region, RegionErosion, 2.5)</code>
+    /// </example>
+    /// <param name="regions">物件集合。先合併再侵蝕。</param>
+    /// <param name="radius">圓形結構元素半徑。</param>
+    /// <returns>侵蝕後的單一區域。</returns>
     public static Region ErodeCircle(IReadOnlyList<Region> regions, double radius) => Circle(regions, radius, "erode");
 
-    /// <summary>圓形開運算。先侵蝕再膨脹，兩步都在行程上做。</summary>
+    /// <summary>先用實心圓侵蝕再膨脹。比圓小的突出會去掉。半徑乘 2 後偶數捨入，再補成奇數邊長。</summary>
+    /// <remarks>圓形開運算。作用在區域聯集上，結果是單一區域。</remarks>
+    /// <example>
+    /// <code>Vizion.opening_circle (Region, RegionOpening, 3.5)</code>
+    /// </example>
+    /// <param name="region">輸入區域。</param>
+    /// <param name="radius">圓形結構元素半徑。</param>
+    /// <returns>開運算後的單一區域。</returns>
     public static Region OpenCircle(Region region, double radius) =>
         DilateCircle(ErodeCircle(region, radius), radius);
 
+    /// <summary>先用實心圓侵蝕再膨脹。比圓小的突出會去掉。半徑乘 2 後偶數捨入，再補成奇數邊長。</summary>
+    /// <remarks>圓形開運算。作用在區域聯集上，結果是單一區域。</remarks>
+    /// <example>
+    /// <code>Vizion.opening_circle (Region, RegionOpening, 3.5)</code>
+    /// </example>
+    /// <param name="regions">物件集合。先合併再開運算。</param>
+    /// <param name="radius">圓形結構元素半徑。</param>
+    /// <returns>開運算後的單一區域。</returns>
     public static Region OpenCircle(IReadOnlyList<Region> regions, double radius) =>
         DilateCircle(ErodeCircle(regions, radius), radius);
 
-    /// <summary>圓形閉運算。先膨脹再侵蝕，兩步都在行程上做。</summary>
+    /// <summary>先用實心圓膨脹再侵蝕。比圓小的缺口會補上。半徑乘 2 後偶數捨入，再補成奇數邊長。</summary>
+    /// <remarks>圓形閉運算。作用在區域聯集上，結果是單一區域。</remarks>
+    /// <example>
+    /// <code>Vizion.closing_circle (Region, RegionClosing, 3.5)</code>
+    /// </example>
+    /// <param name="region">輸入區域。</param>
+    /// <param name="radius">圓形結構元素半徑。</param>
+    /// <returns>閉運算後的單一區域。</returns>
     public static Region CloseCircle(Region region, double radius) =>
         ErodeCircle(DilateCircle(region, radius), radius);
 
+    /// <summary>先用實心圓膨脹再侵蝕。比圓小的缺口會補上。半徑乘 2 後偶數捨入，再補成奇數邊長。</summary>
+    /// <remarks>圓形閉運算。作用在區域聯集上，結果是單一區域。</remarks>
+    /// <example>
+    /// <code>Vizion.closing_circle (Region, RegionClosing, 3.5)</code>
+    /// </example>
+    /// <param name="regions">物件集合。先合併再閉運算。</param>
+    /// <param name="radius">圓形結構元素半徑。</param>
+    /// <returns>閉運算後的單一區域。</returns>
     public static Region CloseCircle(IReadOnlyList<Region> regions, double radius) =>
         ErodeCircle(DilateCircle(regions, radius), radius);
 
+    /// <summary>視窗裡的前景像素達到 Rank 就留下。偶數寬高不補成奇數，原點在 k/2，圖外當 0。Rank 為 1 時和同樣奇數寬高的矩形膨脹相同，Rank 等於寬乘高時和矩形侵蝕相同。</summary>
+    /// <remarks>區域的排序濾波。作用在區域聯集上，結果是單一區域。</remarks>
+    /// <example>
+    /// <code>Vizion.rank_region (Region, RegionRank, 3, 3, 1)</code>
+    /// </example>
+    /// <param name="region">輸入區域。</param>
+    /// <param name="width">視窗寬。</param>
+    /// <param name="height">視窗高。</param>
+    /// <param name="rank">視窗裡至少要幾個前景像素。</param>
+    /// <returns>排序濾波後的單一區域。</returns>
+    public static Region RankRegion(Region region, int width, int height, int rank) =>
+        RankOf(new[] { region }, width, height, rank);
+
+    /// <summary>視窗裡的前景像素達到 Rank 就留下。偶數寬高不補成奇數，原點在 k/2，圖外當 0。Rank 為 1 時和同樣奇數寬高的矩形膨脹相同，Rank 等於寬乘高時和矩形侵蝕相同。</summary>
+    /// <remarks>區域的排序濾波。作用在區域聯集上，結果是單一區域。</remarks>
+    /// <example>
+    /// <code>Vizion.rank_region (Region, RegionRank, 3, 3, 1)</code>
+    /// </example>
+    /// <param name="regions">物件集合。先合併再做排序濾波。</param>
+    /// <param name="width">視窗寬。</param>
+    /// <param name="height">視窗高。</param>
+    /// <param name="rank">視窗裡至少要幾個前景像素。</param>
+    /// <returns>排序濾波後的單一區域。</returns>
+    public static Region RankRegion(IReadOnlyList<Region> regions, int width, int height, int rank) =>
+        RankOf(regions, width, height, rank);
+
+    /// <summary>inner 是原區域減去 3×3 侵蝕，outer 是 3×3 膨脹再減去原區域。</summary>
+    /// <remarks>區域邊界。作用在區域聯集上，結果是單一區域。</remarks>
+    /// <example>
+    /// <code>Vizion.boundary (Region, RegionBorder, 'inner')</code>
+    /// </example>
+    /// <param name="region">輸入區域。</param>
+    /// <param name="kind">inner 或 outer。</param>
+    /// <returns>邊界區域。</returns>
     public static Region Boundary(Region region, string kind) => BoundaryOf(new[] { region }, kind);
 
+    /// <summary>inner 是原區域減去 3×3 侵蝕，outer 是 3×3 膨脹再減去原區域。</summary>
+    /// <remarks>區域邊界。作用在區域聯集上，結果是單一區域。</remarks>
+    /// <example>
+    /// <code>Vizion.boundary (Region, RegionBorder, 'inner')</code>
+    /// </example>
+    /// <param name="regions">物件集合。先合併再取邊界。</param>
+    /// <param name="kind">inner 或 outer。</param>
+    /// <returns>邊界區域。</returns>
     public static Region Boundary(IReadOnlyList<Region> regions, string kind) => BoundaryOf(regions, kind);
 
     static Region[] MergeWithin(Region[] objects, double distance)
@@ -856,17 +1026,92 @@ public static partial class Operators
         return FromRuns(width, height, result);
     }
 
+    static Region RankOf(IReadOnlyList<Region> regions, int width, int height, int rank)
+    {
+        if (regions == null || regions.Count == 0)
+            throw new ArgumentException("沒有區域");
+        if (width < 1 || height < 1)
+            throw new ArgumentException("Width 和 Height 至少要 1");
+        if (rank < 1 || rank > width * height)
+            throw new ArgumentException("Rank 要在 1 到 Width 乘 Height");
+        Region source = regions.Count == 1 ? regions[0] : Union(regions);
+        var runs = RunsOf(source);
+        int count = runs.Count;
+        var rows = new int[count];
+        var columns = new int[count];
+        var lengths = new int[count];
+        for (int index = 0; index < count; index++)
+        {
+            rows[index] = runs[index].Row;
+            columns[index] = runs[index].Start;
+            lengths[index] = runs[index].End - runs[index].Start + 1;
+        }
+        if (NativeCore.TryRegionRank(rows, columns, lengths, source.Width, source.Height, width, height, rank, out Region native))
+            return native;
+        return RankManaged(source, width, height, rank);
+    }
+
+    static Region RankManaged(Region source, int maskWidth, int maskHeight, int rank)
+    {
+        int width = source.Width;
+        int height = source.Height;
+        var mask = new byte[width * height];
+        for (int i = 0; i < source.Rows.Length; i++)
+        {
+            int offset = source.Rows[i] * width + source.Columns[i];
+            for (int column = 0; column < source.Lengths[i]; column++)
+                mask[offset + column] = 1;
+        }
+        int anchorX = maskWidth / 2;
+        int anchorY = maskHeight / 2;
+        var output = new byte[mask.Length];
+        for (int row = 0; row < height; row++)
+        {
+            for (int column = 0; column < width; column++)
+            {
+                int sum = 0;
+                for (int dy = 0; dy < maskHeight; dy++)
+                {
+                    int yy = row + dy - anchorY;
+                    if ((uint)yy >= (uint)height)
+                        continue;
+                    for (int dx = 0; dx < maskWidth; dx++)
+                    {
+                        int xx = column + dx - anchorX;
+                        if ((uint)xx < (uint)width)
+                            sum += mask[yy * width + xx];
+                    }
+                }
+                output[row * width + column] = sum >= rank ? (byte)255 : (byte)0;
+            }
+        }
+        return Threshold(ImageBuffer.Gray(width, height, output), 255, 255);
+    }
+
     static Region BoundaryOf(IReadOnlyList<Region> regions, string kind)
     {
         if (regions == null || regions.Count == 0)
             throw new ArgumentException("沒有區域");
         string mode = (kind ?? "").Trim().Trim('\'').ToLowerInvariant();
         Region source = regions.Count == 1 ? regions[0] : Union(regions);
+        if (mode is not ("inner" or "outer"))
+            throw new ArgumentException("BoundaryType 只能是 inner 或 outer");
+        var runs = RunsOf(source);
+        int count = runs.Count;
+        var rows = new int[count];
+        var columns = new int[count];
+        var lengths = new int[count];
+        for (int index = 0; index < count; index++)
+        {
+            rows[index] = runs[index].Row;
+            columns[index] = runs[index].Start;
+            lengths[index] = runs[index].End - runs[index].Start + 1;
+        }
+        if (NativeCore.TryRegionBoundary(rows, columns, lengths, source.Width, source.Height, mode == "outer", out Region native))
+            return native;
         if (mode == "inner")
             return Difference(source, ErodeRectangle(source, 3, 3));
-        if (mode == "outer")
-            return Difference(DilateRectangle(source, 3, 3), source);
-        throw new ArgumentException("BoundaryType 只能是 inner 或 outer");
+        return Difference(DilateRectangle(source, 3, 3), source);
     }
 
     static List<(int Dy, int Dx)> DiskOffsets(double radius)

@@ -1772,6 +1772,17 @@ public static class NativeCore
         int[] rows, int[] columns, int[] lengths, int count, int width, int height, double radius, int dilate,
         int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
 
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_rank(
+        int[] rows, int[] columns, int[] lengths, int count, int width, int height,
+        int maskWidth, int maskHeight, int rank,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_boundary(
+        int[] rows, int[] columns, int[] lengths, int count, int width, int height, int outer,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
     public static bool TryConnection(Region region, out Region[] objects)
     {
         objects = Array.Empty<Region>();
@@ -1884,6 +1895,70 @@ public static class NativeCore
     public static bool TryRegionDisk(int[] rows, int[] columns, int[] lengths, int width, int height, double radius, bool dilate, out Region region)
     {
         return TryRegion(false, rows, columns, lengths, width, height, 0, 0, radius, dilate, out region);
+    }
+
+    public static bool TryRegionRank(int[] rows, int[] columns, int[] lengths, int width, int height, int maskWidth, int maskHeight, int rank, out Region region)
+    {
+        region = new Region(width, height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = vizion_region_rank(rows, columns, lengths, rows.Length, width, height, maskWidth, maskHeight, rank, null, null, null, 0, out int count);
+            if (code != 0)
+                return false;
+            if (count == 0)
+                return true;
+            var outRows = new int[count];
+            var outColumns = new int[count];
+            var outLengths = new int[count];
+            code = vizion_region_rank(rows, columns, lengths, rows.Length, width, height, maskWidth, maskHeight, rank, outRows, outColumns, outLengths, count, out int written);
+            if (code != 0 || written != count)
+                return false;
+            region = new Region(width, height, outRows, outColumns, outLengths);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionBoundary(int[] rows, int[] columns, int[] lengths, int width, int height, bool outer, out Region region)
+    {
+        region = new Region(width, height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = vizion_region_boundary(rows, columns, lengths, rows.Length, width, height, outer ? 1 : 0, null, null, null, 0, out int count);
+            if (code != 0)
+                return false;
+            if (count == 0)
+                return true;
+            var outRows = new int[count];
+            var outColumns = new int[count];
+            var outLengths = new int[count];
+            code = vizion_region_boundary(rows, columns, lengths, rows.Length, width, height, outer ? 1 : 0, outRows, outColumns, outLengths, count, out int written);
+            if (code != 0 || written != count)
+                return false;
+            region = new Region(width, height, outRows, outColumns, outLengths);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
     }
 
     static bool TryRegion(bool rectangle, int[] rows, int[] columns, int[] lengths, int width, int height, int kernelWidth, int kernelHeight, double radius, bool dilate, out Region region)

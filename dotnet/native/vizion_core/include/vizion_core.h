@@ -73,6 +73,18 @@ VIZION_EXPORT int VIZION_CALL vizion_region_disk(
     int width, int height, double radius, int dilate,
     int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
 
+/* 視窗裡前景達到 Rank 就留下。偶數寬高不補成奇數，圖外當 0。out 傳 NULL 時只回傳段數。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_rank(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int mask_width, int mask_height, int rank,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* outer 為 0 是 inner 邊界，為 1 是 outer 邊界。結構元素是 3x3 矩形。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_boundary(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int outer,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
 VIZION_EXPORT int VIZION_CALL vizion_morph_selftest(void);
 
 /* 平均遮罩至少 1。高斯 Size 是大於等於 3 的奇數。邊界是 REFLECT_101。 */
