@@ -2203,6 +2203,26 @@ VIZION_EXPORT int VIZION_CALL vizion_moments_region_2nd(
 
 VIZION_EXPORT int VIZION_CALL vizion_feature_shape_selftest(void);
 
+/* 中心三次矩。M21=mu12，M12=mu21，M03=mu30，M30=mu03。空區域四個值都是 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_moments_region_3rd(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double* m21, double* m12, double* m03, double* m30);
+
+/* 不碰影像邊緣的孔洞像素數。沒有孔時是 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_area_holes(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double* area);
+
+/* 穩定排序。order 0 由小到大，1 由大到小。NaN 排在最後。indexes 是 0 起算的原來編號。 */
+VIZION_EXPORT int VIZION_CALL vizion_feature_order(
+    const double* values, int count, int order, int* indexes);
+
+/* numpy linear 百分位。count 至少 1，percent 在 0 到 100。有 NaN 時結果是 NaN。 */
+VIZION_EXPORT int VIZION_CALL vizion_feature_percentile(
+    const double* values, int count, double percent, double* cutoff);
+
+VIZION_EXPORT int VIZION_CALL vizion_feature_rank_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);
 
 #ifdef __cplusplus

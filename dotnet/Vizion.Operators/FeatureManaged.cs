@@ -736,6 +736,156 @@ public static partial class Operators
         m02 = mu20;
     }
 
+    static void MomentsRegion3rdManaged(Region region, out double m21, out double m12, out double m03, out double m30)
+    {
+        byte[] mask = FeatureMask(region);
+        int width = region.Width;
+        int height = region.Height;
+        double mass = 0, sumR = 0, sumC = 0;
+        m21 = m12 = m03 = m30 = 0;
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                if (mask[y * width + x] == 0)
+                    continue;
+                mass += 1;
+                sumR += y;
+                sumC += x;
+            }
+        }
+        if (mass <= 0)
+            return;
+        double row = sumR / mass;
+        double column = sumC / mass;
+        double mu12 = 0, mu21 = 0, mu30 = 0, mu03 = 0;
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                if (mask[y * width + x] == 0)
+                    continue;
+                double dy = y - row;
+                double dx = x - column;
+                mu12 += dx * dy * dy;
+                mu21 += dx * dx * dy;
+                mu30 += dx * dx * dx;
+                mu03 += dy * dy * dy;
+            }
+        }
+        m21 = mu12;
+        m12 = mu21;
+        m03 = mu30;
+        m30 = mu03;
+    }
+
+    static double AreaHolesManaged(Region region)
+    {
+        byte[] mask = FeatureMask(region);
+        int width = region.Width;
+        int height = region.Height;
+        int padW = width + 2;
+        int padH = height + 2;
+        var padded = new byte[padW * padH];
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+                padded[(y + 1) * padW + (x + 1)] = mask[y * width + x];
+        }
+        var stackR = new int[padded.Length];
+        var stackC = new int[padded.Length];
+        int top = 0;
+        stackR[top] = 0;
+        stackC[top] = 0;
+        top++;
+        padded[0] = 128;
+        int[] dy = { -1, 0, 1, 0 };
+        int[] dx = { 0, 1, 0, -1 };
+        while (top > 0)
+        {
+            top--;
+            int cr = stackR[top];
+            int cc = stackC[top];
+            for (int k = 0; k < 4; k++)
+            {
+                int nr = cr + dy[k];
+                int nc = cc + dx[k];
+                if ((uint)nr >= (uint)padH || (uint)nc >= (uint)padW)
+                    continue;
+                int at = nr * padW + nc;
+                if (padded[at] != 0)
+                    continue;
+                padded[at] = 128;
+                stackR[top] = nr;
+                stackC[top] = nc;
+                top++;
+            }
+        }
+        int holes = 0;
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                if (padded[(y + 1) * padW + (x + 1)] == 0)
+                    holes++;
+            }
+        }
+        return holes;
+    }
+
+    static int[] FeatureOrderManaged(double[] values, bool down)
+    {
+        var indexes = new int[values.Length];
+        for (int i = 0; i < values.Length; i++)
+            indexes[i] = i;
+        for (int i = 1; i < values.Length; i++)
+        {
+            int key = indexes[i];
+            int j = i - 1;
+            while (j >= 0)
+            {
+                if (!FeatureAfter(values[indexes[j]], values[key], down))
+                    break;
+                indexes[j + 1] = indexes[j];
+                j--;
+            }
+            indexes[j + 1] = key;
+        }
+        return indexes;
+    }
+
+    static bool FeatureAfter(double left, double key, bool down)
+    {
+        bool leftNan = double.IsNaN(left);
+        bool keyNan = double.IsNaN(key);
+        if (leftNan || keyNan)
+        {
+            if (leftNan && keyNan)
+                return false;
+            return leftNan;
+        }
+        return down ? left < key : left > key;
+    }
+
+    static double FeaturePercentileManaged(double[] values, double percent)
+    {
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (double.IsNaN(values[i]))
+                return double.NaN;
+        }
+        var sorted = (double[])values.Clone();
+        Array.Sort(sorted);
+        double virtualIndex = (sorted.Length - 1) * (percent / 100.0);
+        int lo = (int)Math.Floor(virtualIndex);
+        if (lo < 0)
+            lo = 0;
+        if (lo >= sorted.Length - 1)
+            return sorted[sorted.Length - 1];
+        double gamma = virtualIndex - lo;
+        return sorted[lo] + gamma * (sorted[lo + 1] - sorted[lo]);
+    }
+
     static void FeatureMoments(byte[] mask, int width, int height, out double m00, out double row, out double column, out double mu20, out double mu02, out double mu11)
     {
         double sumR = 0, sumC = 0, mass = 0;

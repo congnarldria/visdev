@@ -8834,4 +8834,67 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_moments_region_2nd(int[] rows, int[] columns, int[] lengths, int count, int width, int height, ref double m11, ref double m20, ref double m02);
+
+    public static bool TryMomentsRegion3rd(Region region, out double m21, out double m12, out double m03, out double m30)
+    {
+        m21 = m12 = m03 = m30 = 0;
+        if (!IsLoaded || !UseNative || region == null)
+            return false;
+        try
+        {
+            return vizion_moments_region_3rd(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, ref m21, ref m12, ref m03, ref m30) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryAreaHoles(Region region, out double area)
+    {
+        area = 0;
+        if (!IsLoaded || !UseNative || region == null)
+            return false;
+        try
+        {
+            return vizion_area_holes(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, ref area) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryFeatureOrder(double[] values, bool down, int[] indexes)
+    {
+        if (!IsLoaded || !UseNative || values == null || indexes == null)
+            return false;
+        try
+        {
+            return vizion_feature_order(values, values.Length, down ? 1 : 0, indexes) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryFeaturePercentile(double[] values, double percent, out double cutoff)
+    {
+        cutoff = 0;
+        if (!IsLoaded || !UseNative || values == null)
+            return false;
+        try
+        {
+            return vizion_feature_percentile(values, values.Length, percent, ref cutoff) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_moments_region_3rd(int[] rows, int[] columns, int[] lengths, int count, int width, int height, ref double m21, ref double m12, ref double m03, ref double m30);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_area_holes(int[] rows, int[] columns, int[] lengths, int count, int width, int height, ref double area);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_feature_order(double[] values, int count, int order, int[] indexes);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_feature_percentile(double[] values, int count, double percent, ref double cutoff);
 }

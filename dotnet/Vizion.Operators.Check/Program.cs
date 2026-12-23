@@ -7694,8 +7694,9 @@ static void CompareGauge()
     double batch65 = CompareBatch65();
     double batch66 = CompareBatch66();
     double batch67 = CompareBatch67();
+    double batch68 = CompareBatch68();
 
-    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66), batch67);
+    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66), batch67), batch68);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
 }
@@ -9165,6 +9166,131 @@ static double CompareBatch67()
     if (worst > 0)
         throw new InvalidOperationException($"第 67 批原生與 C# 差 {worst}");
     Console.WriteLine($"第 67 批原生與 C# 最大差 {worst:0.0e+0}");
+    return worst;
+}
+
+static double CompareBatch68()
+{
+    var canvas = ImageBuffer.Gray(30, 20, new byte[600]);
+    Region empty = new(30, 20, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    Region pixel = Operators.Rectangle(canvas, 3, 4, 3, 4);
+    Region square = Operators.Rectangle(canvas, 4, 4, 7, 7);
+    Region ell = Operators.Union(Operators.Rectangle(canvas, 2, 2, 11, 4), Operators.Rectangle(canvas, 9, 2, 11, 11));
+    Region hole = Operators.Difference(Operators.Rectangle(canvas, 2, 2, 17, 17), Operators.Rectangle(canvas, 6, 6, 11, 11));
+    Region twoHole = Operators.Difference(
+        Operators.Difference(Operators.Rectangle(canvas, 1, 1, 18, 22), Operators.Rectangle(canvas, 4, 4, 7, 7)),
+        Operators.Rectangle(canvas, 12, 12, 17, 15));
+    Region solid = Operators.Rectangle(canvas, 2, 2, 8, 8);
+
+    var square3 = Operators.MomentsRegion3rd(square);
+    if (square3.M21[0] != 0 || square3.M12[0] != 0 || square3.M03[0] != 0 || square3.M30[0] != 0)
+        throw new InvalidOperationException("正方形的三次矩應是 0");
+    var empty3 = Operators.MomentsRegion3rd(new[] { empty, pixel });
+    if (empty3.M21[0] != 0 || empty3.M30[1] != 0)
+        throw new InvalidOperationException("空物件與單像素的三次矩應是 0");
+    var ell3 = Operators.MomentsRegion3rd(ell);
+    ExpectGaugeNear("L 形 M21", ell3.M21[0], -334.861591695495, 1e-9);
+    ExpectGaugeNear("L 形 M12", ell3.M12[0], 334.8615916955023, 1e-9);
+    ExpectGaugeNear("L 形 M03", ell3.M03[0], 890.1384083044971, 1e-9);
+    ExpectGaugeNear("L 形 M30", ell3.M30[0], -890.1384083044945, 1e-9);
+    if (Operators.MomentsRegion3rd(Array.Empty<Region>()).M21.Length != 0)
+        throw new InvalidOperationException("沒有物件時三次矩應是空陣列");
+
+    ExpectGaugeNear("帶洞像素", Operators.AreaHoles(hole)[0], 36, 0);
+    ExpectGaugeNear("無洞", Operators.AreaHoles(solid)[0], 0, 0);
+    ExpectGaugeNear("空物件洞", Operators.AreaHoles(empty)[0], 0, 0);
+    double twoArea = Operators.AreaHoles(twoHole)[0];
+    if (twoArea != 16 + 24)
+        throw new InvalidOperationException($"兩個洞的像素應是 40，得到 {twoArea}");
+    if (Operators.AreaHoles(Array.Empty<Region>()).Length != 0)
+        throw new InvalidOperationException("沒有物件時孔洞面積應是空陣列");
+    if (Operators.RegionFeatures(hole, "area_holes")[0] == Operators.AreaHoles(hole)[0])
+        throw new InvalidOperationException("area_holes 算子應是像素數，不是輪廓面積");
+
+    Region a = Operators.Rectangle(canvas, 1, 1, 2, 4);
+    Region b = Operators.Rectangle(canvas, 1, 10, 4, 14);
+    Region c = Operators.Rectangle(canvas, 8, 1, 9, 4);
+    Region d = Operators.Rectangle(canvas, 8, 10, 10, 12);
+    Region[] pool = { a, b, c, d };
+    if (a.Area != 8 || b.Area != 20 || c.Area != 8 || d.Area != 9)
+        throw new InvalidOperationException("排序測試的面積不對");
+    Region[] down = Operators.SortFeature(pool, "area", "down");
+    if (down[0].Area != 20 || down[1].Area != 9 || down[2] != a || down[3] != c)
+        throw new InvalidOperationException("down 排序或同分次序不對");
+    Region[] up = Operators.SortFeature(pool, "'area'", "up");
+    if (up[0] != a || up[1] != c || up[2].Area != 9 || up[3].Area != 20)
+        throw new InvalidOperationException("up 排序或同分次序不對");
+    Region[] top = Operators.SelectTop(pool, 2, "area", "down");
+    if (top.Length != 2 || top[0].Area != 20 || top[1].Area != 9)
+        throw new InvalidOperationException("select_top 沒有留下前兩名");
+    if (Operators.SelectExtreme(pool, "max", "area")[0].Area != 20)
+        throw new InvalidOperationException("最大面積不對");
+    if (Operators.SelectExtreme(pool, "min", "area")[0] != a)
+        throw new InvalidOperationException("最小面積同分應留原來較前的物件");
+    double[] ranks = Operators.FeatureRank(pool, "area", "down");
+    if (ranks[0] != 3 || ranks[1] != 1 || ranks[2] != 4 || ranks[3] != 2)
+        throw new InvalidOperationException("名次不對");
+    double[] indexes = Operators.FeatureIndex(pool, "area", "down");
+    if (indexes[0] != 2 || indexes[1] != 4 || indexes[2] != 1 || indexes[3] != 3)
+        throw new InvalidOperationException("排序編號不對");
+    Region[] picked = Operators.SelectRank(pool, new[] { 1.0, 3.0 }, "area", "down");
+    if (picked.Length != 2 || picked[0].Area != 20 || picked[1] != a)
+        throw new InvalidOperationException("select_rank 沒有依名次留下物件");
+    Region[] above = Operators.SelectRelative(pool, 50, "area", "above");
+    if (above.Length != 2 || above[0].Area != 20 || above[1].Area != 9)
+        throw new InvalidOperationException("百分位 above 不對");
+    Region[] below = Operators.SelectRelative(pool, 50, "area", "below");
+    if (below.Length != 2 || below[0] != a || below[1] != c)
+        throw new InvalidOperationException("百分位 below 不對");
+    var span = Operators.FeatureRange(pool, "area");
+    if (span.Minimum != 8 || span.Maximum != 20)
+        throw new InvalidOperationException("特徵範圍不對");
+    var one = Operators.FeatureRange(b, "area");
+    if (one.Minimum != 20 || one.Maximum != 20)
+        throw new InvalidOperationException("單一物件的範圍應是 0");
+    if (Operators.SelectRelative(b, 50, "area", "above").Length != 1)
+        throw new InvalidOperationException("單一物件應留在百分位上");
+
+    ExpectGaugeThrow(() => Operators.SortFeature(Array.Empty<Region>(), "area", "down"), "空");
+    ExpectGaugeThrow(() => Operators.SelectTop(pool, 0, "area", "down"), "Count");
+    ExpectGaugeThrow(() => Operators.SelectTop(pool, 9, "area", "down"), "超出");
+    ExpectGaugeThrow(() => Operators.SelectExtreme(pool, "mid", "area"), "Which");
+    ExpectGaugeThrow(() => Operators.SortFeature(pool, "area", "side"), "Order");
+    ExpectGaugeThrow(() => Operators.SelectRank(pool, new[] { 0.0 }, "area", "down"), "名次");
+    ExpectGaugeThrow(() => Operators.SelectRank(pool, new[] { 1.0, 1.0 }, "area", "down"), "重複");
+    ExpectGaugeThrow(() => Operators.SelectRelative(pool, 101, "area", "above"), "Percent");
+    ExpectGaugeThrow(() => Operators.SelectRelative(pool, 50, "area", "mid"), "Side");
+    ExpectGaugeThrow(() => Operators.FeatureRange(pool, "no_such"), "不支援的特徵");
+    ExpectGaugeThrow(() => Operators.FeatureRank(Array.Empty<Region>(), "area", "down"), "空");
+    ExpectGaugeThrow(() => Operators.FeatureRange(Array.Empty<Region>(), "area"), "空");
+
+    double[] nativeM21 = ell3.M21;
+    double[] nativeHoles = Operators.AreaHoles(new[] { hole, twoHole, solid, empty });
+    double[] nativeRank = ranks;
+    double worst = 0;
+    NativeCore.UseNative = false;
+    try
+    {
+        var managed3 = Operators.MomentsRegion3rd(ell);
+        worst = Math.Max(worst, FeatureDiff(nativeM21, managed3.M21));
+        worst = Math.Max(worst, FeatureDiff(ell3.M12, managed3.M12));
+        worst = Math.Max(worst, FeatureDiff(ell3.M03, managed3.M03));
+        worst = Math.Max(worst, FeatureDiff(ell3.M30, managed3.M30));
+        worst = Math.Max(worst, FeatureDiff(nativeHoles, Operators.AreaHoles(new[] { hole, twoHole, solid, empty })));
+        worst = Math.Max(worst, FeatureDiff(nativeRank, Operators.FeatureRank(pool, "area", "down")));
+        var managedSpan = Operators.FeatureRange(pool, "area");
+        worst = Math.Max(worst, Math.Abs(span.Minimum - managedSpan.Minimum));
+        worst = Math.Max(worst, Math.Abs(span.Maximum - managedSpan.Maximum));
+        if (Operators.SelectRelative(pool, 50, "area", "above").Length != above.Length)
+            throw new InvalidOperationException("C# 後備的百分位篩選個數不同");
+    }
+    finally
+    {
+        NativeCore.UseNative = true;
+    }
+    if (worst > 0)
+        throw new InvalidOperationException($"第 68 批原生與 C# 差 {worst}");
+    Console.WriteLine($"第 68 批原生與 C# 最大差 {worst:0.0e+0}");
     return worst;
 }
 

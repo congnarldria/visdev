@@ -4190,6 +4190,82 @@ sealed class ProgramRun
                 Set(args[3], moments.M02);
                 return;
             }
+            case "moments_region_3rd":
+            {
+                Need(args, 5);
+                var moments3 = Operators.MomentsRegion3rd(RegionsOf(args[0]));
+                Set(args[1], moments3.M21);
+                Set(args[2], moments3.M12);
+                Set(args[3], moments3.M03);
+                Set(args[4], moments3.M30);
+                return;
+            }
+            case "area_holes":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.AreaHoles(RegionsOf(args[0])));
+                return;
+            }
+            case "sort_feature":
+            {
+                Need(args, 4);
+                Region[] sorted = Operators.SortFeature(RegionsOf(args[0]), Word(args[2]), Word(args[3]));
+                Set(args[1], sorted);
+                Show(sorted);
+                return;
+            }
+            case "select_top":
+            {
+                Need(args, 5);
+                Region[] top = Operators.SelectTop(RegionsOf(args[0]), Num(args[2]), Word(args[3]), Word(args[4]));
+                Set(args[1], top);
+                Show(top);
+                return;
+            }
+            case "select_extreme":
+            {
+                Need(args, 4);
+                Region[] extreme = Operators.SelectExtreme(RegionsOf(args[0]), Word(args[2]), Word(args[3]));
+                Set(args[1], extreme);
+                Show(extreme);
+                return;
+            }
+            case "feature_rank":
+            {
+                Need(args, 4);
+                Set(args[3], Operators.FeatureRank(RegionsOf(args[0]), Word(args[1]), Word(args[2])));
+                return;
+            }
+            case "select_rank":
+            {
+                Need(args, 5);
+                Region[] ranked = Operators.SelectRank(RegionsOf(args[0]), NumList(args[2]), Word(args[3]), Word(args[4]));
+                Set(args[1], ranked);
+                Show(ranked);
+                return;
+            }
+            case "feature_index":
+            {
+                Need(args, 4);
+                Set(args[3], Operators.FeatureIndex(RegionsOf(args[0]), Word(args[1]), Word(args[2])));
+                return;
+            }
+            case "select_relative":
+            {
+                Need(args, 5);
+                Region[] relative = Operators.SelectRelative(RegionsOf(args[0]), Num(args[2]), Word(args[3]), Word(args[4]));
+                Set(args[1], relative);
+                Show(relative);
+                return;
+            }
+            case "feature_range":
+            {
+                Need(args, 4);
+                var range = Operators.FeatureRange(RegionsOf(args[0]), Word(args[1]));
+                Set(args[2], range.Minimum);
+                Set(args[3], range.Maximum);
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }

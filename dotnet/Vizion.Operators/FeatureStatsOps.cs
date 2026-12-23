@@ -808,4 +808,455 @@ public static partial class Operators
     /// <returns>M11、M20 與 M02。</returns>
     public static (double[] M11, double[] M20, double[] M02) MomentsRegion2nd(Region region) =>
         MomentsRegion2nd(new[] { region });
+
+    /// <summary>區域的中心三次矩。</summary>
+    /// <remarks>
+    /// 區域的中心三次矩。原理：對重心計算。輸出順序是 M21、M12、M03、M30。M21 是列平方乘行，對應 OpenCV 的 mu12。M12 是列乘行平方，對應 mu21。M03 是行的三次矩，對應 mu30。M30 是列的三次矩，對應 mu03。左右對稱時 M03 接近 0。空物件與單像素四個值都是 0，但仍佔一個位置。沒有物件時得到空陣列。像素迴圈走純量，對齊逐點加總的次序。
+    /// 用途：讀每個物件的三階中心矩。用法：給物件集合。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.moments_region_3rd (Regions, M21, M12, M03, M30)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <returns>每個物件的 M21、M12、M03 與 M30。</returns>
+    public static (double[] M21, double[] M12, double[] M03, double[] M30) MomentsRegion3rd(IReadOnlyList<Region> regions)
+    {
+        if (regions == null)
+            throw new ArgumentNullException(nameof(regions));
+        var m21 = new double[regions.Count];
+        var m12 = new double[regions.Count];
+        var m03 = new double[regions.Count];
+        var m30 = new double[regions.Count];
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            if (!NativeCore.TryMomentsRegion3rd(region, out m21[i], out m12[i], out m03[i], out m30[i]))
+                MomentsRegion3rdManaged(region, out m21[i], out m12[i], out m03[i], out m30[i]);
+        }
+        return (m21, m12, m03, m30);
+    }
+
+    /// <summary>區域的中心三次矩。</summary>
+    /// <remarks>
+    /// 區域的中心三次矩。原理：M30 是列的偏斜，M03 是行的偏斜。空物件與單像素是 0。
+    /// 用途：讀一個物件的三階中心矩。用法：給區域。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.moments_region_3rd (Region, M21, M12, M03, M30)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <returns>M21、M12、M03 與 M30。</returns>
+    public static (double[] M21, double[] M12, double[] M03, double[] M30) MomentsRegion3rd(Region region) =>
+        MomentsRegion3rd(new[] { region });
+
+    /// <summary>孔洞的面積。</summary>
+    /// <remarks>
+    /// 孔洞的面積。原理：每個物件自己算。先在外圈補一圈背景，從角落做 4 連通洪水填充，剩下不連到邊緣的背景像素就是孔。碰到影像邊緣的缺口不算孔洞。沒有孔時是 0。這是孔洞像素數，和 region_features 的 area_holes 輪廓面積不同。空物件是 0，但仍佔一個位置。沒有物件時得到空陣列。
+    /// 用途：量每個物件內部孔洞有多少像素。用法：給物件集合。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.area_holes (Regions, Area)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <returns>每個物件的孔洞像素數。</returns>
+    public static double[] AreaHoles(IReadOnlyList<Region> regions)
+    {
+        if (regions == null)
+            throw new ArgumentNullException(nameof(regions));
+        var areas = new double[regions.Count];
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            if (!NativeCore.TryAreaHoles(region, out areas[i]))
+                areas[i] = AreaHolesManaged(region);
+        }
+        return areas;
+    }
+
+    /// <summary>孔洞的面積。</summary>
+    /// <remarks>
+    /// 孔洞的面積。原理：不碰影像邊緣的孔洞像素數。沒有孔時是 0。
+    /// 用途：量一個物件內部孔洞有多少像素。用法：給區域。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.area_holes (Region, Area)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <returns>孔洞像素數。</returns>
+    public static double[] AreaHoles(Region region) =>
+        AreaHoles(new[] { region });
+
+    /// <summary>依特徵排序物件。</summary>
+    /// <remarks>
+    /// 依特徵排序物件。原理：特徵和 region_features 相同。Order 只接受 down 或 up，大小寫不拘。down 由大到小，up 由小到大。一樣大時維持原來的順序。NaN 排在最後。沒有物件會失敗，訊息是「區域是空的」。無效特徵名稱會失敗。
+    /// 用途：把物件依形狀特徵重新排列。用法：給物件、特徵與順序。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.sort_feature (Region, Sorted, 'area', 'down')</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="feature">用來排序的特徵。</param>
+    /// <param name="order">down 或 up。</param>
+    /// <returns>排好的物件。</returns>
+    public static Region[] SortFeature(IReadOnlyList<Region> regions, string feature, string order)
+    {
+        double[] values = FeatureRankValues(regions, feature);
+        int[] indexes = FeatureRankOrder(values, FeatureRankDown(order));
+        return FeatureTake(regions, indexes);
+    }
+
+    /// <summary>依特徵排序物件。</summary>
+    /// <remarks>
+    /// 依特徵排序物件。原理：一樣大時維持原來的順序。
+    /// 用途：把物件依形狀特徵重新排列。用法：給物件、特徵與順序。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.sort_feature (Region, Sorted, 'area', 'down')</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="feature">特徵名稱。</param>
+    /// <param name="order">down 或 up。</param>
+    /// <returns>排好的物件。</returns>
+    public static Region[] SortFeature(Region region, string feature, string order) =>
+        SortFeature(new[] { region }, feature, order);
+
+    /// <summary>留下特徵排在前面的幾個物件。</summary>
+    /// <remarks>
+    /// 留下特徵排在前面的幾個物件。原理：先依 Order 穩定排序，再留下前面 Count 個。Count 會先用銀行家捨入收成整數，至少要 1，也不能超出物件數。down 時最大的排前面。一樣大時原來排前面的先留下。沒有物件會失敗。
+    /// 用途：留下最大或最小的幾個物件。用法：給物件、個數、特徵與順序。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_top (Region, Selected, 2, 'area', 'down')</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="count">要留下幾個。</param>
+    /// <param name="feature">用來排序的特徵。</param>
+    /// <param name="order">down 或 up。</param>
+    /// <returns>排在前面的物件。</returns>
+    public static Region[] SelectTop(IReadOnlyList<Region> regions, double count, string feature, string order)
+    {
+        double[] values = FeatureRankValues(regions, feature);
+        int keep = FeatureWhole(count, "Count");
+        if (keep < 1)
+            throw new ArgumentException("Count 至少要 1");
+        if (keep > regions.Count)
+            throw new ArgumentException("Count 超出物件數");
+        int[] indexes = FeatureRankOrder(values, FeatureRankDown(order));
+        return FeatureTake(regions, indexes.AsSpan(0, keep).ToArray());
+    }
+
+    /// <summary>留下特徵排在前面的幾個物件。</summary>
+    /// <remarks>
+    /// 留下特徵排在前面的幾個物件。原理：Count 至少要 1，也不能超出物件數。
+    /// 用途：留下最大或最小的幾個物件。用法：給物件、個數、特徵與順序。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_top (Region, Selected, 2, 'area', 'down')</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="count">要留下幾個。</param>
+    /// <param name="feature">特徵名稱。</param>
+    /// <param name="order">down 或 up。</param>
+    /// <returns>排在前面的物件。</returns>
+    public static Region[] SelectTop(Region region, double count, string feature, string order) =>
+        SelectTop(new[] { region }, count, feature, order);
+
+    /// <summary>留下特徵最大或最小的物件。</summary>
+    /// <remarks>
+    /// 留下特徵最大或最小的物件。原理：Which 只接受 max 或 min，大小寫不拘。一樣大時留原來排前面的那個。若出現 NaN，留下第一個 NaN，對齊 numpy 的 argmax 與 argmin。沒有物件會失敗。結果是一個物件。
+    /// 用途：留下最大或最小的那一個物件。用法：給物件、max 或 min、特徵。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_extreme (Region, Selected, 'max', 'area')</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="which">max 或 min。</param>
+    /// <param name="feature">用來比較的特徵。</param>
+    /// <returns>最大或最小的物件。</returns>
+    public static Region[] SelectExtreme(IReadOnlyList<Region> regions, string which, string feature)
+    {
+        double[] values = FeatureRankValues(regions, feature);
+        string kind = FeatureToken(which);
+        if (kind != "max" && kind != "min")
+            throw new ArgumentException("Which 只能是 max 或 min");
+        int best = 0;
+        for (int i = 1; i < values.Length; i++)
+        {
+            if (double.IsNaN(values[best]))
+                break;
+            if (double.IsNaN(values[i]) || (kind == "max" ? values[i] > values[best] : values[i] < values[best]))
+                best = i;
+        }
+        return new[] { regions[best] };
+    }
+
+    /// <summary>留下特徵最大或最小的物件。</summary>
+    /// <remarks>
+    /// 留下特徵最大或最小的物件。原理：一樣大時留原來排前面的那個。
+    /// 用途：留下最大或最小的那一個物件。用法：給物件、max 或 min、特徵。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_extreme (Region, Selected, 'max', 'area')</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="which">max 或 min。</param>
+    /// <param name="feature">特徵名稱。</param>
+    /// <returns>最大或最小的物件。</returns>
+    public static Region[] SelectExtreme(Region region, string which, string feature) =>
+        SelectExtreme(new[] { region }, which, feature);
+
+    /// <summary>每個物件的名次。</summary>
+    /// <remarks>
+    /// 每個物件的名次。原理：名次從 1 開始，順序和原來的物件對齊。Order 是 down 或 up。down 時最大是第 1 名。一樣大時，原來排前面的名次較小。沒有物件會失敗。一個結果也是陣列。
+    /// 用途：讀每個物件依特徵排出的名次。用法：給物件、特徵與順序。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.feature_rank (Region, 'area', 'down', Rank)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="feature">用來排名的特徵。</param>
+    /// <param name="order">down 或 up。</param>
+    /// <returns>每個物件的名次。</returns>
+    public static double[] FeatureRank(IReadOnlyList<Region> regions, string feature, string order)
+    {
+        double[] values = FeatureRankValues(regions, feature);
+        int[] placed = FeatureRankOrder(values, FeatureRankDown(order));
+        var rank = new double[values.Length];
+        for (int i = 0; i < placed.Length; i++)
+            rank[placed[i]] = i + 1;
+        return rank;
+    }
+
+    /// <summary>每個物件的名次。</summary>
+    /// <remarks>
+    /// 每個物件的名次。原理：名次從 1 開始。一樣大時，原來排前面的名次較小。
+    /// 用途：讀每個物件依特徵排出的名次。用法：給物件、特徵與順序。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.feature_rank (Region, 'area', 'down', Rank)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="feature">特徵名稱。</param>
+    /// <param name="order">down 或 up。</param>
+    /// <returns>名次。</returns>
+    public static double[] FeatureRank(Region region, string feature, string order) =>
+        FeatureRank(new[] { region }, feature, order);
+
+    /// <summary>留下指定名次的物件。</summary>
+    /// <remarks>
+    /// 留下指定名次的物件。原理：Rank 從 1 開始，可以是一個或一串。會先用銀行家捨入收成整數。名次超出 1 到物件數會失敗。名次重複會失敗。依你寫的名次順序留下。一樣大時，原來排前面的名次較小。沒有物件會失敗。
+    /// 用途：留下第幾名的物件。用法：給物件、名次、特徵與順序。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_rank (Region, Selected, 2, 'area', 'down')</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="rank">從 1 開始的名次。</param>
+    /// <param name="feature">用來排名的特徵。</param>
+    /// <param name="order">down 或 up。</param>
+    /// <returns>指定名次的物件。</returns>
+    public static Region[] SelectRank(IReadOnlyList<Region> regions, IReadOnlyList<double> rank, string feature, string order)
+    {
+        if (rank == null)
+            throw new ArgumentNullException(nameof(rank));
+        double[] values = FeatureRankValues(regions, feature);
+        int[] placed = FeatureRankOrder(values, FeatureRankDown(order));
+        var seen = new HashSet<int>();
+        var indexes = new int[rank.Count];
+        for (int i = 0; i < rank.Count; i++)
+        {
+            int pos = FeatureWhole(rank[i], "Rank");
+            if (pos < 1 || pos > regions.Count)
+                throw new ArgumentException("名次超出範圍");
+            if (!seen.Add(pos))
+                throw new ArgumentException("名次重複");
+            indexes[i] = placed[pos - 1];
+        }
+        return FeatureTake(regions, indexes);
+    }
+
+    /// <summary>留下指定名次的物件。</summary>
+    /// <remarks>
+    /// 留下指定名次的物件。原理：名次從 1 開始。超出範圍或重複會失敗。
+    /// 用途：留下第幾名的物件。用法：給物件、名次、特徵與順序。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_rank (Region, Selected, 2, 'area', 'down')</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="rank">名次。</param>
+    /// <param name="feature">特徵名稱。</param>
+    /// <param name="order">down 或 up。</param>
+    /// <returns>指定名次的物件。</returns>
+    public static Region[] SelectRank(Region region, IReadOnlyList<double> rank, string feature, string order) =>
+        SelectRank(new[] { region }, rank, feature, order);
+
+    /// <summary>依特徵排序後的原來編號。</summary>
+    /// <remarks>
+    /// 依特徵排序後的原來編號。原理：編號從 1 開始。可以拿去 select_obj。Order 是 down 或 up。一樣大時維持原來的順序。沒有物件會失敗。一個結果也是陣列。
+    /// 用途：讀排序後每個位置原來是第幾個物件。用法：給物件、特徵與順序。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.feature_index (Region, 'area', 'down', Index)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="feature">用來排序的特徵。</param>
+    /// <param name="order">down 或 up。</param>
+    /// <returns>排好後的原來編號。</returns>
+    public static double[] FeatureIndex(IReadOnlyList<Region> regions, string feature, string order)
+    {
+        double[] values = FeatureRankValues(regions, feature);
+        int[] placed = FeatureRankOrder(values, FeatureRankDown(order));
+        var indexes = new double[placed.Length];
+        for (int i = 0; i < placed.Length; i++)
+            indexes[i] = placed[i] + 1;
+        return indexes;
+    }
+
+    /// <summary>依特徵排序後的原來編號。</summary>
+    /// <remarks>
+    /// 依特徵排序後的原來編號。原理：編號從 1 開始。一樣大時維持原來的順序。
+    /// 用途：讀排序後每個位置原來是第幾個物件。用法：給物件、特徵與順序。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.feature_index (Region, 'area', 'down', Index)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="feature">特徵名稱。</param>
+    /// <param name="order">down 或 up。</param>
+    /// <returns>原來編號。</returns>
+    public static double[] FeatureIndex(Region region, string feature, string order) =>
+        FeatureIndex(new[] { region }, feature, order);
+
+    /// <summary>留下高於或低於百分位的物件。</summary>
+    /// <remarks>
+    /// 留下高於或低於百分位的物件。原理：Percent 必須在 0 到 100。百分位用 numpy 預設的 linear，位置是 (個數-1)×Percent/100，再在相鄰兩值之間內插。50 是中位數。有 NaN 時百分位是 NaN，兩側都不會留下物件。Side 只接受 above 或 below。above 留下特徵加上 1e-9 仍大於等於這個值的物件，below 留下小於等於這個值加 1e-9 的物件。維持原來的順序。只有一個物件時，百分位就是那個值，範圍是 0。沒有物件會失敗。
+    /// 用途：留下特徵落在百分位某一側的物件。用法：給物件、百分位、特徵與側邊。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_relative (Region, Selected, 50, 'area', 'above')</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="percent">0 到 100 的百分位。</param>
+    /// <param name="feature">用來比較的特徵。</param>
+    /// <param name="side">above 或 below。</param>
+    /// <returns>落在這一側的物件。</returns>
+    public static Region[] SelectRelative(IReadOnlyList<Region> regions, double percent, string feature, string side)
+    {
+        double[] values = FeatureRankValues(regions, feature);
+        if (!(percent >= 0) || percent > 100 || double.IsNaN(percent) || double.IsInfinity(percent))
+            throw new ArgumentException("Percent 要在 0 到 100");
+        string kind = FeatureToken(side);
+        if (kind != "above" && kind != "below")
+            throw new ArgumentException("Side 只能是 above 或 below");
+        double cutoff = FeatureRankPercentile(values, percent);
+        var indexes = new List<int>();
+        for (int i = 0; i < values.Length; i++)
+        {
+            bool keep = kind == "above" ? values[i] + 1e-9 >= cutoff : values[i] <= cutoff + 1e-9;
+            if (keep)
+                indexes.Add(i);
+        }
+        return FeatureTake(regions, indexes.ToArray());
+    }
+
+    /// <summary>留下高於或低於百分位的物件。</summary>
+    /// <remarks>
+    /// 留下高於或低於百分位的物件。原理：Percent 在 0 到 100。Side 是 above 或 below。
+    /// 用途：留下特徵落在百分位某一側的物件。用法：給物件、百分位、特徵與側邊。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_relative (Region, Selected, 50, 'area', 'above')</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="percent">百分位。</param>
+    /// <param name="feature">特徵名稱。</param>
+    /// <param name="side">above 或 below。</param>
+    /// <returns>落在這一側的物件。</returns>
+    public static Region[] SelectRelative(Region region, double percent, string feature, string side) =>
+        SelectRelative(new[] { region }, percent, feature, side);
+
+    /// <summary>全部物件裡這個特徵的最小和最大。</summary>
+    /// <remarks>
+    /// 全部物件裡這個特徵的最小和最大。原理：看的是物件之間，不是一個物件裡的像素。只有一個物件時，最小和最大相同，範圍是 0。若出現 NaN，最小和最大都是 NaN。沒有物件會失敗。無效特徵名稱會失敗。
+    /// 用途：看一群物件某個特徵的範圍。用法：給物件與特徵。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.feature_range (Region, 'area', Minimum, Maximum)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="feature">要看的特徵。</param>
+    /// <returns>最小與最大。</returns>
+    public static (double Minimum, double Maximum) FeatureRange(IReadOnlyList<Region> regions, string feature)
+    {
+        double[] values = FeatureRankValues(regions, feature);
+        double minimum = values[0];
+        double maximum = values[0];
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (double.IsNaN(values[i]))
+                return (double.NaN, double.NaN);
+            if (values[i] < minimum)
+                minimum = values[i];
+            if (values[i] > maximum)
+                maximum = values[i];
+        }
+        return (minimum, maximum);
+    }
+
+    /// <summary>全部物件裡這個特徵的最小和最大。</summary>
+    /// <remarks>
+    /// 全部物件裡這個特徵的最小和最大。原理：只有一個物件時，最小和最大相同。
+    /// 用途：看一群物件某個特徵的範圍。用法：給物件與特徵。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.feature_range (Region, 'area', Minimum, Maximum)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="feature">特徵名稱。</param>
+    /// <returns>最小與最大。</returns>
+    public static (double Minimum, double Maximum) FeatureRange(Region region, string feature) =>
+        FeatureRange(new[] { region }, feature);
+
+    static double[] FeatureRankValues(IReadOnlyList<Region> regions, string feature)
+    {
+        if (regions == null)
+            throw new ArgumentNullException(nameof(regions));
+        if (regions.Count == 0)
+            throw new ArgumentException("區域是空的");
+        return RegionFeatures(regions, new[] { feature });
+    }
+
+    static bool FeatureRankDown(string order)
+    {
+        string kind = FeatureToken(order);
+        if (kind == "down")
+            return true;
+        if (kind == "up")
+            return false;
+        throw new ArgumentException("Order 只能是 down 或 up");
+    }
+
+    static int[] FeatureRankOrder(double[] values, bool down)
+    {
+        var indexes = new int[values.Length];
+        if (NativeCore.TryFeatureOrder(values, down, indexes))
+            return indexes;
+        return FeatureOrderManaged(values, down);
+    }
+
+    static double FeatureRankPercentile(double[] values, double percent)
+    {
+        if (NativeCore.TryFeaturePercentile(values, percent, out double cutoff))
+            return cutoff;
+        return FeaturePercentileManaged(values, percent);
+    }
+
+    static Region[] FeatureTake(IReadOnlyList<Region> regions, int[] indexes)
+    {
+        var kept = new Region[indexes.Length];
+        for (int i = 0; i < indexes.Length; i++)
+            kept[i] = regions[indexes[i]] ?? throw new ArgumentNullException(nameof(regions));
+        return kept;
+    }
 }
