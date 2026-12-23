@@ -6992,8 +6992,16 @@ static void CompareSegmentSplit()
         throw new InvalidOperationException("距離 3 應合併相隔 3 的點");
     ExpectSplitThrow(() => Operators.OpencvConnection(diagonal, 5), "Connectivity");
     ExpectSplitThrow(() => Operators.OpencvConnection(diagonal, 8, -1), "Distance");
+    if (Operators.OpencvConnection(apart, 8, double.NaN).Length != 2)
+        throw new InvalidOperationException("距離 NaN 不應合併隔開的點");
+    if (Operators.OpencvConnection(apart, 8, double.PositiveInfinity).Length != 1)
+        throw new InvalidOperationException("距離無限大應合併隔開的點");
+    if (Operators.OpencvConnection(apart, 8, 1e301).Length != 1)
+        throw new InvalidOperationException("超大距離應合併隔開的點");
     ExpectSplitSame("斜角", diagonal, 8, 1);
     ExpectSplitSame("隔開", apart, 4, 3);
+    ExpectSplitSame("無限距離", apart, 8, double.PositiveInfinity);
+    ExpectSplitSame("NaN 距離", apart, 8, double.NaN);
 
     var one = Operators.Watersheds(ImageBuffer.Gray(1, 1, new byte[] { 9 }));
     if (one.Basins.Length != 0 || one.Lines.Area != 1)
@@ -7022,7 +7030,13 @@ static void CompareSegmentSplit()
     if (Operators.WatershedsThreshold(wellImage, 0).Length < 1)
         throw new InvalidOperationException("閾值 0 仍應有盆地");
     ExpectSplitThrow(() => Operators.WatershedsThreshold(wellImage, -1), "Threshold");
+    if (Operators.WatershedsThreshold(wellImage, double.NaN).Length != 3)
+        throw new InvalidOperationException("閾值 NaN 不應合併雙谷");
+    if (Operators.WatershedsThreshold(wellImage, double.PositiveInfinity).Length != 1)
+        throw new InvalidOperationException("閾值無限大應合成 1 個盆地");
     ExpectWatershedSame("雙谷", wellImage, 40);
+    ExpectWatershedSame("NaN 閾值", wellImage, double.NaN);
+    ExpectWatershedSame("無限閾值", wellImage, double.PositiveInfinity);
     ExpectWatershedSame("平坦", ImageBuffer.Gray(6, 6, flatPixels), 10);
     ExpectWatershedSame("1x1", ImageBuffer.Gray(1, 1, new byte[] { 9 }), 0);
 

@@ -35,12 +35,6 @@ static int split_pixels(int width, int height, int* pixels)
     return 0;
 }
 
-/* 判斷浮點數是不是有限值。 */
-static int split_finite(double value)
-{
-    return value == value && value <= 1.0e300 && value >= -1.0e300;
-}
-
 /* 聯集查詢的路徑壓縮。 */
 static int split_find(int* parent, int index)
 {
@@ -708,6 +702,8 @@ int vizion_opencv_connection(
     int code = -1;
     if (!mask || !objects || !runs || (connectivity != 4 && connectivity != 8))
         return -1;
+    if (distance < 0.0)
+        return -1;
     if (split_pixels(width, height, &pixels) != 0)
         return -1;
     if (out_rows && (!out_columns || !out_lengths || !out_offsets || !out_counts || object_capacity < 0 || run_capacity < 0))
@@ -717,7 +713,8 @@ int vizion_opencv_connection(
         return -1;
     if (split_components(mask, width, height, connectivity, labels, &count) != 0)
         goto done;
-    if (split_finite(distance) && distance >= 2.0) {
+    /* NaN 比不出大於等於 2，所以不合併；無限大與超大距離會合併。 */
+    if (distance >= 2.0) {
         if (split_merge_distance(labels, width, height, count, distance) != 0)
             goto done;
         count = 1;
@@ -792,6 +789,14 @@ int vizion_segment_split_selftest(void)
     mask[2] = 255;
     if (vizion_opencv_connection(mask, 3, 3, 4, 2.0, rows, columns, lengths, offsets, counts, 8, 16, &objects, &runs_written) != 0 || objects != 1)
         return 6;
+    if (vizion_opencv_connection(mask, 3, 3, 4, -1.0, rows, columns, lengths, offsets, counts, 8, 16, &objects, &runs_written) == 0)
+        return 18;
+    if (vizion_opencv_connection(mask, 3, 3, 4, HUGE_VAL, rows, columns, lengths, offsets, counts, 8, 16, &objects, &runs_written) != 0 || objects != 1)
+        return 19;
+    if (vizion_opencv_connection(mask, 3, 3, 4, NAN, rows, columns, lengths, offsets, counts, 8, 16, &objects, &runs_written) != 0 || objects != 2)
+        return 20;
+    if (vizion_opencv_connection(mask, 3, 3, 4, 1.0e301, rows, columns, lengths, offsets, counts, 8, 16, &objects, &runs_written) != 0 || objects != 1)
+        return 21;
     if (split_components(mask, 3, 3, 4, labels, &count) != 0 || count != 3 || labels[0] != 1 || labels[2] != 2)
         return 7;
     memset(gray, 90, sizeof(gray));
@@ -847,6 +852,34 @@ int vizion_segment_split_selftest(void)
         return 13;
     if (vizion_watersheds_threshold(gray, 0, 30, 20, -1.0, markers) == 0)
         return 14;
+    if (vizion_watersheds_threshold(gray, 0, 30, 20, NAN, markers) != 0)
+        return 22;
+    basins = 0;
+    for (index = 1; index < 64; index++) {
+        int seen = 0;
+        int pixel;
+        for (pixel = 0; pixel < 20 * 30; pixel++) {
+            if (markers[pixel] == index)
+                seen = 1;
+        }
+        basins += seen;
+    }
+    if (basins != 3)
+        return 23;
+    if (vizion_watersheds_threshold(gray, 0, 30, 20, HUGE_VAL, markers) != 0)
+        return 24;
+    basins = 0;
+    for (index = 1; index < 64; index++) {
+        int seen = 0;
+        int pixel;
+        for (pixel = 0; pixel < 20 * 30; pixel++) {
+            if (markers[pixel] == index)
+                seen = 1;
+        }
+        basins += seen;
+    }
+    if (basins != 1)
+        return 25;
     memset(flat, 40, sizeof(flat));
     if (vizion_watershed_markers(flat, 0, 6, 6, markers, &count) != 0 || markers[0] != -1 || markers[7] != 1)
         return 15;

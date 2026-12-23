@@ -3,7 +3,7 @@ namespace Vizion;
 public static partial class Operators
 {
     /// <summary>對應 OpenCV connectedComponents。4 連通只看上下左右，8 連通斜角也算同一個物件。標號依掃描第一次遇到的前景由 1 往上編。Distance 小於 2 時不再合併；達到 2 以後，最近前景像素距離不超過這個值的物件會併起來。合併用和 OpenCV DIST_L2、遮罩 5 相同的倒角距離。</summary>
-    /// <remarks>OpenCV 連通。空區域回傳空集合。Connectivity 只能是 4 或 8，Distance 不能是負數。</remarks>
+    /// <remarks>OpenCV 連通。空區域回傳空集合。Connectivity 只能是 4 或 8，Distance 不能是負數。Distance 是 NaN 時不額外合併；無限大或超大距離會把夠近的物件併起來。</remarks>
     /// <example>
     /// <code>Vizion.opencv_connection (Region, ConnectedRegions, 8, 1)</code>
     /// </example>
@@ -48,7 +48,7 @@ public static partial class Operators
     }
 
     /// <summary>先做 watersheds。每個分水嶺像素看八鄰域裡的正標號；若至少碰到兩個盆地，交界灰階減去兩邊較低的盆地底，小過 Threshold 就把這兩個盆地併起來。之後交界像素改併進相鄰盆地裡盆地底最低、標號又較小的那一個。Threshold 0 幾乎不合併。負的 Threshold 會拒絕。</summary>
-    /// <remarks>把太淺的分水嶺合併。彩色先轉成亮度。輸出依合併後的標號由小到大。</remarks>
+    /// <remarks>把太淺的分水嶺合併。彩色先轉成亮度。輸出依合併後的標號由小到大。Threshold 是 NaN 時不合併；無限大或超大門檻會把相鄰盆地併起來。</remarks>
     /// <example>
     /// <code>Vizion.watersheds_threshold (Image, Basins, 40)</code>
     /// </example>
