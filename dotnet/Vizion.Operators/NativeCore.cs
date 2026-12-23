@@ -544,6 +544,29 @@ public static class NativeCore
         int[] pointRows, int[] pointColumns, int[] sides);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_neighbors(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height, int metric, double maxDistance,
+        double[] distances, int[] indexes, int[] pointRows, int[] pointColumns, int[] neighborCounts);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_contact(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height, double maxDistance, int metric,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written,
+        int[]? pieceOffsets, int[]? pieceCounts, int pieceCap, out int pieceCount);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_union_touching(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height, double maxDistance, int metric,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written,
+        int[]? pieceOffsets, int[]? pieceCounts, int pieceCap, out int pieceCount);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_nesting(
         int[] rows, int[] columns, int[] lengths, int runCount,
         int[] offsets, int[] counts, int objects,
@@ -4447,5 +4470,132 @@ public static class NativeCore
         {
             return false;
         }
+    }
+
+    public static bool TryRegionNeighbors(IReadOnlyList<Region> regions, int metric, double maxDistance, out double[] distances, out int[] indexes, out int[] pointRows, out int[] pointColumns, out int[] counts)
+    {
+        distances = Array.Empty<double>();
+        indexes = Array.Empty<int>();
+        pointRows = Array.Empty<int>();
+        pointColumns = Array.Empty<int>();
+        counts = Array.Empty<int>();
+        if (!IsLoaded || !UseNative || regions == null || regions.Count < 2)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] objectCounts);
+            var distanceValues = new double[regions.Count];
+            var indexValues = new int[regions.Count];
+            var rowValues = new int[regions.Count];
+            var columnValues = new int[regions.Count];
+            var countValues = new int[regions.Count];
+            int code = vizion_region_neighbors(
+                rows, columns, lengths, rows.Length, offsets, objectCounts, regions.Count,
+                regions[0].Width, regions[0].Height, metric, maxDistance,
+                distanceValues, indexValues, rowValues, columnValues, countValues);
+            if (code != 0)
+                return false;
+            distances = distanceValues;
+            indexes = indexValues;
+            pointRows = rowValues;
+            pointColumns = columnValues;
+            counts = countValues;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    static bool TryRegionNeighborPieces(
+        IReadOnlyList<Region> regions, double maxDistance, int metric, bool union,
+        out Region[] pieces)
+    {
+        pieces = Array.Empty<Region>();
+        if (!IsLoaded || !UseNative || regions == null || regions.Count < 2)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            int written;
+            int pieceCount;
+            int code = union
+                ? vizion_region_union_touching(
+                    rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                    regions[0].Width, regions[0].Height, maxDistance, metric,
+                    null, null, null, 0, out written,
+                    null, null, 0, out pieceCount)
+                : vizion_region_contact(
+                    rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                    regions[0].Width, regions[0].Height, maxDistance, metric,
+                    null, null, null, 0, out written,
+                    null, null, 0, out pieceCount);
+            if (code != 0 || pieceCount < 0 || written < 0)
+                return false;
+            if (pieceCount == 0)
+                return written == 0;
+            var outRows = new int[Math.Max(written, 1)];
+            var outColumns = new int[Math.Max(written, 1)];
+            var outLengths = new int[Math.Max(written, 1)];
+            var pieceOffsets = new int[pieceCount];
+            var pieceCounts = new int[pieceCount];
+            int filled;
+            int filledPieces;
+            code = union
+                ? vizion_region_union_touching(
+                    rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                    regions[0].Width, regions[0].Height, maxDistance, metric,
+                    outRows, outColumns, outLengths, written, out filled,
+                    pieceOffsets, pieceCounts, pieceCount, out filledPieces)
+                : vizion_region_contact(
+                    rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                    regions[0].Width, regions[0].Height, maxDistance, metric,
+                    outRows, outColumns, outLengths, written, out filled,
+                    pieceOffsets, pieceCounts, pieceCount, out filledPieces);
+            if (code != 0 || filled != written || filledPieces != pieceCount)
+                return false;
+            var kept = new Region[pieceCount];
+            for (int i = 0; i < pieceCount; i++)
+            {
+                int offset = pieceOffsets[i];
+                int count = pieceCounts[i];
+                if (offset < 0 || count < 0 || offset > written - count)
+                    return false;
+                var pieceRows = new int[count];
+                var pieceCols = new int[count];
+                var pieceLens = new int[count];
+                Array.Copy(outRows, offset, pieceRows, 0, count);
+                Array.Copy(outColumns, offset, pieceCols, 0, count);
+                Array.Copy(outLengths, offset, pieceLens, 0, count);
+                kept[i] = new Region(regions[0].Width, regions[0].Height, pieceRows, pieceCols, pieceLens);
+            }
+            pieces = kept;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionContact(IReadOnlyList<Region> regions, double maxDistance, int metric, out Region[] pieces)
+    {
+        return TryRegionNeighborPieces(regions, maxDistance, metric, false, out pieces);
+    }
+
+    public static bool TryRegionUnionTouching(IReadOnlyList<Region> regions, double maxDistance, int metric, out Region[] pieces)
+    {
+        return TryRegionNeighborPieces(regions, maxDistance, metric, true, out pieces);
     }
 }

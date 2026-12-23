@@ -358,6 +358,7 @@ int vizion_region_partition_selftest(void);
 int vizion_region_defect_selftest(void);
 int vizion_region_nest_selftest(void);
 int vizion_region_border_selftest(void);
+int vizion_region_neighbor_selftest(void);
 
 int vizion_morph_selftest(void)
 {
@@ -428,5 +429,8 @@ int vizion_morph_selftest(void)
     if (recon != 0)
         return 510 + recon;
     recon = vizion_region_border_selftest();
-    return recon == 0 ? 0 : 540 + recon;
+    if (recon != 0)
+        return 540 + recon;
+    recon = vizion_region_neighbor_selftest();
+    return recon == 0 ? 0 : 570 + recon;
 }

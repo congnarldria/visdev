@@ -2292,6 +2292,49 @@ sealed class ProgramRun
                 Set(args[2], borderCols);
                 Set(args[3], borderSides);
                 return;
+            case "neighbor_distance":
+                Need(args, 3);
+                Set(args[2], Operators.NeighborDistance(RegionsOf(args[0]), Word(args[1])));
+                return;
+            case "neighbor_index":
+                Need(args, 3);
+                Set(args[2], Operators.NeighborIndex(RegionsOf(args[0]), Word(args[1])));
+                return;
+            case "neighbor_point":
+                Need(args, 5);
+                Operators.NeighborPoint(RegionsOf(args[0]), Word(args[1]), out double[] nearRows, out double[] nearCols, out double[] nearGaps);
+                Set(args[2], nearRows);
+                Set(args[3], nearCols);
+                Set(args[4], nearGaps);
+                return;
+            case "neighbor_count":
+                Need(args, 4);
+                Set(args[3], Operators.NeighborCount(RegionsOf(args[0]), Num(args[1]), Word(args[2])));
+                return;
+            case "select_touching":
+                Need(args, 4);
+                Region[] touchingKept = Operators.SelectTouching(RegionsOf(args[0]), Num(args[2]), Word(args[3]));
+                Set(args[1], touchingKept);
+                Show(touchingKept);
+                return;
+            case "select_isolated":
+                Need(args, 4);
+                Region[] isolatedKept = Operators.SelectIsolated(RegionsOf(args[0]), Num(args[2]), Word(args[3]));
+                Set(args[1], isolatedKept);
+                Show(isolatedKept);
+                return;
+            case "contact_region":
+                Need(args, 4);
+                Region[] contactKept = Operators.ContactRegion(RegionsOf(args[0]), Num(args[2]), Word(args[3]));
+                Set(args[1], contactKept);
+                Show(contactKept);
+                return;
+            case "union_touching":
+                Need(args, 4);
+                Region[] unionKept = Operators.UnionTouching(RegionsOf(args[0]), Num(args[2]), Word(args[3]));
+                Set(args[1], unionKept);
+                Show(unionKept);
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;

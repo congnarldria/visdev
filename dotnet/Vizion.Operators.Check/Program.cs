@@ -673,6 +673,7 @@ static void SelfTest()
     CompareRegionDefect();
     CompareRegionNest();
     CompareRegionBorder();
+    CompareRegionNeighbor();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2225,6 +2226,7 @@ static void MorphNativeCheck()
     CompareRegionDefect();
     CompareRegionNest();
     CompareRegionBorder();
+    CompareRegionNeighbor();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -3779,6 +3781,188 @@ static void CompareRegionBorder()
     {
         Operators.SelectMargin(parts, -1);
         throw new InvalidOperationException("負的 Margin 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+}
+
+static void CompareRegionNeighbor()
+{
+    var block = SplitRect(80, 60, 10, 10, 19, 19);
+    var beside = SplitRect(80, 60, 10, 20, 19, 24);
+    var below = SplitRect(80, 60, 20, 20, 24, 24);
+    var far = SplitRect(80, 60, 40, 40, 44, 44);
+    Region[] parts = { block, beside, below, far };
+    var empty = new Region(80, 60, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var outside = new Region(40, 30, new[] { 2 }, new[] { 80 }, new[] { 3 });
+    var pixelA = new Region(10, 10, new[] { 2 }, new[] { 2 }, new[] { 1 });
+    var pixelB = new Region(10, 10, new[] { 3 }, new[] { 3 }, new[] { 1 });
+    Region[] diagonal = { pixelA, pixelB };
+    var overlapA = SplitRect(12, 12, 2, 2, 6, 6);
+    var overlapB = SplitRect(12, 12, 4, 4, 8, 8);
+    var overlapC = SplitRect(12, 12, 2, 7, 6, 8);
+    Region[] overlap = { overlapA, overlapB };
+    Region[] overlap3 = { overlapA, overlapB, overlapC };
+    var tieA = new Region(20, 10, new[] { 4 }, new[] { 2 }, new[] { 1 });
+    var tieB = new Region(20, 10, new[] { 4 }, new[] { 6 }, new[] { 1 });
+    var tieC = new Region(20, 10, new[] { 4 }, new[] { 10 }, new[] { 1 });
+    Region[] ties = { tieA, tieB, tieC };
+    var chainA = SplitRect(20, 10, 2, 2, 3, 5);
+    var chainB = SplitRect(20, 10, 2, 6, 3, 9);
+    var chainC = SplitRect(20, 10, 2, 10, 3, 13);
+    var chainD = SplitRect(20, 10, 7, 2, 8, 5);
+    Region[] chain = { chainA, chainB, chainC, chainD };
+    Region[] skip = { block, far, beside };
+    var lineA = new Region(20, 10, new[] { 2 }, new[] { 2 }, new[] { 7 });
+    var lineB = new Region(20, 10, new[] { 4 }, new[] { 2 }, new[] { 7 });
+    Region[] lines = { lineA, lineB };
+    var apartA = SplitRect(40, 30, 0, 0, 4, 4);
+    var apartB = SplitRect(40, 30, 0, 6, 4, 10);
+    Region[] apart = { apartA, apartB };
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    double[] managedDistance = Operators.NeighborDistance(parts, "chessboard");
+    double[] managedIndex = Operators.NeighborIndex(parts, "chessboard");
+    Operators.NeighborPoint(parts, "chessboard", out double[] managedRows, out double[] managedCols, out double[] managedGaps);
+    double[] managedCount = Operators.NeighborCount(parts, 1, "chessboard");
+    Region[] managedTouch = Operators.SelectTouching(parts, 1, "chessboard");
+    Region[] managedAlone = Operators.SelectIsolated(parts, 1, "chessboard");
+    Region[] managedContact = Operators.ContactRegion(parts, 1, "chessboard");
+    Region[] managedUnion = Operators.UnionTouching(parts, 1, "chessboard");
+    NativeCore.UseNative = true;
+    double[] nativeDistance = Operators.NeighborDistance(parts, "chessboard");
+    double[] nativeIndex = Operators.NeighborIndex(parts, "chessboard");
+    Operators.NeighborPoint(parts, "chessboard", out double[] nativeRows, out double[] nativeCols, out double[] nativeGaps);
+    double[] nativeCount = Operators.NeighborCount(parts, 1, "chessboard");
+    Region[] nativeTouch = Operators.SelectTouching(parts, 1, "chessboard");
+    Region[] nativeAlone = Operators.SelectIsolated(parts, 1, "chessboard");
+    Region[] nativeContact = Operators.ContactRegion(parts, 1, "chessboard");
+    Region[] nativeUnion = Operators.UnionTouching(parts, 1, "chessboard");
+    NativeCore.UseNative = previous;
+    if (!managedDistance.SequenceEqual(nativeDistance) || !managedIndex.SequenceEqual(nativeIndex)
+        || !managedRows.SequenceEqual(nativeRows) || !managedCols.SequenceEqual(nativeCols) || !managedGaps.SequenceEqual(nativeGaps)
+        || !managedCount.SequenceEqual(nativeCount))
+        throw new InvalidOperationException("鄰居距離、編號、最近點或個數和後備不同");
+    SameObjects(managedTouch, nativeTouch, "碰到後備");
+    SameObjects(managedAlone, nativeAlone, "孤立後備");
+    SameObjects(managedContact, nativeContact, "接觸層後備");
+    SameObjects(managedUnion, nativeUnion, "合成後備");
+    if (nativeDistance[0] != 1 || nativeDistance[1] != 1 || nativeDistance[2] != 1 || nativeDistance[3] != 16)
+        throw new InvalidOperationException("鄰居距離和 Python 不同");
+    if (nativeIndex[0] != 2 || nativeIndex[1] != 1 || nativeIndex[2] != 1 || nativeIndex[3] != 3)
+        throw new InvalidOperationException("最近物件編號和 Python 不同");
+    if (nativeRows[0] != 10 || nativeCols[0] != 19 || nativeGaps[0] != 1
+        || nativeRows[1] != 10 || nativeCols[1] != 20
+        || nativeRows[3] != 40 || nativeCols[3] != 40 || nativeGaps[3] != 16)
+        throw new InvalidOperationException("最近點和 Python 不同");
+    if (nativeCount[0] != 2 || nativeCount[1] != 2 || nativeCount[2] != 2 || nativeCount[3] != 0)
+        throw new InvalidOperationException("鄰居個數和 Python 不同");
+    if (nativeTouch.Length != 3 || nativeTouch[0].Area != 100 || nativeTouch[1].Area != 50 || nativeTouch[2].Area != 25)
+        throw new InvalidOperationException("有鄰居的物件和 Python 不同");
+    if (nativeAlone.Length != 1 || nativeAlone[0].Area != 25)
+        throw new InvalidOperationException("孤立物件和 Python 不同");
+    var aloneCenter = Operators.AreaCenterOf(nativeAlone);
+    if (Math.Abs(aloneCenter[0].Row - 42) > 1e-9 || Math.Abs(aloneCenter[0].Column - 42) > 1e-9)
+        throw new InvalidOperationException("孤立物件中心和 Python 不同");
+    if (nativeContact.Length != 3 || nativeContact[0].Area != 10 || nativeContact[1].Area != 14 || nativeContact[2].Area != 5)
+        throw new InvalidOperationException("接觸層面積和 Python 不同");
+    var contactCenter = Operators.AreaCenterOf(nativeContact);
+    if (Math.Abs(contactCenter[0].Row - 14.5) > 1e-9 || Math.Abs(contactCenter[0].Column - 19) > 1e-9)
+        throw new InvalidOperationException("接觸層中心和 Python 不同");
+    if (nativeUnion.Length != 2 || nativeUnion[0].Area != 175 || nativeUnion[1].Area != 25)
+        throw new InvalidOperationException("合成物件和 Python 不同");
+    var unionCenter = Operators.AreaCenterOf(nativeUnion);
+    if (Math.Abs(unionCenter[0].Row - 2725.0 / 175.0) > 1e-4 || Math.Abs(unionCenter[0].Column - 3100.0 / 175.0) > 1e-4)
+        throw new InvalidOperationException("合成物件中心和 Python 不同");
+    if (Operators.NeighborDistance(diagonal, "chessboard")[0] != 1 || Operators.NeighborCount(diagonal, 1, "chessboard")[0] != 1)
+        throw new InvalidOperationException("斜角 chessboard 距離和 Python 不同");
+    if (Operators.NeighborDistance(diagonal, "city-block")[0] != 2 || Operators.NeighborCount(diagonal, 1, "city-block")[0] != 0)
+        throw new InvalidOperationException("斜角 city-block 距離和 Python 不同");
+    if (Operators.NeighborCount(diagonal, 2, "city-block")[0] != 1)
+        throw new InvalidOperationException("city-block 上限 2 應算斜角鄰居");
+    if (Math.Abs(Operators.NeighborDistance(diagonal, "euclidean")[0] - 1.4) > 1e-5)
+        throw new InvalidOperationException("斜角 euclidean 距離和 OpenCV 5 不同");
+    Operators.NeighborPoint(overlap, "chessboard", out double[] overlapRows, out double[] overlapCols, out double[] overlapGaps);
+    if (Operators.NeighborDistance(overlap, "chessboard")[0] != 0 || overlapRows[0] != 4 || overlapCols[0] != 4 || overlapGaps[0] != 0)
+        throw new InvalidOperationException("重疊距離和最近點和 Python 不同");
+    if (Operators.NeighborCount(overlap, 0, "chessboard")[0] != 1)
+        throw new InvalidOperationException("MaxDistance 0 應只算重疊");
+    if (Operators.NeighborIndex(ties, "chessboard")[1] != 1 || Operators.NeighborDistance(ties, "chessboard")[1] != 4)
+        throw new InvalidOperationException("一樣近時應留編號較小的物件");
+    Operators.NeighborPoint(ties, "chessboard", out double[] tieRows, out double[] tieCols, out _);
+    if (tieRows[1] != 4 || tieCols[1] != 6)
+        throw new InvalidOperationException("平手最近點和 Python 不同");
+    Region[] merged = Operators.UnionTouching(chain, 1, "chessboard");
+    if (merged.Length != 2 || merged[0].Area != 24 || merged[1].Area != 8)
+        throw new InvalidOperationException("間接碰到應合成一塊");
+    double[] zeroCount = Operators.NeighborCount(overlap3, 0, "chessboard");
+    Region[] zeroContact = Operators.ContactRegion(overlap3, 0, "chessboard");
+    if (zeroCount[0] != 1 || zeroCount[1] != 2 || zeroCount[2] != 1)
+        throw new InvalidOperationException("MaxDistance 0 的鄰居數和 Python 不同");
+    if (zeroContact.Length != 3 || zeroContact[0].Area != 9 || zeroContact[1].Area != 15 || zeroContact[2].Area != 6)
+        throw new InvalidOperationException("MaxDistance 0 的接觸層和 Python 不同");
+    Region[] skipped = Operators.ContactRegion(skip, 1, "chessboard");
+    if (skipped.Length != 2 || skipped[0].Area != 10 || skipped[1].Area != 10)
+        throw new InvalidOperationException("沒碰到的物件不應留下接觸層");
+    if (Operators.NeighborDistance(lines, "chessboard")[0] != 2 || Operators.NeighborCount(lines, 1, "chessboard")[0] != 0)
+        throw new InvalidOperationException("細線距離和 Python 不同");
+    if (Operators.SelectTouching(apart, 0, "chessboard").Length != 0 || Operators.NeighborDistance(apart, "chessboard")[0] != 2)
+        throw new InvalidOperationException("MaxDistance 0 不應留下沒重疊的物件");
+    if (Operators.ContactRegion(apart, 0, "chessboard").Length != 0)
+        throw new InvalidOperationException("沒有重疊時接觸層應是空的");
+    try
+    {
+        Operators.NeighborDistance(block, "chessboard");
+        throw new InvalidOperationException("單一物件應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.NeighborDistance(empty, "chessboard");
+        throw new InvalidOperationException("空區域應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.NeighborDistance(new Region[] { block, empty }, "chessboard");
+        throw new InvalidOperationException("空物件應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.NeighborDistance(new Region[] { apartA, outside }, "chessboard");
+        throw new InvalidOperationException("畫布外的物件應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.NeighborDistance(parts, "manhattan");
+        throw new InvalidOperationException("無效 Metric 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.NeighborCount(parts, -1, "chessboard");
+        throw new InvalidOperationException("負的 MaxDistance 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.NeighborCount(parts, double.NaN, "chessboard");
+        throw new InvalidOperationException("NaN 的 MaxDistance 應失敗");
     }
     catch (ArgumentException)
     {

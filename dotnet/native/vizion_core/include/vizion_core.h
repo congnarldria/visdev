@@ -541,6 +541,31 @@ VIZION_EXPORT int VIZION_CALL vizion_region_border(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_border_selftest(void);
 
+/* 每個物件到最近另一個物件的距離、編號、最近點，以及在上限內有幾個鄰居。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_neighbors(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, int metric, double max_distance,
+    double* distances, int* indexes, int* point_rows, int* point_columns, int* neighbor_counts);
+
+/* 每個有碰到別人的物件，留下距離在上限內的那一層像素。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_contact(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, double max_distance, int metric,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written,
+    int* piece_offsets, int* piece_counts, int piece_cap, int* piece_count);
+
+/* 距離在上限內的物件合成一塊。間接碰到也算。順序依原來最前面的那個。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_union_touching(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, double max_distance, int metric,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written,
+    int* piece_offsets, int* piece_counts, int piece_cap, int* piece_count);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_neighbor_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */
