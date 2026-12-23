@@ -1399,6 +1399,32 @@ VIZION_EXPORT int VIZION_CALL vizion_shape_pose(
 
 VIZION_EXPORT int VIZION_CALL vizion_pose_selftest(void);
 
+/* 把同尺寸灰階接到後面。base_channels 只能是 1 或 3。 */
+VIZION_EXPORT int VIZION_CALL vizion_append_channel(
+    const uint8_t* base, int base_channels, const uint8_t* extra,
+    uint8_t* dst, int width, int height);
+
+/* 三張灰階轉回紅、綠、藍。space：0 hsv、1 lab、2 yuv。 */
+VIZION_EXPORT int VIZION_CALL vizion_trans_to_rgb(
+    const uint8_t* first, const uint8_t* second, const uint8_t* third,
+    uint8_t* red, uint8_t* green, uint8_t* blue, int count, int space);
+
+/* Bayer 轉 BGR。kind：0 bayer_rg、1 bayer_gr、2 bayer_bg、3 bayer_gb。 */
+VIZION_EXPORT int VIZION_CALL vizion_cfa_to_rgb(
+    const uint8_t* src, uint8_t* dst, int width, int height, int kind);
+
+/* Telea 修補。channels 只能是 1 或 3。mask 非 0 的像素會被重寫。 */
+VIZION_EXPORT int VIZION_CALL vizion_telea_inpaint(
+    const uint8_t* src, const uint8_t* mask, uint8_t* dst,
+    int width, int height, int channels, int radius);
+
+/* 雙邊濾波。sigma 必須是有限正數。channels 只能是 1 或 3。 */
+VIZION_EXPORT int VIZION_CALL vizion_bilateral(
+    const uint8_t* src, uint8_t* dst, int width, int height, int channels,
+    double sigma_spatial, double sigma_range);
+
+VIZION_EXPORT int VIZION_CALL vizion_gray_restore_selftest(void);
+
 #ifdef __cplusplus
 }
 #endif

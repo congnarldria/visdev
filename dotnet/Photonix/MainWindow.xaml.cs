@@ -154,8 +154,8 @@ public partial class MainWindow : Window
             Frame = ImageFrame.Create(
                 PictureData.Width,
                 PictureData.Height,
-                PictureData.Pixels,
-                PictureData.Channels == 1 ? PixelLayout.Gray : PixelLayout.Bgr);
+                PictureData.ForDisplay(),
+                PictureData.Layout);
             Shapes = [];
             EmptyHint.Visibility = Visibility.Collapsed;
             Fit();
@@ -1356,7 +1356,7 @@ public partial class MainWindow : Window
         }
         ImageBuffer image = Operators.ReadImage(path);
         PictureData = image;
-        Frame = ImageFrame.Create(image.Width, image.Height, image.Pixels, image.Channels == 1 ? PixelLayout.Gray : PixelLayout.Bgr);
+        Frame = ImageFrame.Create(image.Width, image.Height, image.ForDisplay(), image.Layout);
         Shapes = [];
         EmptyHint.Visibility = Visibility.Collapsed;
         NgShowing = true;
@@ -1589,8 +1589,8 @@ public partial class MainWindow : Window
             Frame = ImageFrame.Create(
                 Engine.Image.Width,
                 Engine.Image.Height,
-                Engine.Image.Pixels,
-                Engine.Image.Channels == 1 ? PixelLayout.Gray : PixelLayout.Bgr);
+                Engine.Image.ForDisplay(),
+                Engine.Image.Layout);
             EmptyHint.Visibility = Visibility.Collapsed;
         }
         Shapes = Engine.Shapes;
@@ -1809,7 +1809,7 @@ public partial class MainWindow : Window
     void ShowRunImage(ImageBuffer image)
     {
         PictureData = image;
-        Frame = ImageFrame.Create(image.Width, image.Height, image.Pixels, image.Channels == 1 ? PixelLayout.Gray : PixelLayout.Bgr);
+        Frame = ImageFrame.Create(image.Width, image.Height, image.ForDisplay(), image.Layout);
     }
 
     static Vizion.Overlay[] EdgeOverlays(EdgePoint[][] edges)
@@ -1843,7 +1843,8 @@ public partial class MainWindow : Window
         double scale = Math.Min(1, edge / (double)Math.Max(image.Width, image.Height));
         int width = Math.Max(1, (int)Math.Round(image.Width * scale));
         int height = Math.Max(1, (int)Math.Round(image.Height * scale));
-        int channels = image.Channels;
+        byte[] source = image.ForDisplay();
+        int channels = image.Layout == PixelLayout.Gray ? 1 : 3;
         var pixels = new byte[width * height * channels];
         for (int y = 0; y < height; y++)
         {
@@ -1854,7 +1855,7 @@ public partial class MainWindow : Window
                 int from = (srcRow * image.Width + srcCol) * channels;
                 int to = (y * width + x) * channels;
                 for (int c = 0; c < channels; c++)
-                    pixels[to + c] = image.Pixels[from + c];
+                    pixels[to + c] = source[from + c];
             }
         }
         PixelFormat format = channels == 1 ? PixelFormats.Gray8 : PixelFormats.Bgr24;
@@ -2766,7 +2767,7 @@ public partial class MainWindow : Window
         if (ic >= 0 && ir >= 0 && ic < PictureData.Width && ir < PictureData.Height)
         {
             int index = (ir * PictureData.Width + ic) * PictureData.Channels;
-            if (PictureData.Channels == 1)
+            if (PictureData.Channels != 3 && PictureData.Channels != 4)
             {
                 byte gray = PictureData.Pixels[index];
                 color = $"R {gray}  G {gray}  B {gray}";

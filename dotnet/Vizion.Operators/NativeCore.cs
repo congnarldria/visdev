@@ -1265,6 +1265,54 @@ public static class NativeCore
         }
     }
 
+    public static bool TryAppendChannel(byte[] basis, int baseChannels, byte[] extra, byte[] destination, int width, int height)
+    {
+        if (!IsLoaded || !UseNative || width < 1 || height < 1 || (baseChannels != 1 && baseChannels != 3))
+            return false;
+        int plane = width * height;
+        if (basis.Length < plane * baseChannels || extra.Length < plane || destination.Length < plane * (baseChannels + 1))
+            return false;
+        return Call(() => vizion_append_channel(basis, baseChannels, extra, destination, width, height));
+    }
+
+    public static bool TryTransToRgb(byte[] first, byte[] second, byte[] third, byte[] red, byte[] green, byte[] blue, int count, int space)
+    {
+        if (!IsLoaded || !UseNative || count < 1 || space < 0 || space > 2)
+            return false;
+        if (first.Length < count || second.Length < count || third.Length < count || red.Length < count || green.Length < count || blue.Length < count)
+            return false;
+        return Call(() => vizion_trans_to_rgb(first, second, third, red, green, blue, count, space));
+    }
+
+    public static bool TryCfaToRgb(byte[] source, byte[] destination, int width, int height, int kind)
+    {
+        if (!IsLoaded || !UseNative || width < 1 || height < 1 || kind < 0 || kind > 3)
+            return false;
+        if (source.Length < width * height || destination.Length < width * height * 3)
+            return false;
+        return Call(() => vizion_cfa_to_rgb(source, destination, width, height, kind));
+    }
+
+    public static bool TryTelea(byte[] source, byte[] mask, byte[] destination, int width, int height, int channels, int radius)
+    {
+        if (!IsLoaded || !UseNative || width < 1 || height < 1 || (channels != 1 && channels != 3))
+            return false;
+        int need = width * height * channels;
+        if (source.Length < need || destination.Length < need || mask.Length < width * height)
+            return false;
+        return Call(() => vizion_telea_inpaint(source, mask, destination, width, height, channels, radius));
+    }
+
+    public static bool TryBilateral(byte[] source, byte[] destination, int width, int height, int channels, double sigmaSpatial, double sigmaRange)
+    {
+        if (!IsLoaded || !UseNative || width < 1 || height < 1 || (channels != 1 && channels != 3))
+            return false;
+        int need = width * height * channels;
+        if (source.Length < need || destination.Length < need)
+            return false;
+        return Call(() => vizion_bilateral(source, destination, width, height, channels, sigmaSpatial, sigmaRange));
+    }
+
     public static bool TryRgbConvert(byte[] red, byte[] green, byte[] blue, byte[] first, byte[] second, byte[] third, int count, int space)
     {
         if (!IsLoaded || !UseNative || count < 1 || space < 0 || space > 2)
@@ -2075,6 +2123,21 @@ public static class NativeCore
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_rgb_convert(
         byte[] red, byte[] green, byte[] blue, byte[] first, byte[] second, byte[] third, int count, int space);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_append_channel(byte[] basis, int baseChannels, byte[] extra, byte[] destination, int width, int height);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_trans_to_rgb(byte[] first, byte[] second, byte[] third, byte[] red, byte[] green, byte[] blue, int count, int space);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_cfa_to_rgb(byte[] source, byte[] destination, int width, int height, int kind);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_telea_inpaint(byte[] source, byte[] mask, byte[] destination, int width, int height, int channels, int radius);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_bilateral(byte[] source, byte[] destination, int width, int height, int channels, double sigmaSpatial, double sigmaRange);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_illuminate(

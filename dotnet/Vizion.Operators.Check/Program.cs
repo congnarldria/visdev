@@ -684,6 +684,7 @@ static void SelfTest()
     CompareRegionWindow();
     CompareRegionFill();
     CompareRegionLast();
+    CompareGrayRestore();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2247,6 +2248,7 @@ static void MorphNativeCheck()
     CompareRegionWindow();
     CompareRegionFill();
     CompareRegionLast();
+    CompareGrayRestore();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -6031,6 +6033,258 @@ static void CompareRegionLast()
     catch (ArgumentException)
     {
     }
+}
+
+static void CompareGrayRestore()
+{
+    if (!NativeCore.IsLoaded)
+        throw new InvalidOperationException("沒有載入 vizion_core：" + NativeCore.LoadDetail);
+    var gray = ImageBuffer.Gray(2, 2, new byte[] { 10, 20, 30, 40 });
+    var extra = ImageBuffer.Gray(2, 2, new byte[] { 1, 2, 3, 4 });
+    var appended = Operators.AppendChannel(gray, extra);
+    if (appended.Channels != 2 || appended.Pixels[0] != 10 || appended.Pixels[1] != 1 || appended.Pixels[7] != 4)
+        throw new InvalidOperationException("灰階加通道的排列不對");
+    if (Operators.CountChannels(appended) != 2 || Operators.AccessChannel(appended, 2).Pixels[3] != 4)
+        throw new InvalidOperationException("兩通道的 access_channel 不對");
+    var color = ImageBuffer.Bgr(1, 1, new byte[] { 3, 2, 1 });
+    var four = Operators.AppendChannel(color, ImageBuffer.Gray(1, 1, new byte[] { 9 }));
+    if (four.Channels != 4 || four.Pixels[0] != 3 || four.Pixels[2] != 1 || four.Pixels[3] != 9)
+        throw new InvalidOperationException("彩色加通道應保持 BGR 再接灰階");
+    try
+    {
+        Operators.AppendChannel(gray, ImageBuffer.Gray(1, 1, new byte[] { 1 }));
+        throw new InvalidOperationException("尺寸不同的加通道應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.AppendChannel(gray, color);
+        throw new InvalidOperationException("彩色通道不該被接上");
+    }
+    catch (ArgumentException)
+    {
+    }
+
+    var hue = ImageBuffer.Gray(1, 1, new byte[] { 0 });
+    var sat = ImageBuffer.Gray(1, 1, new byte[] { 255 });
+    var val = ImageBuffer.Gray(1, 1, new byte[] { 255 });
+    ImageBuffer[] rgb = Operators.TransToRgb(hue, sat, val, "hsv");
+    if (rgb[0].Pixels[0] != 255 || rgb[1].Pixels[0] != 0 || rgb[2].Pixels[0] != 0)
+        throw new InvalidOperationException("HSV 0,255,255 應轉成紅");
+    ImageBuffer[] lab = Operators.TransToRgb(
+        ImageBuffer.Gray(1, 1, new byte[] { 100 }),
+        ImageBuffer.Gray(1, 1, new byte[] { 140 }),
+        ImageBuffer.Gray(1, 1, new byte[] { 160 }),
+        "lab");
+    if (lab[0].Pixels[0] != 124 || lab[1].Pixels[0] != 84 || lab[2].Pixels[0] != 40)
+        throw new InvalidOperationException("LAB 100,140,160 和 OpenCV 不同");
+    ImageBuffer[] yuv = Operators.TransToRgb(
+        ImageBuffer.Gray(1, 1, new byte[] { 76 }),
+        ImageBuffer.Gray(1, 1, new byte[] { 91 }),
+        ImageBuffer.Gray(1, 1, new byte[] { 255 }),
+        "yuv");
+    if (yuv[0].Pixels[0] != 221 || yuv[1].Pixels[0] != 17 || yuv[2].Pixels[0] != 1)
+        throw new InvalidOperationException("YUV 76,91,255 和 OpenCV 不同");
+    try
+    {
+        Operators.TransToRgb(hue, sat, val, "xyz");
+        throw new InvalidOperationException("未知色彩空間應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+
+    var bayer = new byte[64];
+    for (int i = 0; i < 64; i++)
+        bayer[i] = (byte)((i * 13 + 7) & 255);
+    var demosaic = Operators.CfaToRgb(ImageBuffer.Gray(8, 8, bayer), "bayer_rg");
+    if (demosaic.Channels != 3 || demosaic.Pixels.Length != 64 * 3)
+        throw new InvalidOperationException("cfa_to_rgb 應輸出三通道");
+    byte[] expectBayer =
+    {
+        124, 124, 124, 124, 124, 124, 137, 137, 137, 150, 150, 86, 163, 163, 35, 176, 112, 48, 189, 189, 61, 189, 189, 61,
+        124, 124, 124, 124, 124, 124, 137, 137, 137, 150, 150, 86, 163, 163, 35, 176, 112, 48, 189, 189, 61, 189, 189, 61,
+        100, 228, 228, 100, 228, 228, 113, 177, 241, 126, 254, 126, 139, 139, 11, 152, 24, 24, 165, 101, 37, 165, 101, 37,
+        76, 140, 204, 76, 140, 204, 89, 89, 217, 102, 166, 166, 115, 115, 115, 128, 128, 128, 141, 141, 141, 141, 141, 141,
+        52, 180, 180, 52, 180, 180, 65, 129, 193, 78, 206, 206, 91, 155, 219, 104, 232, 232, 117, 117, 245, 117, 117, 245,
+        28, 92, 156, 28, 92, 156, 41, 41, 169, 54, 118, 182, 67, 67, 195, 80, 144, 208, 93, 93, 221, 93, 93, 221,
+        132, 132, 132, 132, 132, 132, 81, 145, 145, 30, 158, 158, 43, 107, 171, 56, 184, 184, 69, 133, 197, 69, 133, 197,
+        132, 132, 132, 132, 132, 132, 81, 145, 145, 30, 158, 158, 43, 107, 171, 56, 184, 184, 69, 133, 197, 69, 133, 197
+    };
+    if (!demosaic.Pixels.AsSpan().SequenceEqual(expectBayer))
+        throw new InvalidOperationException("bayer_rg 的結果和 OpenCV 不同");
+    var tinyBayer = Operators.CfaToRgb(ImageBuffer.Gray(2, 2, new byte[] { 1, 2, 3, 4 }), "bayer_rg");
+    if (tinyBayer.Pixels.Any(value => value != 0))
+        throw new InvalidOperationException("寬或高不超過 2 的 Bayer 應輸出 0");
+    CheckBayerPixel(bayer, "bayer_gr", 3, 3, 102, 102, 230);
+    CheckBayerPixel(bayer, "bayer_bg", 3, 3, 166, 166, 102);
+    CheckBayerPixel(bayer, "bayer_gb", 3, 3, 230, 102, 102);
+    try
+    {
+        Operators.CfaToRgb(color, "bayer_rg");
+        throw new InvalidOperationException("彩色 CFA 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.CfaToRgb(ImageBuffer.Gray(8, 8, bayer), "bayer_xx");
+        throw new InvalidOperationException("未知 CFA 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+
+    var flat = new byte[16];
+    Array.Fill(flat, (byte)80);
+    var flatImage = ImageBuffer.Gray(4, 4, flat);
+    var hole = new Region(4, 4, new[] { 1, 2 }, new[] { 1, 1 }, new[] { 2, 2 });
+    var filled = Operators.HarmonicInterpolation(flatImage, hole);
+    if (filled.Pixels[0] != 80 || filled.Pixels[5] < 78 || filled.Pixels[5] > 82)
+        throw new InvalidOperationException("平坦圖的 Telea 修補偏離太大");
+    var empty = Operators.HarmonicInterpolation(flatImage, new Region(4, 4, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>()));
+    if (!empty.Pixels.AsSpan().SequenceEqual(flat))
+        throw new InvalidOperationException("空區域應複製原圖");
+    try
+    {
+        Operators.HarmonicInterpolation(flatImage, new Region(2, 2, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>()));
+        throw new InvalidOperationException("尺寸不同的修補應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+
+    var soft = Operators.BilateralFilter(flatImage, 3, 20);
+    if (soft.Pixels.Any(value => value != 80))
+        throw new InvalidOperationException("平坦 80 的雙邊濾波應維持 80");
+    try
+    {
+        Operators.BilateralFilter(flatImage, 0, 20);
+        throw new InvalidOperationException("sigma 0 應失敗");
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+    }
+    try
+    {
+        Operators.BilateralFilter(flatImage, double.NaN, 20);
+        throw new InvalidOperationException("NaN sigma 應失敗");
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+    }
+    try
+    {
+        Operators.BilateralFilter(flatImage, double.PositiveInfinity, 20);
+        throw new InvalidOperationException("Inf sigma 應失敗");
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+    }
+    try
+    {
+        Operators.BilateralFilter(flatImage, -3, 20);
+        throw new InvalidOperationException("負的 sigma 應失敗");
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+    }
+    var ramp = new byte[12 * 16];
+    for (int y = 0; y < 12; y++)
+    {
+        for (int x = 0; x < 16; x++)
+            ramp[y * 16 + x] = (byte)((y * 17 + x * 29 + 11) & 255);
+    }
+    var rampSoft = Operators.BilateralFilter(ImageBuffer.Gray(16, 12, ramp), 3, 20);
+    if (rampSoft.Pixels[0] != 30 || rampSoft.Pixels[5 * 16 + 7] != 44)
+        throw new InvalidOperationException("灰階雙邊濾波和 OpenCV 不同");
+    var rampColor = new byte[8 * 10 * 3];
+    for (int y = 0; y < 8; y++)
+    {
+        for (int x = 0; x < 10; x++)
+        {
+            int pixel = (y * 10 + x) * 3;
+            rampColor[pixel] = (byte)((y * 17 + x * 29 + 11) & 255);
+            rampColor[pixel + 1] = (byte)((y * 13 + x * 7 + 40) & 255);
+            rampColor[pixel + 2] = (byte)((y * 5 + x * 19 + 90) & 255);
+        }
+    }
+    var colorSoft = Operators.BilateralFilter(ImageBuffer.Bgr(10, 8, rampColor), 3, 20);
+    int colorAt = (3 * 10 + 4) * 3;
+    if (colorSoft.Pixels[colorAt] != 178 || colorSoft.Pixels[colorAt + 1] != 107 || colorSoft.Pixels[colorAt + 2] != 181)
+        throw new InvalidOperationException("彩色雙邊濾波和 OpenCV 不同");
+    var holeMask = new Region(16, 12, new[] { 4, 5, 6, 7 }, new[] { 5, 5, 5, 5 }, new[] { 5, 5, 5, 5 });
+    var holeFill = Operators.HarmonicInterpolation(ImageBuffer.Gray(16, 12, ramp), holeMask);
+    if (holeFill.Pixels[0] != 11 || holeFill.Pixels[5 * 16 + 5] != 186 || holeFill.Pixels[5 * 16 + 7] != 126)
+        throw new InvalidOperationException("灰階 Telea 修補和 OpenCV 不同");
+    try
+    {
+        Operators.BilateralFilter(appended, 3, 20);
+        throw new InvalidOperationException("兩通道雙邊濾波應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    var managedAppend = Operators.AppendChannel(gray, extra);
+    var managedRgb = Operators.TransToRgb(hue, sat, val, "hsv");
+    var managedLab = Operators.TransToRgb(
+        ImageBuffer.Gray(1, 1, new byte[] { 100 }),
+        ImageBuffer.Gray(1, 1, new byte[] { 140 }),
+        ImageBuffer.Gray(1, 1, new byte[] { 160 }),
+        "lab");
+    var managedBayer = Operators.CfaToRgb(ImageBuffer.Gray(8, 8, bayer), "bayer_rg");
+    var managedFill = Operators.HarmonicInterpolation(flatImage, hole);
+    var managedSoft = Operators.BilateralFilter(flatImage, 3, 20);
+    var managedRamp = Operators.BilateralFilter(ImageBuffer.Gray(16, 12, ramp), 3, 20);
+    var managedHole = Operators.HarmonicInterpolation(ImageBuffer.Gray(16, 12, ramp), holeMask);
+    var managedYuv = Operators.TransToRgb(
+        ImageBuffer.Gray(1, 1, new byte[] { 76 }),
+        ImageBuffer.Gray(1, 1, new byte[] { 91 }),
+        ImageBuffer.Gray(1, 1, new byte[] { 255 }),
+        "yuv");
+    NativeCore.UseNative = true;
+    var nativeAppend = Operators.AppendChannel(gray, extra);
+    var nativeRgb = Operators.TransToRgb(hue, sat, val, "hsv");
+    var nativeLab = Operators.TransToRgb(
+        ImageBuffer.Gray(1, 1, new byte[] { 100 }),
+        ImageBuffer.Gray(1, 1, new byte[] { 140 }),
+        ImageBuffer.Gray(1, 1, new byte[] { 160 }),
+        "lab");
+    var nativeBayer = Operators.CfaToRgb(ImageBuffer.Gray(8, 8, bayer), "bayer_rg");
+    var nativeFill = Operators.HarmonicInterpolation(flatImage, hole);
+    var nativeSoft = Operators.BilateralFilter(flatImage, 3, 20);
+    var nativeRamp = Operators.BilateralFilter(ImageBuffer.Gray(16, 12, ramp), 3, 20);
+    var nativeHole = Operators.HarmonicInterpolation(ImageBuffer.Gray(16, 12, ramp), holeMask);
+    var nativeYuv = Operators.TransToRgb(
+        ImageBuffer.Gray(1, 1, new byte[] { 76 }),
+        ImageBuffer.Gray(1, 1, new byte[] { 91 }),
+        ImageBuffer.Gray(1, 1, new byte[] { 255 }),
+        "yuv");
+    NativeCore.UseNative = previous;
+    if (!managedAppend.Pixels.AsSpan().SequenceEqual(nativeAppend.Pixels)
+        || managedRgb[0].Pixels[0] != nativeRgb[0].Pixels[0]
+        || managedLab[2].Pixels[0] != nativeLab[2].Pixels[0]
+        || managedYuv[0].Pixels[0] != nativeYuv[0].Pixels[0]
+        || !managedBayer.Pixels.AsSpan().SequenceEqual(nativeBayer.Pixels)
+        || !managedFill.Pixels.AsSpan().SequenceEqual(nativeFill.Pixels)
+        || !managedSoft.Pixels.AsSpan().SequenceEqual(nativeSoft.Pixels)
+        || !managedRamp.Pixels.AsSpan().SequenceEqual(nativeRamp.Pixels)
+        || !managedHole.Pixels.AsSpan().SequenceEqual(nativeHole.Pixels))
+        throw new InvalidOperationException("灰階還原的原生結果和 C# 後備不同");
+}
+
+static void CheckBayerPixel(byte[] bayer, string kind, int row, int column, byte blue, byte green, byte red)
+{
+    var color = Operators.CfaToRgb(ImageBuffer.Gray(8, 8, bayer), kind);
+    int pixel = (row * 8 + column) * 3;
+    if (color.Pixels[pixel] != blue || color.Pixels[pixel + 1] != green || color.Pixels[pixel + 2] != red)
+        throw new InvalidOperationException($"{kind} 在 ({row},{column}) 和 OpenCV 不同");
 }
 
 static void SameRegion(Region actual, Region expect, string label)

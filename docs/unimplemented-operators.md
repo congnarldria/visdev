@@ -2,10 +2,10 @@
 
 目錄共 1195 個，和 `dotnet/Photonix/operators.json` 同一份。Python 引擎裡每個都有函式。
 這裡的「還沒實作」是指 Photonix 執行到該行會停下來，訊息是「還沒接上這個算子」。
-已接上的 425 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
+已接上的 430 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
 `tuple_is_serializable` 是在問 tuple 能不能序列化，不是序列埠，所以留在 Tuple。
 
-還沒接上、且與硬體無關：743 個。排除的硬體算子：27 個。
+還沒接上、且與硬體無關：738 個。排除的硬體算子：27 個。
 
 ## 數量
 
@@ -13,7 +13,7 @@
 | --- | ---: |
 | 檔案 | 20 |
 | 系統 | 4 |
-| 灰階與濾波 | 14 |
+| 灰階與濾波 | 9 |
 | 幾何 | 57 |
 | 分割 | 3 |
 | 形態學 | 0 |
@@ -31,7 +31,7 @@
 | 顯示 | 10 |
 | 矩陣 | 65 |
 | Tuple | 148 |
-| 合計 | 743 |
+| 合計 | 738 |
 
 ## 已接上，不列入
 
@@ -55,6 +55,11 @@
 - Vizion.compose3
 - Vizion.decompose3
 - Vizion.trans_from_rgb
+- Vizion.append_channel
+- Vizion.trans_to_rgb
+- Vizion.cfa_to_rgb
+- Vizion.harmonic_interpolation
+- Vizion.bilateral_filter
 - Vizion.pow_image
 - Vizion.sqrt_image
 - Vizion.log_image
@@ -528,13 +533,8 @@
 - Vizion.get_system_time
 - Vizion.get_system_info
 
-### 灰階與濾波（14）
+### 灰階與濾波（9）
 
-- Vizion.append_channel
-- Vizion.trans_to_rgb
-- Vizion.cfa_to_rgb
-- Vizion.harmonic_interpolation
-- Vizion.bilateral_filter
 - Vizion.optical_flow_mg
 - Vizion.add_noise_white
 - Vizion.isotropic_diffusion

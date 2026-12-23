@@ -603,7 +603,7 @@ sealed class SubpixWindow : Window
         if (col >= 0 && pixelRow >= 0 && col < Image.Width && pixelRow < Image.Height)
         {
             int offset = (pixelRow * Image.Width + col) * Image.Channels;
-            if (Image.Channels == 1)
+            if (Image.Channels != 3 && Image.Channels != 4)
             {
                 byte gray = Image.Pixels[offset];
                 color = "R " + gray + "  G " + gray + "  B " + gray;

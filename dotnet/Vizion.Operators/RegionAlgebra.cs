@@ -468,11 +468,11 @@ public static partial class Operators
             if (rows[i] < 0 || columns[i] < 0 || rows[i] >= image.Height || columns[i] >= image.Width)
                 throw new ArgumentOutOfRangeException(nameof(rows), "座標超出影像");
         }
-        if (image.Channels == 1)
+        if (image.Channels != 3)
         {
             var values = new int[rows.Length];
             for (int i = 0; i < rows.Length; i++)
-                values[i] = image.Pixels[rows[i] * image.Width + columns[i]];
+                values[i] = image.Pixels[(rows[i] * image.Width + columns[i]) * image.Channels];
             return values;
         }
         var color = new int[rows.Length * 3];

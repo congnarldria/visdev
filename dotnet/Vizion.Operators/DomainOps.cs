@@ -330,10 +330,16 @@ public static partial class Operators
         int value = ClampByte(gray);
         if (image.Channels == 1)
             pixels[row * image.Width + column] = (byte)value;
-        else
+        else if (image.Channels == 3)
         {
             int offset = (row * image.Width + column) * 3;
             pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = (byte)value;
+        }
+        else
+        {
+            int offset = (row * image.Width + column) * image.Channels;
+            for (int channel = 0; channel < image.Channels; channel++)
+                pixels[offset + channel] = (byte)value;
         }
         return ImageBuffer.Wrap(image.Width, image.Height, image.Channels, pixels, image.Domain);
     }

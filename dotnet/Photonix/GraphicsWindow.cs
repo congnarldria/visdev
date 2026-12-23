@@ -327,7 +327,7 @@ sealed class GraphicsWindow : Window
         if (ic >= 0 && ir >= 0 && ic < PictureData.Width && ir < PictureData.Height)
         {
             int index = (ir * PictureData.Width + ic) * PictureData.Channels;
-            if (PictureData.Channels == 1)
+            if (PictureData.Channels != 3 && PictureData.Channels != 4)
             {
                 byte gray = PictureData.Pixels[index];
                 color = "R " + gray + "  G " + gray + "  B " + gray;

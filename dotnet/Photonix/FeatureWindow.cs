@@ -244,7 +244,7 @@ sealed class FeatureWindow : Window
                 shapes.AddRange(FeaturePick.Dashed(line, Zoom));
         }
         byte[] pixels = Image.ForDisplay();
-        ImageFrame frame = ImageFrame.Create(Image.Width, Image.Height, pixels, Image.Channels == 1 ? PixelLayout.Gray : PixelLayout.Bgr);
+        ImageFrame frame = ImageFrame.Create(Image.Width, Image.Height, pixels, Image.Layout);
         var map = new ScreenMap(0, 0, viewW, viewH, (0 - CamY) / Zoom, (0 - CamX) / Zoom, (viewH - CamY) / Zoom, (viewW - CamX) / Zoom);
         var buffer = new byte[viewW * viewH * 4];
         FrameComposer.Render(frame, map, shapes.ToArray(), buffer, viewW, viewH);

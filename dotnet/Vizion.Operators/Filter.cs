@@ -49,6 +49,8 @@ public static partial class Operators
 
     static ImageBuffer FilterPlanes(ImageBuffer image, Action<byte[], byte[]> filter)
     {
+        if (image.Channels != 1 && image.Channels != 3)
+            throw new ArgumentException("這個濾波只接受灰階或三通道彩色");
         if (image.Channels == 1)
         {
             var destination = new byte[image.Pixels.Length];

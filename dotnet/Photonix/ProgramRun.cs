@@ -352,6 +352,37 @@ sealed class ProgramRun
                 Set(args[4], converted[1]);
                 Set(args[5], converted[2]);
                 return;
+            case "append_channel":
+                Need(args, 3);
+                var extended = Operators.AppendChannel(ImageOf(args[0]), ImageOf(args[1]));
+                Set(args[2], extended);
+                Image = extended;
+                return;
+            case "trans_to_rgb":
+                Need(args, 7);
+                ImageBuffer[] restored = Operators.TransToRgb(ImageOf(args[0]), ImageOf(args[1]), ImageOf(args[2]), ColorName(args[6]));
+                Set(args[3], restored[0]);
+                Set(args[4], restored[1]);
+                Set(args[5], restored[2]);
+                return;
+            case "cfa_to_rgb":
+                Need(args, 3);
+                var demosaic = Operators.CfaToRgb(ImageOf(args[0]), Word(args[2]));
+                Set(args[1], demosaic);
+                Image = demosaic;
+                return;
+            case "harmonic_interpolation":
+                Need(args, 3);
+                var inpainted = Operators.HarmonicInterpolation(ImageOf(args[0]), RegionOf(args[1]));
+                Set(args[2], inpainted);
+                Image = inpainted;
+                return;
+            case "bilateral_filter":
+                Need(args, 4);
+                var bilateral = Operators.BilateralFilter(ImageOf(args[0]), Num(args[2]), Num(args[3]));
+                Set(args[1], bilateral);
+                Image = bilateral;
+                return;
             case "pow_image":
                 Need(args, 3);
                 var powered = Operators.PowImage(ImageOf(args[0]), Num(args[2]));

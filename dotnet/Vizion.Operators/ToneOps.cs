@@ -143,13 +143,15 @@ public static partial class Operators
     {
         if (image == null)
             throw new ArgumentNullException(nameof(image));
-        if (image.Channels == 1)
+        if (image.Channels != 3)
         {
-            if (channel != 1)
-                throw new ArgumentException("灰階影像只有通道 1");
-            var copy = new byte[image.Pixels.Length];
-            Buffer.BlockCopy(image.Pixels, 0, copy, 0, copy.Length);
-            return ImageBuffer.Wrap(image.Width, image.Height, 1, copy, image.Domain);
+            if (channel < 1 || channel > image.Channels)
+                throw new ArgumentException("通道 " + channel + " 不存在");
+            int count = image.Width * image.Height;
+            var extracted = new byte[count];
+            for (int index = 0; index < count; index++)
+                extracted[index] = image.Pixels[index * image.Channels + channel - 1];
+            return ImageBuffer.Wrap(image.Width, image.Height, 1, extracted, image.Domain);
         }
         int memory = ChannelIndex(channel);
         int plane = image.Width * image.Height;
