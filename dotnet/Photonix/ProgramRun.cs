@@ -4123,6 +4123,73 @@ sealed class ProgramRun
                 Set(args[1], Operators.OrientationRegion(RegionsOf(args[0])));
                 return;
             }
+            case "circularity":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.Circularity(RegionsOf(args[0])));
+                return;
+            }
+            case "compactness":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.Compactness(RegionsOf(args[0])));
+                return;
+            }
+            case "convexity":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.Convexity(RegionsOf(args[0])));
+                return;
+            }
+            case "contlength":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.Contlength(RegionsOf(args[0])));
+                return;
+            }
+            case "rectangularity":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.Rectangularity(RegionsOf(args[0])));
+                return;
+            }
+            case "roundness":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.Roundness(RegionsOf(args[0])));
+                return;
+            }
+            case "eccentricity":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.Eccentricity(RegionsOf(args[0])));
+                return;
+            }
+            case "select_shape_std":
+            {
+                Need(args, 4);
+                Region[] keptStd = Operators.SelectShapeStd(RegionsOf(args[0]), Word(args[2]), Num(args[3]));
+                Set(args[1], keptStd);
+                Show(keptStd);
+                return;
+            }
+            case "select_shape_proto":
+            {
+                Need(args, 6);
+                Region[] keptProto = Operators.SelectShapeProto(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[3]), Num(args[4]), Num(args[5]));
+                Set(args[2], keptProto);
+                Show(keptProto);
+                return;
+            }
+            case "moments_region_2nd":
+            {
+                Need(args, 4);
+                var moments = Operators.MomentsRegion2nd(RegionsOf(args[0]));
+                Set(args[1], moments.M11);
+                Set(args[2], moments.M20);
+                Set(args[3], moments.M02);
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }

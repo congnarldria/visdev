@@ -7693,8 +7693,9 @@ static void CompareGauge()
     double batch64 = CompareBatch64();
     double batch65 = CompareBatch65();
     double batch66 = CompareBatch66();
+    double batch67 = CompareBatch67();
 
-    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66);
+    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66), batch67);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
 }
@@ -9021,6 +9022,149 @@ static double CompareBatch66()
     if (worst > 0)
         throw new InvalidOperationException($"第 66 批原生與 C# 差 {worst}");
     Console.WriteLine($"第 66 批原生與 C# 最大差 {worst:0.0e+0}");
+    return worst;
+}
+
+static double CompareBatch67()
+{
+    var canvas = ImageBuffer.Gray(32, 32, new byte[32 * 32]);
+    Region empty = new(32, 32, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    Region pixel = Operators.Rectangle(canvas, 3, 4, 3, 4);
+    Region square = Operators.Rectangle(canvas, 4, 4, 7, 7);
+    Region rect = Operators.Rectangle(canvas, 2, 3, 6, 8);
+    Region hline = Operators.Rectangle(canvas, 2, 1, 2, 7);
+    Region vline = Operators.Rectangle(canvas, 2, 3, 17, 3);
+    Region disk = Operators.Circle(canvas, 16, 16, 6);
+    Region ell = Operators.Union(Operators.Rectangle(canvas, 2, 2, 11, 4), Operators.Rectangle(canvas, 9, 2, 11, 11));
+    Region hole = Operators.Difference(Operators.Rectangle(canvas, 2, 2, 17, 17), Operators.Rectangle(canvas, 6, 6, 11, 11));
+    Region[] objects = { empty, pixel, square, rect, hline, vline, disk, ell, hole };
+
+    void SameFeature(string label, double[] got, string feature)
+    {
+        double[] want = Operators.RegionFeatures(objects, new[] { feature });
+        if (got.Length != want.Length)
+            throw new InvalidOperationException(label + " 長度不對");
+        for (int i = 0; i < got.Length; i++)
+        {
+            if (got[i] != want[i])
+                throw new InvalidOperationException($"{label} 第 {i} 個沒有對上 region_features");
+        }
+    }
+
+    SameFeature("circularity", Operators.Circularity(objects), "circularity");
+    SameFeature("compactness", Operators.Compactness(objects), "compactness");
+    SameFeature("convexity", Operators.Convexity(objects), "convexity");
+    SameFeature("contlength", Operators.Contlength(objects), "contlength");
+    SameFeature("rectangularity", Operators.Rectangularity(objects), "rectangularity");
+    SameFeature("roundness", Operators.Roundness(objects), "roundness");
+    SameFeature("eccentricity", Operators.Eccentricity(objects), "anisometry");
+
+    if (Operators.Circularity(empty)[0] != 0 || Operators.Contlength(pixel)[0] != 0 || Operators.Convexity(hline)[0] != 0)
+        throw new InvalidOperationException("空物件、單像素或共線的退化值不對");
+    if (Operators.Rectangularity(hline)[0] != 0 || Operators.Eccentricity(pixel)[0] != 0)
+        throw new InvalidOperationException("共線矩形度或單像素偏心率應是 0");
+    ExpectGaugeNear("正方形圓度", Operators.Circularity(square)[0], 1, 1e-12);
+    ExpectGaugeNear("正方形周長", Operators.Contlength(square)[0], 12, 1e-9);
+    ExpectGaugeNear("正方形緊實度", Operators.Compactness(square)[0], 0.716197243913529, 1e-12);
+    ExpectGaugeNear("正方形凸度", Operators.Convexity(square)[0], 1.7777777777777777, 1e-12);
+    ExpectGaugeNear("正方形矩形度", Operators.Rectangularity(square)[0], 1.7777777777777777, 1e-12);
+    ExpectGaugeNear("橫條周長", Operators.Contlength(hline)[0], 12, 1e-9);
+    ExpectGaugeNear("橫條圓整度", Operators.Roundness(hline)[0], 1, 1e-12);
+    ExpectGaugeNear("直條偏心率", Operators.Eccentricity(vline)[0], 0, 1e-12);
+    ExpectGaugeNear("L 形凸度", Operators.Convexity(ell)[0], 0.9026548672566371, 1e-9);
+    ExpectGaugeNear("L 形矩形度", Operators.Rectangularity(ell)[0], 0.6296296296296297, 1e-9);
+    ExpectGaugeNear("帶洞圓度", Operators.Circularity(hole)[0], 0.7679448708775051, 1e-9);
+    ExpectGaugeNear("帶洞圓整度", Operators.Roundness(hole)[0], 0.984573592442346, 1e-9);
+    if (Operators.Circularity(Array.Empty<Region>()).Length != 0)
+        throw new InvalidOperationException("沒有物件時圓度應是空陣列");
+
+    Region[] pool = { square, rect, ell, empty };
+    Region[] big = Operators.SelectShapeStd(pool, "max_area", 50);
+    if (big.Length != 2 || big[0].Area != 30 || big[1].Area != 51)
+        throw new InvalidOperationException("max_area 50 應留下矩形與 L 形");
+    Region[] boxed = Operators.SelectShapeStd(pool, "'rectangle'", 80);
+    if (boxed.Length != 2 || boxed[0].Area != 16 || boxed[1].Area != 30)
+        throw new InvalidOperationException("rectangle 80 應留下兩個矩形");
+    Region[] convex = Operators.SelectShapeStd(pool, "convex", 90);
+    if (convex.Length != 3)
+        throw new InvalidOperationException("convex 90 應留下正方形、矩形與 L 形");
+    if (Operators.SelectShapeStd(pool, "max_area", 0).Length != 4)
+        throw new InvalidOperationException("Percent 0 應留下全部物件");
+    if (Operators.SelectShapeStd(Array.Empty<Region>(), "max_area", 100).Length != 0)
+        throw new InvalidOperationException("空輸入應得到空集合");
+    ExpectGaugeThrow(() => Operators.SelectShapeStd(pool, "rectangle1", 50), "Shape");
+    ExpectGaugeThrow(() => Operators.SelectShapeStd(pool, "max_area", 101), "Percent");
+    ExpectGaugeThrow(() => Operators.SelectShapeStd(pool, "max_area", -1), "Percent");
+
+    Region[] protoSrc = { square, rect, ell, pixel };
+    Region[] byArea = Operators.SelectShapeProto(protoSrc, new[] { square }, "area", 0.5, 1.5);
+    if (byArea.Length != 1 || byArea[0].Area != 16)
+        throw new InvalidOperationException("範本面積比值應只留下正方形");
+    Region[] byCirc = Operators.SelectShapeProto(protoSrc, new[] { square, rect }, "'circularity'", 0.8, 1.2);
+    if (byCirc.Length != 2)
+        throw new InvalidOperationException("範本圓度應留下兩個矩形，而且只用第一個範本");
+    ExpectGaugeThrow(() => Operators.SelectShapeProto(protoSrc, Array.Empty<Region>(), "area", 0, 2), "範本是空的");
+    ExpectGaugeThrow(() => Operators.SelectShapeProto(protoSrc, new[] { pixel }, "rb", 0.5, 1.5), "特徵是 0");
+    ExpectGaugeThrow(() => Operators.SelectShapeProto(protoSrc, new[] { square }, "no_such", 0, 2), "不支援的特徵");
+    ExpectGaugeThrow(() => Operators.SelectShapeProto(new[] { new Region(8, 8, new[] { 1 }, new[] { 1 }, new[] { 1 }) }, new[] { square }, "area", 0, 2), "尺寸不同");
+
+    var squareMoments = Operators.MomentsRegion2nd(square);
+    ExpectGaugeNear("正方形 M11", squareMoments.M11[0], 0, 1e-12);
+    ExpectGaugeNear("正方形 M20", squareMoments.M20[0], 20, 1e-12);
+    ExpectGaugeNear("正方形 M02", squareMoments.M02[0], 20, 1e-12);
+    var lineMoments = Operators.MomentsRegion2nd(hline);
+    ExpectGaugeNear("橫條 M20", lineMoments.M20[0], 0, 1e-12);
+    ExpectGaugeNear("橫條 M02", lineMoments.M02[0], 28, 1e-12);
+    var vertMoments = Operators.MomentsRegion2nd(vline);
+    ExpectGaugeNear("直條 M20", vertMoments.M20[0], 340, 1e-12);
+    ExpectGaugeNear("直條 M02", vertMoments.M02[0], 0, 1e-12);
+    var ellMoments = Operators.MomentsRegion2nd(ell);
+    ExpectGaugeNear("L 形 M11", ellMoments.M11[0], 216.1764705882354, 1e-9);
+    ExpectGaugeNear("L 形 M20", ellMoments.M20[0], 412.82352941176464, 1e-9);
+    ExpectGaugeNear("L 形 M02", ellMoments.M02[0], 412.82352941176475, 1e-9);
+    var holeMoments = Operators.MomentsRegion2nd(hole);
+    ExpectGaugeNear("帶洞 M11", holeMoments.M11[0], -41.890909090909915, 1e-9);
+    ExpectGaugeNear("帶洞 M20", holeMoments.M20[0], 5293.10909090909, 1e-8);
+    var emptyMoments = Operators.MomentsRegion2nd(new[] { empty, pixel });
+    if (emptyMoments.M11[0] != 0 || emptyMoments.M20[1] != 0 || emptyMoments.M02[1] != 0)
+        throw new InvalidOperationException("空物件與單像素的二次矩應是 0");
+    if (Operators.MomentsRegion2nd(Array.Empty<Region>()).M11.Length != 0)
+        throw new InvalidOperationException("沒有物件時二次矩應是空陣列");
+
+    double[] nativeCirc = Operators.Circularity(objects);
+    double[] nativeCompact = Operators.Compactness(objects);
+    double[] nativeConvex = Operators.Convexity(objects);
+    double[] nativeLength = Operators.Contlength(objects);
+    double[] nativeRect = Operators.Rectangularity(objects);
+    double[] nativeRound = Operators.Roundness(objects);
+    double[] nativeEcc = Operators.Eccentricity(objects);
+    var nativeMoments = Operators.MomentsRegion2nd(objects);
+    double worst = 0;
+    NativeCore.UseNative = false;
+    try
+    {
+        worst = Math.Max(worst, FeatureDiff(nativeCirc, Operators.Circularity(objects)));
+        worst = Math.Max(worst, FeatureDiff(nativeCompact, Operators.Compactness(objects)));
+        worst = Math.Max(worst, FeatureDiff(nativeConvex, Operators.Convexity(objects)));
+        worst = Math.Max(worst, FeatureDiff(nativeLength, Operators.Contlength(objects)));
+        worst = Math.Max(worst, FeatureDiff(nativeRect, Operators.Rectangularity(objects)));
+        worst = Math.Max(worst, FeatureDiff(nativeRound, Operators.Roundness(objects)));
+        worst = Math.Max(worst, FeatureDiff(nativeEcc, Operators.Eccentricity(objects)));
+        var managedMoments = Operators.MomentsRegion2nd(objects);
+        worst = Math.Max(worst, FeatureDiff(nativeMoments.M11, managedMoments.M11));
+        worst = Math.Max(worst, FeatureDiff(nativeMoments.M20, managedMoments.M20));
+        worst = Math.Max(worst, FeatureDiff(nativeMoments.M02, managedMoments.M02));
+        var managedStd = Operators.SelectShapeStd(pool, "convex", 90);
+        if (managedStd.Length != convex.Length)
+            throw new InvalidOperationException("C# 後備的 convex 篩選個數不同");
+    }
+    finally
+    {
+        NativeCore.UseNative = true;
+    }
+    if (worst > 0)
+        throw new InvalidOperationException($"第 67 批原生與 C# 差 {worst}");
+    Console.WriteLine($"第 67 批原生與 C# 最大差 {worst:0.0e+0}");
     return worst;
 }
 

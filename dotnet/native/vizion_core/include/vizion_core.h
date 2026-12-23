@@ -2196,6 +2196,13 @@ VIZION_EXPORT int VIZION_CALL vizion_diameter_region(
 
 VIZION_EXPORT int VIZION_CALL vizion_feature_stats_selftest(void);
 
+/* 中心二次矩。M11 是交叉項，M20 是列散布，M02 是行散布。空區域三個值都是 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_moments_region_2nd(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double* m11, double* m20, double* m02);
+
+VIZION_EXPORT int VIZION_CALL vizion_feature_shape_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);
 
 #ifdef __cplusplus

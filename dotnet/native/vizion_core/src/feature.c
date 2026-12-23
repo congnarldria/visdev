@@ -2575,3 +2575,90 @@ int vizion_feature_selftest(void)
         return 13;
     return 0;
 }
+
+/* 中心二次矩：M11 是行列交叉項，M20 是列散布（OpenCV mu02），M02 是行散布（OpenCV mu20）。空區域三個值都是 0。 */
+int vizion_moments_region_2nd(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double* m11, double* m20, double* m02)
+{
+    uint8_t* mask = 0;
+    double mass, row, column, mu20, mu02, mu11;
+    if (!m11 || !m20 || !m02)
+        return -1;
+    *m11 = 0.0;
+    *m20 = 0.0;
+    *m02 = 0.0;
+    if (!canvas_ok(width, height) || !runs_ok(rows, columns, lengths, count))
+        return -1;
+    mask = (uint8_t*)malloc((size_t)width * (size_t)height);
+    if (!mask)
+        return -1;
+    fill_mask(mask, width, height, rows, columns, lengths, count);
+    mask_moments(mask, width, height, &mass, &row, &column, &mu20, &mu02, &mu11);
+    *m11 = mu11;
+    *m20 = mu02;
+    *m02 = mu20;
+    free(mask);
+    return 0;
+}
+
+int vizion_feature_shape_selftest(void)
+{
+    int square_r[4] = {4, 5, 6, 7};
+    int square_c[4] = {4, 4, 4, 4};
+    int square_l[4] = {4, 4, 4, 4};
+    int pixel_r[1] = {3};
+    int pixel_c[1] = {4};
+    int pixel_l[1] = {1};
+    int line_r[1] = {2};
+    int line_c[1] = {1};
+    int line_l[1] = {7};
+    int vert_r[16];
+    int vert_c[16];
+    int vert_l[16];
+    double feat[33];
+    double m11, m20, m02;
+    int i;
+    if (vizion_region_features(square_r, square_c, square_l, 4, 20, 20, feat) != 0)
+        return 1;
+    if (fabs(feat[6] - 1.0) > 1e-12 || fabs(feat[8] - 12.0) > 1e-9)
+        return 2;
+    if (vizion_region_features(0, 0, 0, 0, 20, 20, feat) != 0)
+        return 3;
+    if (feat[6] != 0.0 || feat[7] != 0.0 || feat[8] != 0.0 || feat[25] != 0.0)
+        return 4;
+    if (vizion_region_features(pixel_r, pixel_c, pixel_l, 1, 20, 20, feat) != 0)
+        return 5;
+    if (feat[6] != 0.0 || feat[8] != 0.0 || feat[10] != 0.0 || feat[14] != 0.0)
+        return 6;
+    if (vizion_region_features(line_r, line_c, line_l, 1, 10, 10, feat) != 0)
+        return 7;
+    if (fabs(feat[8] - 12.0) > 1e-9 || feat[9] != 0.0 || feat[10] != 0.0)
+        return 8;
+    if (vizion_moments_region_2nd(square_r, square_c, square_l, 4, 20, 20, &m11, &m20, &m02) != 0)
+        return 9;
+    if (fabs(m11) > 1e-12 || fabs(m20 - 20.0) > 1e-12 || fabs(m02 - 20.0) > 1e-12)
+        return 10;
+    if (vizion_moments_region_2nd(0, 0, 0, 0, 20, 20, &m11, &m20, &m02) != 0)
+        return 11;
+    if (m11 != 0.0 || m20 != 0.0 || m02 != 0.0)
+        return 12;
+    if (vizion_moments_region_2nd(pixel_r, pixel_c, pixel_l, 1, 20, 20, &m11, &m20, &m02) != 0)
+        return 13;
+    if (m11 != 0.0 || m20 != 0.0 || m02 != 0.0)
+        return 14;
+    for (i = 0; i < 16; i++) {
+        vert_r[i] = 2 + i;
+        vert_c[i] = 3;
+        vert_l[i] = 1;
+    }
+    if (vizion_moments_region_2nd(vert_r, vert_c, vert_l, 16, 10, 20, &m11, &m20, &m02) != 0)
+        return 15;
+    if (fabs(m11) > 1e-12 || fabs(m20 - 340.0) > 1e-12 || fabs(m02) > 1e-12)
+        return 16;
+    if (vizion_moments_region_2nd(line_r, line_c, line_l, 1, 10, 10, &m11, &m20, &m02) != 0)
+        return 17;
+    if (fabs(m11) > 1e-12 || fabs(m20) > 1e-12 || fabs(m02 - 28.0) > 1e-12)
+        return 18;
+    return 0;
+}

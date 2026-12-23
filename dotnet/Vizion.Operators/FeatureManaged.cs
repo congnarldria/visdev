@@ -727,6 +727,15 @@ public static partial class Operators
         return true;
     }
 
+    static void MomentsRegion2ndManaged(Region region, out double m11, out double m20, out double m02)
+    {
+        byte[] mask = FeatureMask(region);
+        FeatureMoments(mask, region.Width, region.Height, out _, out _, out _, out double mu20, out double mu02, out double mu11);
+        m11 = mu11;
+        m20 = mu02;
+        m02 = mu20;
+    }
+
     static void FeatureMoments(byte[] mask, int width, int height, out double m00, out double row, out double column, out double mu20, out double mu02, out double mu11)
     {
         double sumR = 0, sumC = 0, mass = 0;

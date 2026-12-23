@@ -8818,4 +8818,20 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_diameter_region(int[] rows, int[] columns, int[] lengths, int count, int width, int height, ref double row1, ref double column1, ref double row2, ref double column2, ref double diameter);
+
+    public static bool TryMomentsRegion2nd(Region region, out double m11, out double m20, out double m02)
+    {
+        m11 = m20 = m02 = 0;
+        if (!IsLoaded || !UseNative || region == null)
+            return false;
+        try
+        {
+            return vizion_moments_region_2nd(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, ref m11, ref m20, ref m02) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_moments_region_2nd(int[] rows, int[] columns, int[] lengths, int count, int width, int height, ref double m11, ref double m20, ref double m02);
 }

@@ -450,4 +450,362 @@ public static partial class Operators
     /// <returns>方向。</returns>
     public static double[] OrientationRegion(Region region) =>
         OrientationRegion(new[] { region });
+
+    /// <summary>區域圓度。</summary>
+    /// <remarks>
+    /// 區域圓度。原理：4π 乘面積除以周長平方，最大是 1。和 region_features 的 circularity 相同。周長取 OpenCV 5 清單第一條外框，用 16 段 float32 開方累加。空物件與單像素的圓度是 0，但仍佔一個位置。沒有物件時得到空陣列。
+    /// 用途：看每個物件有多接近圓。用法：給物件集合。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.circularity (Regions, Circularity)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <returns>每個物件的圓度。</returns>
+    public static double[] Circularity(IReadOnlyList<Region> regions) =>
+        RegionFeatures(regions, new[] { "circularity" });
+
+    /// <summary>區域圓度。</summary>
+    /// <remarks>
+    /// 區域圓度。原理：4π 乘面積除以周長平方，最大是 1。空物件與單像素是 0。
+    /// 用途：看一個物件有多接近圓。用法：給區域。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.circularity (Region, Circularity)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <returns>圓度。</returns>
+    public static double[] Circularity(Region region) =>
+        Circularity(new[] { region });
+
+    /// <summary>區域緊實度。</summary>
+    /// <remarks>
+    /// 區域緊實度。原理：周長平方除以 4π 乘面積，和 region_features 的 compactness 相同。圓接近 1，細長或鋸齒會變大。空物件與面積是 0 的物件得到 0，但仍佔一個位置。沒有物件時得到空陣列。
+    /// 用途：看每個物件的邊界相對面積有多長。用法：給物件集合。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.compactness (Regions, Compactness)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <returns>每個物件的緊實度。</returns>
+    public static double[] Compactness(IReadOnlyList<Region> regions) =>
+        RegionFeatures(regions, new[] { "compactness" });
+
+    /// <summary>區域緊實度。</summary>
+    /// <remarks>
+    /// 區域緊實度。原理：周長平方除以 4π 乘面積。空物件是 0。
+    /// 用途：看一個物件的邊界相對面積有多長。用法：給區域。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.compactness (Region, Compactness)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <returns>緊實度。</returns>
+    public static double[] Compactness(Region region) =>
+        Compactness(new[] { region });
+
+    /// <summary>區域凸度。</summary>
+    /// <remarks>
+    /// 區域凸度。原理：面積除以凸包面積，和 region_features 的 convexity 相同。沒有凹角時接近 1。凸包面積是 0 時，例如空物件、單像素與共線點，凸度是 0，但仍佔一個位置。沒有物件時得到空陣列。
+    /// 用途：看每個物件離凸包有多遠。用法：給物件集合。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.convexity (Regions, Convexity)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <returns>每個物件的凸度。</returns>
+    public static double[] Convexity(IReadOnlyList<Region> regions) =>
+        RegionFeatures(regions, new[] { "convexity" });
+
+    /// <summary>區域凸度。</summary>
+    /// <remarks>
+    /// 區域凸度。原理：面積除以凸包面積。空物件與共線點是 0。
+    /// 用途：看一個物件離凸包有多遠。用法：給區域。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.convexity (Region, Convexity)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <returns>凸度。</returns>
+    public static double[] Convexity(Region region) =>
+        Convexity(new[] { region });
+
+    /// <summary>區域周長。</summary>
+    /// <remarks>
+    /// 區域周長。原理：外輪廓長度，和 region_features 的 contlength 相同。輪廓取 OpenCV 5 清單第一條外框，也就是掃描最後遇到的那條，並用 16 段 float32 開方累加。空物件與單像素的周長是 0，但仍佔一個位置。沒有物件時得到空陣列。
+    /// 用途：量每個物件的外框長度。用法：給物件集合。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.contlength (Regions, ContLength)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <returns>每個物件的周長。</returns>
+    public static double[] Contlength(IReadOnlyList<Region> regions) =>
+        RegionFeatures(regions, new[] { "contlength" });
+
+    /// <summary>區域周長。</summary>
+    /// <remarks>
+    /// 區域周長。原理：外輪廓長度。空物件與單像素是 0。
+    /// 用途：量一個物件的外框長度。用法：給區域。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.contlength (Region, ContLength)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <returns>周長。</returns>
+    public static double[] Contlength(Region region) =>
+        Contlength(new[] { region });
+
+    /// <summary>區域矩形度。</summary>
+    /// <remarks>
+    /// 區域矩形度。原理：面積除以最小外接矩形的面積，和 region_features 的 rectangularity 相同。外接矩形來自同一條外輪廓。輪廓少於三點或矩形面積是 0 時，矩形度是 0，但仍佔一個位置。沒有物件時得到空陣列。
+    /// 用途：看每個物件有多接近矩形。用法：給物件集合。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.rectangularity (Regions, Rectangularity)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <returns>每個物件的矩形度。</returns>
+    public static double[] Rectangularity(IReadOnlyList<Region> regions) =>
+        RegionFeatures(regions, new[] { "rectangularity" });
+
+    /// <summary>區域矩形度。</summary>
+    /// <remarks>
+    /// 區域矩形度。原理：面積除以最小外接矩形的面積。空物件與共線點是 0。
+    /// 用途：看一個物件有多接近矩形。用法：給區域。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.rectangularity (Region, Rectangularity)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <returns>矩形度。</returns>
+    public static double[] Rectangularity(Region region) =>
+        Rectangularity(new[] { region });
+
+    /// <summary>區域圓整度。</summary>
+    /// <remarks>
+    /// 區域圓整度。原理：外輪廓點到重心的距離，1 減去標準差除以平均距離，小於 0 收成 0。和 region_features 的 roundness 相同。平均距離不大於 1e-6，或沒有輪廓時，圓整度是 0。空物件是 0，但仍佔一個位置。沒有物件時得到空陣列。
+    /// 用途：看每個物件的邊界到重心是否整齊。用法：給物件集合。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.roundness (Regions, Roundness)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <returns>每個物件的圓整度。</returns>
+    public static double[] Roundness(IReadOnlyList<Region> regions) =>
+        RegionFeatures(regions, new[] { "roundness" });
+
+    /// <summary>區域圓整度。</summary>
+    /// <remarks>
+    /// 區域圓整度。原理：邊界到重心的距離有多整齊。空物件是 0。
+    /// 用途：看一個物件的邊界到重心是否整齊。用法：給區域。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.roundness (Region, Roundness)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <returns>圓整度。</returns>
+    public static double[] Roundness(Region region) =>
+        Roundness(new[] { region });
+
+    /// <summary>區域偏心率。</summary>
+    /// <remarks>
+    /// 區域偏心率。原理：等效橢圓的長軸除以短軸，和 region_features 的 anisometry 相同。短軸不大於 1e-6 時是 0。橫條大於 1。空物件、單像素與共線到短軸為 0 的物件得到 0，但仍佔一個位置。沒有物件時得到空陣列。
+    /// 用途：看每個物件有多扁。用法：給物件集合。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.eccentricity (Regions, Eccentricity)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <returns>每個物件的偏心率。</returns>
+    public static double[] Eccentricity(IReadOnlyList<Region> regions) =>
+        RegionFeatures(regions, new[] { "anisometry" });
+
+    /// <summary>區域偏心率。</summary>
+    /// <remarks>
+    /// 區域偏心率。原理：等效橢圓的長軸除以短軸。橫條大於 1。空物件是 0。
+    /// 用途：看一個物件有多扁。用法：給區域。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.eccentricity (Region, Eccentricity)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <returns>偏心率。</returns>
+    public static double[] Eccentricity(Region region) =>
+        Eccentricity(new[] { region });
+
+    /// <summary>用標準形留下物件。</summary>
+    /// <remarks>
+    /// 用標準形留下物件。原理：Shape 只接受 max_area、rectangle 或 convex，大小寫不拘。Percent 必須在 0 到 100。max_area 留下面積加上 1e-6 仍達到最大面積乘 Percent/100 的物件；沒有物件時最大面積當 0。rectangle 用矩形度，convex 用凸度，門檻是 Percent/100，同樣加上 1e-6。特徵來自 region_features。沒有物件符合時得到空集合。無效形狀名稱會失敗。
+    /// 用途：留下夠大、夠方或夠凸的物件。用法：給區域、形狀與百分比。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_shape_std (Regions, SelectedRegions, 'max_area', 100)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="shape">max_area、rectangle 或 convex。</param>
+    /// <param name="percent">0 到 100。</param>
+    /// <returns>留下的物件。</returns>
+    public static Region[] SelectShapeStd(IReadOnlyList<Region> regions, string shape, double percent)
+    {
+        if (regions == null)
+            throw new ArgumentNullException(nameof(regions));
+        if (percent < 0 || percent > 100 || double.IsNaN(percent) || double.IsInfinity(percent))
+            throw new ArgumentException("Percent 要在 0 到 100");
+        string kind = FeatureToken(shape);
+        var kept = new List<Region>();
+        if (kind == "max_area")
+        {
+            double[] areas = RegionFeatures(regions, new[] { "area" });
+            double peak = 0;
+            for (int i = 0; i < areas.Length; i++)
+            {
+                if (areas[i] > peak)
+                    peak = areas[i];
+            }
+            double limit = peak * percent / 100.0;
+            for (int i = 0; i < regions.Count; i++)
+            {
+                Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+                if (areas[i] + 1e-6 >= limit)
+                    kept.Add(region);
+            }
+            return kept.ToArray();
+        }
+        string feature;
+        if (kind == "rectangle")
+            feature = "rectangularity";
+        else if (kind == "convex")
+            feature = "convexity";
+        else
+            throw new ArgumentException("Shape 只能是 max_area、rectangle 或 convex");
+        double[] values = RegionFeatures(regions, new[] { feature });
+        double need = percent / 100.0;
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            if (values[i] + 1e-6 >= need)
+                kept.Add(region);
+        }
+        return kept.ToArray();
+    }
+
+    /// <summary>用標準形留下物件。</summary>
+    /// <remarks>
+    /// 用標準形留下物件。原理：Shape 是 max_area、rectangle 或 convex。Percent 在 0 到 100。
+    /// 用途：留下夠大、夠方或夠凸的物件。用法：給區域、形狀與百分比。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_shape_std (Region, SelectedRegions, 'max_area', 100)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="shape">max_area、rectangle 或 convex。</param>
+    /// <param name="percent">0 到 100。</param>
+    /// <returns>留下的物件。</returns>
+    public static Region[] SelectShapeStd(Region region, string shape, double percent) =>
+        SelectShapeStd(new[] { region }, shape, percent);
+
+    /// <summary>和範本比對形狀。</summary>
+    /// <remarks>
+    /// 和範本比對形狀。原理：比值是物件特徵除以範本特徵。範本有多個物件時只用第一個。特徵名稱和 region_features 相同，會去掉空白與引號並轉成小寫。範本特徵的絕對值小於 1e-9 會失敗。範圍含兩端。區域和範本的尺寸必須相同。範本沒有物件會失敗。沒有物件符合時得到空集合。
+    /// 用途：留下特徵接近範本的物件。用法：給區域、範本、特徵與比值範圍。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_shape_proto (Regions, Pattern, SelectedRegions, 'area', 0.5, 1.5)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="pattern">範本區域。</param>
+    /// <param name="feature">用來比較的特徵。</param>
+    /// <param name="minimum">比值下限，含。</param>
+    /// <param name="maximum">比值上限，含。</param>
+    /// <returns>留下的物件。</returns>
+    public static Region[] SelectShapeProto(IReadOnlyList<Region> regions, IReadOnlyList<Region> pattern, string feature, double minimum, double maximum)
+    {
+        if (regions == null)
+            throw new ArgumentNullException(nameof(regions));
+        if (pattern == null)
+            throw new ArgumentNullException(nameof(pattern));
+        if (pattern.Count == 0)
+            throw new ArgumentException("範本是空的");
+        Region model = pattern[0] ?? throw new ArgumentNullException(nameof(pattern));
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            if (region.Width != model.Width || region.Height != model.Height)
+                throw new ArgumentException("區域和範本的尺寸不同");
+        }
+        for (int i = 1; i < pattern.Count; i++)
+        {
+            Region extra = pattern[i] ?? throw new ArgumentNullException(nameof(pattern));
+            if (extra.Width != model.Width || extra.Height != model.Height)
+                throw new ArgumentException("區域和範本的尺寸不同");
+        }
+        double reference = RegionFeatures(model, feature)[0];
+        if (Math.Abs(reference) < 1e-9)
+            throw new ArgumentException("範本的特徵是 0");
+        var kept = new List<Region>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i];
+            double ratio = RegionFeatures(region, feature)[0] / reference;
+            if (minimum <= ratio && ratio <= maximum)
+                kept.Add(region);
+        }
+        return kept.ToArray();
+    }
+
+    /// <summary>和範本比對形狀。</summary>
+    /// <remarks>
+    /// 和範本比對形狀。原理：比值是物件特徵除以範本特徵。範本特徵是 0 會失敗。
+    /// 用途：留下特徵接近範本的物件。用法：給區域、範本、特徵與比值範圍。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_shape_proto (Region, Pattern, SelectedRegions, 'area', 0.5, 1.5)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="pattern">範本區域。</param>
+    /// <param name="feature">用來比較的特徵。</param>
+    /// <param name="minimum">比值下限。</param>
+    /// <param name="maximum">比值上限。</param>
+    /// <returns>留下的物件。</returns>
+    public static Region[] SelectShapeProto(Region region, Region pattern, string feature, double minimum, double maximum) =>
+        SelectShapeProto(new[] { region }, new[] { pattern }, feature, minimum, maximum);
+
+    /// <summary>區域的中心二次矩。</summary>
+    /// <remarks>
+    /// 區域的中心二次矩。原理：對重心計算，平移不會改變。M11 是行列交叉項。M20 是列的散布，對應 OpenCV 的 mu02。M02 是行的散布，對應 OpenCV 的 mu20。空物件與單像素三個值都是 0，但仍佔一個位置。沒有物件時得到空陣列。像素迴圈走純量，對齊逐點加總的次序。
+    /// 用途：讀每個物件的二階中心矩。用法：給物件集合。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.moments_region_2nd (Regions, M11, M20, M02)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <returns>每個物件的 M11、M20 與 M02。</returns>
+    public static (double[] M11, double[] M20, double[] M02) MomentsRegion2nd(IReadOnlyList<Region> regions)
+    {
+        if (regions == null)
+            throw new ArgumentNullException(nameof(regions));
+        var m11 = new double[regions.Count];
+        var m20 = new double[regions.Count];
+        var m02 = new double[regions.Count];
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            if (!NativeCore.TryMomentsRegion2nd(region, out m11[i], out m20[i], out m02[i]))
+                MomentsRegion2ndManaged(region, out m11[i], out m20[i], out m02[i]);
+        }
+        return (m11, m20, m02);
+    }
+
+    /// <summary>區域的中心二次矩。</summary>
+    /// <remarks>
+    /// 區域的中心二次矩。原理：M20 是列的散布，M02 是行的散布。空物件與單像素是 0。
+    /// 用途：讀一個物件的二階中心矩。用法：給區域。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.moments_region_2nd (Region, M11, M20, M02)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <returns>M11、M20 與 M02。</returns>
+    public static (double[] M11, double[] M20, double[] M02) MomentsRegion2nd(Region region) =>
+        MomentsRegion2nd(new[] { region });
 }
