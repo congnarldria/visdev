@@ -2,10 +2,10 @@
 
 目錄共 1195 個，和 `dotnet/Photonix/operators.json` 同一份。Python 引擎裡每個都有函式。
 這裡的「還沒實作」是指 Photonix 執行到該行會停下來，訊息是「還沒接上這個算子」。
-已接上的 502 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
+已接上的 512 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
 `tuple_is_serializable` 是在問 tuple 能不能序列化，不是序列埠，所以留在 Tuple。
 
-還沒接上、且與硬體無關：666 個。排除的硬體算子：27 個。
+還沒接上、且與硬體無關：656 個。排除的硬體算子：27 個。
 
 ## 數量
 
@@ -14,13 +14,13 @@
 | 檔案 | 20 |
 | 系統 | 4 |
 | 灰階與濾波 | 0 |
-| 幾何 | 57 |
+| 幾何 | 51 |
 | 分割 | 0 |
 | 形態學 | 0 |
 | 區域 | 0 |
 | 特徵 | 100 |
 | 輪廓 | 91 |
-| 量測 | 4 |
+| 量測 | 0 |
 | 文字 | 8 |
 | 條碼 | 18 |
 | 標定 | 12 |
@@ -31,7 +31,7 @@
 | 顯示 | 10 |
 | 矩陣 | 65 |
 | Tuple | 148 |
-| 合計 | 666 |
+| 合計 | 656 |
 
 ## 已接上，不列入
 
@@ -572,6 +572,16 @@
 - Vizion.distance_pr
 - Vizion.distance_rr
 - Vizion.intersection_line_contour_xld
+- Vizion.intersection_segment_contour_xld
+- Vizion.dist_ellipse_contour_xld
+- Vizion.dist_rectangle2_contour_xld
+- Vizion.intersection_circle_contour_xld
+- Vizion.mirror_image
+- Vizion.rotate_image
+- Vizion.zoom_image_factor
+- Vizion.zoom_image_size
+- Vizion.hom_mat2d_identity
+- Vizion.hom_mat2d_translate
 
 ## 還沒接上
 
@@ -607,14 +617,8 @@
 
 ### 灰階與濾波（0）
 
-### 幾何（57）
+### 幾何（51）
 
-- Vizion.mirror_image
-- Vizion.rotate_image
-- Vizion.zoom_image_factor
-- Vizion.zoom_image_size
-- Vizion.hom_mat2d_identity
-- Vizion.hom_mat2d_translate
 - Vizion.hom_mat2d_translate_local
 - Vizion.hom_mat2d_rotate
 - Vizion.hom_mat2d_rotate_local
@@ -866,12 +870,7 @@
 - Vizion.moments_any_points_xld
 - Vizion.local_max_contours_xld
 
-### 量測（4）
-
-- Vizion.intersection_segment_contour_xld
-- Vizion.dist_ellipse_contour_xld
-- Vizion.dist_rectangle2_contour_xld
-- Vizion.intersection_circle_contour_xld
+### 量測（0）
 
 ### 文字（8）
 

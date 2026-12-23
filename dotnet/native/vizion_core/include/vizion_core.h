@@ -1796,6 +1796,52 @@ VIZION_EXPORT int VIZION_CALL vizion_intersection_line_contour(
     double row1, double column1, double row2, double column2,
     double* out_rows, double* out_cols, int capacity, int* written);
 
+/* 線段與一條折線的交點。 */
+VIZION_EXPORT int VIZION_CALL vizion_intersection_segment_contour(
+    const double* rows, const double* cols, int count,
+    double row1, double column1, double row2, double column2,
+    double* out_rows, double* out_cols, int capacity, int* written);
+
+/* 圓與一條折線的交點。半徑 0 可以，負半徑失敗。 */
+VIZION_EXPORT int VIZION_CALL vizion_intersection_circle_contour(
+    const double* rows, const double* cols, int count,
+    double center_row, double center_col, double radius,
+    double* out_rows, double* out_cols, int capacity, int* written);
+
+/* 一條輪廓到橢圓的最大徑向距離。 */
+VIZION_EXPORT int VIZION_CALL vizion_dist_ellipse_contour(
+    const double* rows, const double* cols, int count,
+    double center_row, double center_col, double phi, double radius1, double radius2,
+    double* distance);
+
+/* 一條輪廓到旋轉矩形邊界的最大距離。 */
+VIZION_EXPORT int VIZION_CALL vizion_dist_rectangle2_contour(
+    const double* rows, const double* cols, int count,
+    double center_row, double center_col, double phi, double length1, double length2,
+    double* distance);
+
+/* 8 位元影像鏡像。mode 0 上下，1 左右，2 轉置。轉置後呼叫端依交換後的寬高配置輸出。 */
+VIZION_EXPORT int VIZION_CALL vizion_mirror_image(
+    const uint8_t* src, int width, int height, int channels, int mode, uint8_t* dst);
+
+/* 繞影像中心旋轉。interp 0 最近鄰，1 雙線性，2 Keys 三次。 */
+VIZION_EXPORT int VIZION_CALL vizion_rotate_image(
+    const uint8_t* src, int width, int height, int channels, double phi, int interp, uint8_t* dst);
+
+/* 縮放到指定寬高。interp 0 最近鄰，1 雙線性，2 Keys 三次。 */
+VIZION_EXPORT int VIZION_CALL vizion_zoom_image(
+    const uint8_t* src, int src_width, int src_height, int channels,
+    int dst_width, int dst_height, int interp, uint8_t* dst);
+
+/* 單位仿射，6 個數。 */
+VIZION_EXPORT int VIZION_CALL vizion_hom_mat2d_identity(double* out6);
+
+/* 全域平移。count 為 6，或 9 並忽略最後一列。 */
+VIZION_EXPORT int VIZION_CALL vizion_hom_mat2d_translate(
+    const double* matrix, int count, double tx, double ty, double* out6);
+
+VIZION_EXPORT int VIZION_CALL vizion_image_geom_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);
 
 #ifdef __cplusplus

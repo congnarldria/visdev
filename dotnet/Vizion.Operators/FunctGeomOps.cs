@@ -255,6 +255,159 @@ public static partial class Operators
         return new IntersectionPoints(rows.ToArray(), cols.ToArray());
     }
 
+    /// <summary>線段和輪廓的交點。延長出去的交點不算。</summary>
+    /// <remarks>
+    /// 線段與輪廓。原理：用輪廓上相鄰的點組成折線，只保留同時落在線段與折線段上的交點。平行或重疊不回傳。同一條輪廓裡四捨五入到 6 位小數後重複的點只留第一個。不會自動把輪廓封閉。少於兩個點的輪廓略過。線段兩個點重疊會失敗。
+    /// 用途：找一條有限線段碰到輪廓的位置。用法：給輪廓與線段兩點的列、行。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.intersection_segment_contour_xld (Contour, 0, 20, 15, 20, Row, Column)</code>
+    /// </example>
+    /// <param name="contours">一條或多條輪廓。</param>
+    /// <param name="row1">線段起點的列。</param>
+    /// <param name="column1">線段起點的行。</param>
+    /// <param name="row2">線段終點的列。</param>
+    /// <param name="column2">線段終點的行。</param>
+    /// <returns>交點的列與行。</returns>
+    public static IntersectionPoints IntersectionSegmentContourXld(EdgePoint[][] contours, double row1, double column1, double row2, double column2)
+    {
+        if (contours == null)
+            throw new ArgumentNullException(nameof(contours));
+        if (Math.Sqrt((row2 - row1) * (row2 - row1) + (column2 - column1) * (column2 - column1)) < 1e-9)
+            throw new ArgumentException("直線的兩個點重疊");
+        var rows = new List<double>();
+        var cols = new List<double>();
+        foreach (EdgePoint[] contour in contours)
+        {
+            if (contour == null || contour.Length == 0)
+                throw new ArgumentException("輪廓是空的");
+            if (NativeCore.TryIntersectionSegmentContour(contour, row1, column1, row2, column2, out double[] hitRows, out double[] hitCols))
+            {
+                rows.AddRange(hitRows);
+                cols.AddRange(hitCols);
+            }
+            else
+            {
+                IntersectionPoints managed = IntersectionSegmentContourManaged(contour, row1, column1, row2, column2);
+                rows.AddRange(managed.Rows);
+                cols.AddRange(managed.Columns);
+            }
+        }
+        return new IntersectionPoints(rows.ToArray(), cols.ToArray());
+    }
+
+    /// <summary>輪廓到橢圓的最大距離。每條輪廓一個數。</summary>
+    /// <remarks>
+    /// 橢圓距離。原理：把點轉到橢圓座標，沿徑向投到橢圓上，再量點到這個投影點的距離。正圓是準的，很扁的橢圓和真正最短距離可能有一點差。點落在中心時取兩軸較短的半徑。Phi 為 0 時 Radius1 沿著行。半徑必須大於 0。空輪廓略過，全部是空的會失敗。
+    /// 用途：看輪廓離橢圓最遠有多遠。用法：給輪廓、中心、角度與兩個半徑。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.dist_ellipse_contour_xld (Contour, 30, 40, 0, 10, 10, MaxDistance)</code>
+    /// </example>
+    /// <param name="contours">一條或多條輪廓。</param>
+    /// <param name="row">橢圓中心列。</param>
+    /// <param name="column">橢圓中心行。</param>
+    /// <param name="phi">第一軸角度，弳度。0 沿著行。</param>
+    /// <param name="radius1">第一軸半徑。</param>
+    /// <param name="radius2">第二軸半徑。</param>
+    /// <returns>每條非空輪廓的最大距離。</returns>
+    public static double[] DistEllipseContourXld(EdgePoint[][] contours, double row, double column, double phi, double radius1, double radius2)
+    {
+        if (contours == null)
+            throw new ArgumentNullException(nameof(contours));
+        if (!(radius1 > 0) || !(radius2 > 0))
+            throw new ArgumentException("半徑必須大於 0");
+        var distances = new List<double>();
+        foreach (EdgePoint[] contour in contours)
+        {
+            if (contour == null || contour.Length == 0)
+                continue;
+            if (NativeCore.TryDistEllipseContour(contour, row, column, phi, radius1, radius2, out double native))
+                distances.Add(native);
+            else
+                distances.Add(DistEllipseContourManaged(contour, row, column, phi, radius1, radius2));
+        }
+        if (distances.Count == 0)
+            throw new ArgumentException("輪廓是空的");
+        return distances.ToArray();
+    }
+
+    /// <summary>輪廓到旋轉矩形邊界的最大距離。每條輪廓一個數。</summary>
+    /// <remarks>
+    /// 矩形距離。原理：把點轉到矩形座標。在矩形裡面是到最近一邊的距離，在外面是到矩形的距離。Phi 為 0 時 Length1 沿著行。半長必須大於 0。空輪廓略過，全部是空的會失敗。
+    /// 用途：看輪廓離旋轉矩形最遠有多遠。用法：給輪廓、中心、角度與兩個半長。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.dist_rectangle2_contour_xld (Contour, 30, 40, 0, 10, 5, MaxDistance)</code>
+    /// </example>
+    /// <param name="contours">一條或多條輪廓。</param>
+    /// <param name="row">矩形中心列。</param>
+    /// <param name="column">矩形中心行。</param>
+    /// <param name="phi">長邊角度，弳度。0 沿著行。</param>
+    /// <param name="length1">角度方向的半長。</param>
+    /// <param name="length2">垂直方向的半長。</param>
+    /// <returns>每條非空輪廓的最大距離。</returns>
+    public static double[] DistRectangle2ContourXld(EdgePoint[][] contours, double row, double column, double phi, double length1, double length2)
+    {
+        if (contours == null)
+            throw new ArgumentNullException(nameof(contours));
+        if (!(length1 > 0) || !(length2 > 0))
+            throw new ArgumentException("半長必須大於 0");
+        var distances = new List<double>();
+        foreach (EdgePoint[] contour in contours)
+        {
+            if (contour == null || contour.Length == 0)
+                continue;
+            if (NativeCore.TryDistRectangle2Contour(contour, row, column, phi, length1, length2, out double native))
+                distances.Add(native);
+            else
+                distances.Add(DistRectangle2ContourManaged(contour, row, column, phi, length1, length2));
+        }
+        if (distances.Count == 0)
+            throw new ArgumentException("輪廓是空的");
+        return distances.ToArray();
+    }
+
+    /// <summary>輪廓和圓的交點。沒有交點時回傳空陣列。</summary>
+    /// <remarks>
+    /// 圓與輪廓。原理：每一段折線和圓解二次式。先收各段的一個根，再收另一個根。相切只有一個點。同一條輪廓裡四捨五入到 6 位小數後重複的點只留第一個。不會自動把輪廓封閉。半徑 0 可以，負半徑會失敗。少於兩個點的輪廓略過。
+    /// 用途：找圓穿過輪廓的位置。用法：給輪廓、圓心與半徑。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.intersection_circle_contour_xld (Contour, 30, 40, 10, Row, Column)</code>
+    /// </example>
+    /// <param name="contours">一條或多條輪廓。</param>
+    /// <param name="row">圓心列。</param>
+    /// <param name="column">圓心行。</param>
+    /// <param name="radius">半徑。0 可以。</param>
+    /// <returns>交點的列與行。</returns>
+    public static IntersectionPoints IntersectionCircleContourXld(EdgePoint[][] contours, double row, double column, double radius)
+    {
+        if (contours == null)
+            throw new ArgumentNullException(nameof(contours));
+        if (!(radius >= 0))
+            throw new ArgumentException("半徑不能是負的");
+        var rows = new List<double>();
+        var cols = new List<double>();
+        foreach (EdgePoint[] contour in contours)
+        {
+            if (contour == null || contour.Length == 0)
+                throw new ArgumentException("輪廓是空的");
+            if (NativeCore.TryIntersectionCircleContour(contour, row, column, radius, out double[] hitRows, out double[] hitCols))
+            {
+                rows.AddRange(hitRows);
+                cols.AddRange(hitCols);
+            }
+            else
+            {
+                IntersectionPoints managed = IntersectionCircleContourManaged(contour, row, column, radius);
+                rows.AddRange(managed.Rows);
+                cols.AddRange(managed.Columns);
+            }
+        }
+        return new IntersectionPoints(rows.ToArray(), cols.ToArray());
+    }
+
     static double IntegrateFunctManaged(double[] x, double[] y, double xMin, double xMax)
     {
         double total = 0;
@@ -397,6 +550,136 @@ public static partial class Operators
     }
 
     static double RoundEven6(double value) => Math.Round(value, 6, MidpointRounding.ToEven);
+
+    static void RememberHit(List<double> rows, List<double> cols, double hitRow, double hitCol)
+    {
+        double keyRow = RoundEven6(hitRow);
+        double keyCol = RoundEven6(hitCol);
+        for (int prior = 0; prior < rows.Count; prior++)
+        {
+            if (RoundEven6(rows[prior]) == keyRow && RoundEven6(cols[prior]) == keyCol)
+                return;
+        }
+        rows.Add(hitRow);
+        cols.Add(hitCol);
+    }
+
+    static IntersectionPoints IntersectionSegmentContourManaged(EdgePoint[] contour, double row1, double column1, double row2, double column2)
+    {
+        if (contour.Length < 2)
+            return new IntersectionPoints(Array.Empty<double>(), Array.Empty<double>());
+        double lineRow = row2 - row1;
+        double lineCol = column2 - column1;
+        var rows = new List<double>();
+        var cols = new List<double>();
+        for (int index = 0; index < contour.Length - 1; index++)
+        {
+            double startRow = contour[index].Row;
+            double startCol = contour[index].Column;
+            double edgeRow = contour[index + 1].Row - startRow;
+            double edgeCol = contour[index + 1].Column - startCol;
+            double den = lineRow * edgeCol - lineCol * edgeRow;
+            if (!(Math.Abs(den) > 1e-9))
+                continue;
+            double originRow = startRow - row1;
+            double originCol = startCol - column1;
+            double along = (originRow * edgeCol - originCol * edgeRow) / den;
+            double across = (originRow * lineCol - originCol * lineRow) / den;
+            if (!(across >= -1e-6 && across <= 1.0 + 1e-6))
+                continue;
+            if (!(along >= -1e-6 && along <= 1.0 + 1e-6))
+                continue;
+            RememberHit(rows, cols, row1 + along * lineRow, column1 + along * lineCol);
+        }
+        return new IntersectionPoints(rows.ToArray(), cols.ToArray());
+    }
+
+    static IntersectionPoints IntersectionCircleContourManaged(EdgePoint[] contour, double centerRow, double centerCol, double radius)
+    {
+        if (contour.Length < 2)
+            return new IntersectionPoints(Array.Empty<double>(), Array.Empty<double>());
+        var rows = new List<double>();
+        var cols = new List<double>();
+        for (int signIndex = 0; signIndex < 2; signIndex++)
+        {
+            double sign = signIndex == 0 ? -1.0 : 1.0;
+            for (int index = 0; index < contour.Length - 1; index++)
+            {
+                double startRow = contour[index].Row;
+                double startCol = contour[index].Column;
+                double deltaRow = contour[index + 1].Row - startRow;
+                double deltaCol = contour[index + 1].Column - startCol;
+                double offsetRow = startRow - centerRow;
+                double offsetCol = startCol - centerCol;
+                double quadA = deltaRow * deltaRow + deltaCol * deltaCol;
+                double quadB = 2.0 * (offsetRow * deltaRow + offsetCol * deltaCol);
+                double quadC = offsetRow * offsetRow + offsetCol * offsetCol - radius * radius;
+                if (!(quadA > 1e-12))
+                    continue;
+                double disc = quadB * quadB - 4.0 * quadA * quadC;
+                if (!(disc >= -1e-8))
+                    continue;
+                double root = Math.Sqrt(disc > 0 ? disc : 0);
+                double along = (-quadB + sign * root) / (2.0 * quadA);
+                if (!double.IsFinite(along) || !(along >= -1e-6 && along <= 1.0 + 1e-6))
+                    continue;
+                RememberHit(rows, cols, startRow + along * deltaRow, startCol + along * deltaCol);
+            }
+        }
+        return new IntersectionPoints(rows.ToArray(), cols.ToArray());
+    }
+
+    static double DistEllipseContourManaged(EdgePoint[] contour, double centerRow, double centerCol, double phi, double radius1, double radius2)
+    {
+        double cosine = Math.Cos(phi);
+        double sine = Math.Sin(phi);
+        double best = 0;
+        for (int index = 0; index < contour.Length; index++)
+        {
+            double deltaCol = contour[index].Column - centerCol;
+            double deltaRow = contour[index].Row - centerRow;
+            double localA = cosine * deltaCol + sine * deltaRow;
+            double localB = -sine * deltaCol + cosine * deltaRow;
+            double unitA = localA / radius1;
+            double unitB = localB / radius2;
+            double norm = Math.Sqrt(unitA * unitA + unitB * unitB);
+            double gap;
+            if (norm <= 1e-12)
+                gap = Math.Min(radius1, radius2);
+            else
+            {
+                double scale = 1.0 / norm;
+                double gapA = localA - unitA * scale * radius1;
+                double gapB = localB - unitB * scale * radius2;
+                gap = Math.Sqrt(gapA * gapA + gapB * gapB);
+            }
+            if (index == 0 || gap > best)
+                best = gap;
+        }
+        return best;
+    }
+
+    static double DistRectangle2ContourManaged(EdgePoint[] contour, double centerRow, double centerCol, double phi, double length1, double length2)
+    {
+        double cosine = Math.Cos(phi);
+        double sine = Math.Sin(phi);
+        double best = 0;
+        for (int index = 0; index < contour.Length; index++)
+        {
+            double deltaCol = contour[index].Column - centerCol;
+            double deltaRow = contour[index].Row - centerRow;
+            double along = Math.Abs(deltaCol * cosine + deltaRow * sine);
+            double side = Math.Abs(-deltaCol * sine + deltaRow * cosine);
+            double outsideAlong = Math.Max(along - length1, 0);
+            double outsideSide = Math.Max(side - length2, 0);
+            double gap = outsideAlong == 0 && outsideSide == 0
+                ? Math.Min(length1 - along, length2 - side)
+                : Math.Sqrt(outsideAlong * outsideAlong + outsideSide * outsideSide);
+            if (index == 0 || gap > best)
+                best = gap;
+        }
+        return best;
+    }
 
     static DistancePrResult DistancePrManaged(Region region, int[] queryRows, int[] queryCols)
     {

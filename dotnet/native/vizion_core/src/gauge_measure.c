@@ -2399,6 +2399,20 @@ int vizion_gauge_selftest(void)
                     return 54;
                 if (fabs(hit_r[0] - 5.0) > 1e-9 || fabs(hit_c[0] - 5.0) > 1e-9 || fabs(hit_c[1] - 15.0) > 1e-9)
                     return 55;
+                if (vizion_intersection_segment_contour(line_r, line_c, 3, 5.0, 4.0, 5.0, 6.0, hit_r, hit_c, 4, &hit_n) != 0 || hit_n != 1)
+                    return 56;
+                if (vizion_intersection_segment_contour(line_r, line_c, 3, 5.0, -5.0, 5.0, 4.0, hit_r, hit_c, 4, &hit_n) != 0 || hit_n != 0)
+                    return 57;
+                if (vizion_intersection_circle_contour(line_r, line_c, 3, 5.0, 10.0, 5.0, hit_r, hit_c, 4, &hit_n) != 0 || hit_n < 1)
+                    return 58;
+                if (vizion_intersection_circle_contour(line_r, line_c, 3, 0.0, 0.0, -1.0, hit_r, hit_c, 4, &hit_n) == 0)
+                    return 59;
+                if (vizion_dist_ellipse_contour(line_r, line_c, 3, 5.0, 10.0, 0.0, 10.0, 10.0, &distance) != 0 || fabs(distance - 5.0) > 1e-9)
+                    return 60;
+                if (vizion_dist_rectangle2_contour(line_r, line_c, 3, 5.0, 10.0, 0.0, 4.0, 2.0, &distance) != 0 || !(distance > 0.0))
+                    return 61;
+                if (vizion_image_geom_selftest() != 0)
+                    return 62;
             }
         }
     }

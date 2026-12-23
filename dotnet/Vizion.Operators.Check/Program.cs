@@ -7684,10 +7684,175 @@ static void CompareGauge()
     if (parallelHits.Rows.Length != 0)
         throw new InvalidOperationException("平行線不應回傳交點");
     ExpectGaugeThrow(() => Operators.IntersectionLineContourXld(contour, 1, 1, 1, 1), "重疊");
+    double batch58 = CompareBatch58();
 
-    double nativeManaged = CompareGaugeNativeManaged(image, stepImage, near);
+    double nativeManaged = Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
+}
+
+static double CompareBatch58()
+{
+    var contour = new[] { new[] { new EdgePoint(0, 0), new EdgePoint(10, 10), new EdgePoint(0, 20) } };
+    var segmentHits = Operators.IntersectionSegmentContourXld(contour, 5, 4, 5, 16);
+    if (segmentHits.Rows.Length != 2)
+        throw new InvalidOperationException("線段應與折線交於兩點");
+    ExpectGaugeNear("線段交點行", segmentHits.Columns[0], 5, 1e-9);
+    ExpectGaugeNear("線段第二交點行", segmentHits.Columns[1], 15, 1e-9);
+    var shortHits = Operators.IntersectionSegmentContourXld(contour, 5, -5, 5, 4);
+    if (shortHits.Rows.Length != 0)
+        throw new InvalidOperationException("線段外的交點不應回傳");
+    var closed = new[] { new[] { new EdgePoint(0, 0), new EdgePoint(0, 10), new EdgePoint(10, 10), new EdgePoint(10, 0), new EdgePoint(0, 0) } };
+    var closedHits = Operators.IntersectionSegmentContourXld(closed, 5, -2, 5, 12);
+    if (closedHits.Rows.Length != 2)
+        throw new InvalidOperationException("封閉輪廓的線段交點數不對");
+    var circleHits = Operators.IntersectionCircleContourXld(contour, 5, 10, 5);
+    if (circleHits.Rows.Length != 3)
+        throw new InvalidOperationException("圓應與折線交於三點");
+    var tangent = Operators.IntersectionCircleContourXld(new[] { new[] { new EdgePoint(0, 0), new EdgePoint(0, 20) } }, 5, 10, 5);
+    if (tangent.Rows.Length != 1)
+        throw new InvalidOperationException("相切應只有一個交點");
+    var zeroRadius = Operators.IntersectionCircleContourXld(new[] { new[] { new EdgePoint(0, 4), new EdgePoint(0, 8) } }, 0, 6, 0);
+    if (zeroRadius.Rows.Length != 1)
+        throw new InvalidOperationException("半徑 0 應在圓心留下交點");
+    ExpectGaugeThrow(() => Operators.IntersectionCircleContourXld(contour, 0, 0, -1), "負");
+    ExpectGaugeThrow(() => Operators.IntersectionSegmentContourXld(contour, 1, 1, 1, 1), "重疊");
+    var shortContour = Operators.IntersectionCircleContourXld(new[] { new[] { new EdgePoint(0, 0) } }, 0, 0, 1);
+    if (shortContour.Rows.Length != 0)
+        throw new InvalidOperationException("少於兩點的輪廓不應有圓交點");
+    double[] ellipse = Operators.DistEllipseContourXld(contour, 5, 10, 0, 10, 10);
+    ExpectGaugeNear("橢圓最大距離", ellipse[0], 5, 1e-9);
+    double[] center = Operators.DistEllipseContourXld(new[] { new[] { new EdgePoint(5, 10) } }, 5, 10, 0, 8, 3);
+    ExpectGaugeNear("橢圓中心距離", center[0], 3, 1e-12);
+    ExpectGaugeThrow(() => Operators.DistEllipseContourXld(contour, 0, 0, 0, 0, 1), "半徑");
+    ExpectGaugeThrow(() => Operators.DistEllipseContourXld(new[] { Array.Empty<EdgePoint>() }, 0, 0, 0, 1, 1), "空");
+    double[] rectangle = Operators.DistRectangle2ContourXld(new[] { new[] { new EdgePoint(5, 10) } }, 5, 10, 0, 4, 2);
+    ExpectGaugeNear("矩形內部距離", rectangle[0], 2, 1e-12);
+    double[] outside = Operators.DistRectangle2ContourXld(new[] { new[] { new EdgePoint(5, 16) } }, 5, 10, 0, 4, 2);
+    ExpectGaugeNear("矩形外部距離", outside[0], 2, 1e-12);
+    ExpectGaugeThrow(() => Operators.DistRectangle2ContourXld(contour, 0, 0, 0, -1, 1), "半長");
+
+    var pixels = new byte[2 * 3];
+    for (int i = 0; i < pixels.Length; i++)
+        pixels[i] = (byte)(i + 1);
+    var tiny = ImageBuffer.Gray(3, 2, pixels);
+    var flipped = Operators.MirrorImage(tiny, "column");
+    if (flipped.Pixels[0] != 3 || flipped.Pixels[2] != 1 || flipped.Pixels[5] != 4)
+        throw new InvalidOperationException("左右鏡像不對");
+    var upside = Operators.MirrorImage(tiny, "'row'");
+    if (upside.Pixels[0] != 4 || upside.Pixels[5] != 3)
+        throw new InvalidOperationException("上下鏡像不對");
+    var transposed = Operators.MirrorImage(tiny, "diagonal");
+    if (transposed.Width != 2 || transposed.Height != 3 || transposed.Pixels[1] != 4 || transposed.Pixels[2] != 2)
+        throw new InvalidOperationException("轉置不對");
+    ExpectGaugeThrow(() => Operators.MirrorImage(tiny, "both"), "Mode");
+
+    var dotPixels = new byte[16];
+    dotPixels[1 * 4 + 1] = 200;
+    var dot = ImageBuffer.Gray(4, 4, dotPixels);
+    var cubic = Operators.ZoomImageSize(dot, 6, 4, "bicubic");
+    if (cubic.Pixels[1 * 6 + 1] != 112)
+        throw new InvalidOperationException($"三次縮放半像素應是 112，得到 {cubic.Pixels[1 * 6 + 1]}");
+    var linear = Operators.ZoomImageSize(dot, 6, 4, "bilinear");
+    if (linear.Pixels[1 * 6 + 1] != 100)
+        throw new InvalidOperationException($"雙線性縮放半像素應是 100，得到 {linear.Pixels[1 * 6 + 1]}");
+    var same = Operators.ZoomImageFactor(dot, 1, 1, "bicubic");
+    if (same.Pixels[1 * 4 + 1] != 200)
+        throw new InvalidOperationException("一倍三次縮放應保留亮點");
+    var nearest = Operators.ZoomImageFactor(tiny, 0.5, 1, "constant");
+    if (nearest.Width != 2 || nearest.Height != 2)
+        throw new InvalidOperationException("倍率縮放的尺寸不對");
+    ExpectGaugeThrow(() => Operators.ZoomImageFactor(dot, 0, 1, "bilinear"), "倍率");
+    ExpectGaugeThrow(() => Operators.ZoomImageFactor(dot, -1, 1, "bilinear"), "倍率");
+    ExpectGaugeThrow(() => Operators.ZoomImageSize(dot, 0, 4, "bilinear"), "寬高");
+    ExpectGaugeThrow(() => Operators.ZoomImageSize(dot, 4, 4, "lanczos"), "Interpolation");
+    var rotated = Operators.RotateImage(dot, 0, "nearest_neighbor");
+    if (rotated.Pixels[1 * 4 + 1] != 200)
+        throw new InvalidOperationException("零度旋轉應保留亮點");
+    ExpectGaugeThrow(() => Operators.RotateImage(dot, 0.2, "lanczos"), "Interpolation");
+
+    var domain = Operators.ReduceDomain(tiny, new Region(3, 2, new[] { 0 }, new[] { 1 }, new[] { 1 }));
+    var domainMirror = Operators.MirrorImage(domain, "column");
+    if (domainMirror.Domain == null || domainMirror.Domain.Columns[0] != 1)
+        throw new InvalidOperationException("鏡像後的定義域不對");
+    var domainZoom = Operators.ZoomImageSize(domain, 6, 2, "nearest_neighbor");
+    if (domainZoom.Domain == null || domainZoom.Domain.Area == 0)
+        throw new InvalidOperationException("縮放後的定義域不應是空的");
+
+    double[] identity = Operators.HomMat2dIdentity();
+    if (identity.Length != 6 || identity[0] != 1 || identity[4] != 1 || identity[2] != 0)
+        throw new InvalidOperationException("單位矩陣不對");
+    double[] moved = Operators.HomMat2dTranslate(identity, 0, -0.5);
+    ExpectGaugeNear("平移列", moved[2], 0, 0);
+    ExpectGaugeNear("平行", moved[5], -0.5, 0);
+    double[] nine = Operators.HomMat2dTranslate(new[] { 1.0, 0, 2, 0, 1, 3, 0, 0, 1 }, 1, 0);
+    ExpectGaugeNear("九個數平移", nine[2], 3, 0);
+    ExpectGaugeThrow(() => Operators.HomMat2dTranslate(new[] { 1.0, 0, 0 }, 1, 0), "6 個數");
+    ExpectGaugeThrow(() => Operators.HomMat2dTranslate(identity, double.NaN, 0), "有限");
+    ExpectGaugeThrow(() => Operators.HomMat2dTranslate(new[] { 1.0, 0, double.PositiveInfinity, 0, 1, 0 }, 0, 0), "非有限");
+
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    var managedSegment = Operators.IntersectionSegmentContourXld(contour, 5, -5, 5, 25);
+    var managedCircle = Operators.IntersectionCircleContourXld(contour, 5, 10, 5);
+    double managedEllipse = Operators.DistEllipseContourXld(contour, 5, 10, 0.2, 12, 7)[0];
+    double managedRect = Operators.DistRectangle2ContourXld(contour, 5, 10, 0.3, 4, 2)[0];
+    var managedMirror = Operators.MirrorImage(tiny, "diagonal");
+    var managedRotate = Operators.RotateImage(dot, 0.35, "bilinear");
+    var managedCubicRotate = Operators.RotateImage(dot, 0.35, "bicubic");
+    var managedZoom = Operators.ZoomImageSize(dot, 7, 5, "bilinear");
+    var managedNear = Operators.ZoomImageFactor(dot, 1.5, 0.5, "nearest_neighbor");
+    var managedHalf = Operators.ZoomImageSize(tiny, 2, 1, "bilinear");
+    double[] managedHom = Operators.HomMat2dTranslate(new[] { 1.0, 0.25, 2.0, 0.0, 1.0, 3.0 }, 0.5, -1.5);
+    NativeCore.UseNative = true;
+    var nativeSegment = Operators.IntersectionSegmentContourXld(contour, 5, -5, 5, 25);
+    var nativeCircle = Operators.IntersectionCircleContourXld(contour, 5, 10, 5);
+    double nativeEllipse = Operators.DistEllipseContourXld(contour, 5, 10, 0.2, 12, 7)[0];
+    double nativeRect = Operators.DistRectangle2ContourXld(contour, 5, 10, 0.3, 4, 2)[0];
+    var nativeMirror = Operators.MirrorImage(tiny, "diagonal");
+    var nativeRotate = Operators.RotateImage(dot, 0.35, "bilinear");
+    var nativeCubicRotate = Operators.RotateImage(dot, 0.35, "bicubic");
+    var nativeZoom = Operators.ZoomImageSize(dot, 7, 5, "bilinear");
+    var nativeNear = Operators.ZoomImageFactor(dot, 1.5, 0.5, "nearest_neighbor");
+    var nativeHalf = Operators.ZoomImageSize(tiny, 2, 1, "bilinear");
+    double[] nativeHom = Operators.HomMat2dTranslate(new[] { 1.0, 0.25, 2.0, 0.0, 1.0, 3.0 }, 0.5, -1.5);
+    NativeCore.UseNative = previous;
+    double worst = 0;
+    if (nativeSegment.Rows.Length != managedSegment.Rows.Length || nativeCircle.Rows.Length != managedCircle.Rows.Length)
+        throw new InvalidOperationException("原生與 C# 的交點數不同");
+    for (int i = 0; i < nativeSegment.Rows.Length; i++)
+    {
+        worst = Math.Max(worst, Math.Abs(nativeSegment.Rows[i] - managedSegment.Rows[i]));
+        worst = Math.Max(worst, Math.Abs(nativeSegment.Columns[i] - managedSegment.Columns[i]));
+    }
+    for (int i = 0; i < nativeCircle.Rows.Length; i++)
+    {
+        worst = Math.Max(worst, Math.Abs(nativeCircle.Rows[i] - managedCircle.Rows[i]));
+        worst = Math.Max(worst, Math.Abs(nativeCircle.Columns[i] - managedCircle.Columns[i]));
+    }
+    worst = Math.Max(worst, Math.Abs(nativeEllipse - managedEllipse));
+    worst = Math.Max(worst, Math.Abs(nativeRect - managedRect));
+    worst = Math.Max(worst, PixelDiff(nativeMirror, managedMirror));
+    worst = Math.Max(worst, PixelDiff(nativeRotate, managedRotate));
+    worst = Math.Max(worst, PixelDiff(nativeCubicRotate, managedCubicRotate));
+    worst = Math.Max(worst, PixelDiff(nativeZoom, managedZoom));
+    worst = Math.Max(worst, PixelDiff(nativeNear, managedNear));
+    worst = Math.Max(worst, PixelDiff(nativeHalf, managedHalf));
+    for (int i = 0; i < 6; i++)
+        worst = Math.Max(worst, Math.Abs(nativeHom[i] - managedHom[i]));
+    if (worst > 1e-8)
+        throw new InvalidOperationException($"第 58 批原生與 C# 差 {worst}");
+    return worst;
+}
+
+static double PixelDiff(ImageBuffer left, ImageBuffer right)
+{
+    if (left.Width != right.Width || left.Height != right.Height || left.Pixels.Length != right.Pixels.Length)
+        throw new InvalidOperationException("原生與 C# 的影像尺寸不同");
+    double worst = 0;
+    for (int i = 0; i < left.Pixels.Length; i++)
+        worst = Math.Max(worst, Math.Abs(left.Pixels[i] - right.Pixels[i]));
+    return worst;
 }
 
 static double CompareGaugeNativeManaged(ImageBuffer image, ImageBuffer stepImage, Region near)

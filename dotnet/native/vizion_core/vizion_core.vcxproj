@@ -410,6 +410,16 @@
       <AdditionalOptions Condition="'$(Platform)'=='Win32'">/arch:IA32 /fp:precise %(AdditionalOptions)</AdditionalOptions>
       <AdditionalOptions Condition="'$(Platform)'=='x64'">/fp:precise %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
+    <ClCompile Include="src\image_geom.c">
+      <AdditionalOptions Condition="'$(Platform)'=='Win32'">/arch:IA32 /fp:precise %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Platform)'=='x64'">/fp:precise %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="src\image_geom_sse2.c">
+      <EnableEnhancedInstructionSet>StreamingSIMDExtensions2</EnableEnhancedInstructionSet>
+    </ClCompile>
+    <ClCompile Include="src\image_geom_avx2.c">
+      <EnableEnhancedInstructionSet>AdvancedVectorExtensions2</EnableEnhancedInstructionSet>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\vizion_core.h" />

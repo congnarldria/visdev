@@ -7229,4 +7229,208 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_intersection_line_contour(double[] rows, double[] cols, int count, double row1, double column1, double row2, double column2, double[]? outRows, double[]? outCols, int capacity, out int written);
+
+    public static bool TryIntersectionSegmentContour(EdgePoint[] contour, double row1, double column1, double row2, double column2, out double[] rows, out double[] columns)
+    {
+        return TryContourHits(contour, delegate(double[] srcRows, double[] srcCols, double[]? outRows, double[]? outCols, int capacity, out int written)
+        {
+            return vizion_intersection_segment_contour(srcRows, srcCols, contour.Length, row1, column1, row2, column2, outRows, outCols, capacity, out written);
+        }, out rows, out columns);
+    }
+
+    public static bool TryIntersectionCircleContour(EdgePoint[] contour, double row, double column, double radius, out double[] rows, out double[] columns)
+    {
+        return TryContourHits(contour, delegate(double[] srcRows, double[] srcCols, double[]? outRows, double[]? outCols, int capacity, out int written)
+        {
+            return vizion_intersection_circle_contour(srcRows, srcCols, contour.Length, row, column, radius, outRows, outCols, capacity, out written);
+        }, out rows, out columns);
+    }
+
+    public static bool TryDistEllipseContour(EdgePoint[] contour, double row, double column, double phi, double radius1, double radius2, out double distance)
+    {
+        distance = 0;
+        if (!IsLoaded || !UseNative || contour == null || contour.Length == 0)
+            return false;
+        try
+        {
+            SplitContour(contour, out double[] srcRows, out double[] srcCols);
+            return vizion_dist_ellipse_contour(srcRows, srcCols, contour.Length, row, column, phi, radius1, radius2, out distance) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryDistRectangle2Contour(EdgePoint[] contour, double row, double column, double phi, double length1, double length2, out double distance)
+    {
+        distance = 0;
+        if (!IsLoaded || !UseNative || contour == null || contour.Length == 0)
+            return false;
+        try
+        {
+            SplitContour(contour, out double[] srcRows, out double[] srcCols);
+            return vizion_dist_rectangle2_contour(srcRows, srcCols, contour.Length, row, column, phi, length1, length2, out distance) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryMirrorImage(ImageBuffer image, int mode, byte[] destination)
+    {
+        if (!IsLoaded || !UseNative || image == null || destination == null)
+            return false;
+        try
+        {
+            return vizion_mirror_image(image.Pixels, image.Width, image.Height, image.Channels, mode, destination) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryMirrorMask(byte[] mask, int width, int height, int mode, byte[] destination)
+    {
+        if (!IsLoaded || !UseNative || mask == null || destination == null)
+            return false;
+        try
+        {
+            return vizion_mirror_image(mask, width, height, 1, mode, destination) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryRotateImage(ImageBuffer image, double phi, int interp, byte[] destination)
+    {
+        if (!IsLoaded || !UseNative || image == null || destination == null)
+            return false;
+        try
+        {
+            return vizion_rotate_image(image.Pixels, image.Width, image.Height, image.Channels, phi, interp, destination) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryRotateMask(byte[] mask, int width, int height, double phi, byte[] destination)
+    {
+        if (!IsLoaded || !UseNative || mask == null || destination == null)
+            return false;
+        try
+        {
+            return vizion_rotate_image(mask, width, height, 1, phi, 0, destination) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryZoomImage(ImageBuffer image, int width, int height, int interp, byte[] destination)
+    {
+        if (!IsLoaded || !UseNative || image == null || destination == null)
+            return false;
+        try
+        {
+            return vizion_zoom_image(image.Pixels, image.Width, image.Height, image.Channels, width, height, interp, destination) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryZoomMask(byte[] mask, int srcWidth, int srcHeight, int width, int height, byte[] destination)
+    {
+        if (!IsLoaded || !UseNative || mask == null || destination == null)
+            return false;
+        try
+        {
+            return vizion_zoom_image(mask, srcWidth, srcHeight, 1, width, height, 0, destination) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryHomMat2dIdentity(out double[] matrix)
+    {
+        matrix = new double[6];
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_hom_mat2d_identity(matrix) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryHomMat2dTranslate(double[] matrix, double tx, double ty, out double[] translated)
+    {
+        translated = new double[6];
+        if (!IsLoaded || !UseNative || matrix == null)
+            return false;
+        try
+        {
+            return vizion_hom_mat2d_translate(matrix, matrix.Length, tx, ty, translated) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    delegate int ContourHitCall(double[] rows, double[] cols, double[]? outRows, double[]? outCols, int capacity, out int written);
+
+    static bool TryContourHits(EdgePoint[] contour, ContourHitCall call, out double[] rows, out double[] columns)
+    {
+        rows = Array.Empty<double>();
+        columns = Array.Empty<double>();
+        if (!IsLoaded || !UseNative || contour == null)
+            return false;
+        try
+        {
+            SplitContour(contour, out double[] srcRows, out double[] srcCols);
+            int probe = call(srcRows, srcCols, null, null, 0, out int count);
+            if (count == 0)
+                return probe == 0 || probe == -2;
+            if (probe != -2 || count < 0)
+                return false;
+            rows = new double[count];
+            columns = new double[count];
+            return call(srcRows, srcCols, rows, columns, count, out int written) == 0 && written == count;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    static void SplitContour(EdgePoint[] contour, out double[] rows, out double[] columns)
+    {
+        rows = new double[contour.Length];
+        columns = new double[contour.Length];
+        for (int i = 0; i < contour.Length; i++)
+        {
+            rows[i] = contour[i].Row;
+            columns[i] = contour[i].Column;
+        }
+    }
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_intersection_segment_contour(double[] rows, double[] cols, int count, double row1, double column1, double row2, double column2, double[]? outRows, double[]? outCols, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_intersection_circle_contour(double[] rows, double[] cols, int count, double centerRow, double centerCol, double radius, double[]? outRows, double[]? outCols, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_dist_ellipse_contour(double[] rows, double[] cols, int count, double centerRow, double centerCol, double phi, double radius1, double radius2, out double distance);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_dist_rectangle2_contour(double[] rows, double[] cols, int count, double centerRow, double centerCol, double phi, double length1, double length2, out double distance);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_mirror_image(byte[] src, int width, int height, int channels, int mode, byte[] dst);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_rotate_image(byte[] src, int width, int height, int channels, double phi, int interp, byte[] dst);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_zoom_image(byte[] src, int srcWidth, int srcHeight, int channels, int dstWidth, int dstHeight, int interp, byte[] dst);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_hom_mat2d_identity(double[] out6);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_hom_mat2d_translate(double[] matrix, int count, double tx, double ty, double[] out6);
 }

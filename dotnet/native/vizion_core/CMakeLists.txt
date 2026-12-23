@@ -129,7 +129,10 @@ add_library(vizion_core SHARED
     src/gauge_measure.c
     src/gauge_metrology.c
     src/gauge_profile.c
-    src/gauge_shape.c)
+    src/gauge_shape.c
+    src/image_geom.c
+    src/image_geom_sse2.c
+    src/image_geom_avx2.c)
 target_include_directories(vizion_core PUBLIC include PRIVATE src)
 target_compile_definitions(vizion_core PRIVATE VIZION_BUILD)
 
@@ -140,11 +143,11 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(vizion_core PRIVATE -fvisibility=hidden -Wall -Wextra -Wno-unused-parameter)
     set_source_files_properties(src/threshold_scalar.c src/region_runs.c src/gray_morph.c src/gray_hat.c src/gray_recon.c src/region_kernel.c src/region_expand.c src/region_shape.c src/region_objects.c src/region_basic.c src/region_xform.c src/region_geom.c src/region_trace.c src/region_split.c src/region_sector.c src/region_thick.c src/region_overlap.c src/region_distance.c src/region_side.c src/region_partition.c src/region_defect.c src/region_nest.c src/region_border.c src/region_neighbor.c src/region_match.c src/region_align.c src/region_grid.c src/region_stripe.c src/region_symmetry.c src/region_end.c src/region_hole.c src/region_window.c src/region_fill.c src/region_last.c src/region_morph.c src/region_rank.c src/filter.c src/score.c src/measure.c PROPERTIES COMPILE_OPTIONS "-fno-tree-vectorize")
     set_source_files_properties(src/region_match.c src/region_align.c src/region_grid.c src/region_symmetry.c src/region_fill.c src/region_last.c PROPERTIES COMPILE_OPTIONS "-fno-tree-vectorize;-ffp-contract=off")
-    set_source_files_properties(src/edge.c src/sobel.c src/pyrdown.c src/bgr.c src/intensity.c src/rotate.c src/edge_link.c src/fit.c src/pose.c src/arith.c src/tone.c src/map.c src/local.c src/paint.c src/compass.c src/stage.c src/inside.c src/gshape.c src/grade.c src/shade.c src/spectrum.c src/segment.c src/segment_thresh.c src/segment_more.c src/gray_restore.c src/gray_noise.c src/gray_flow.c src/gray_fft.c src/segment_split.c src/segment_ccl.c src/gauge_measure.c src/gauge_metrology.c src/gauge_profile.c src/gauge_shape.c PROPERTIES COMPILE_OPTIONS "-fno-tree-vectorize;-ffp-contract=off")
+    set_source_files_properties(src/edge.c src/sobel.c src/pyrdown.c src/bgr.c src/intensity.c src/rotate.c src/edge_link.c src/fit.c src/pose.c src/arith.c src/tone.c src/map.c src/local.c src/paint.c src/compass.c src/stage.c src/inside.c src/gshape.c src/grade.c src/shade.c src/spectrum.c src/segment.c src/segment_thresh.c src/segment_more.c src/gray_restore.c src/gray_noise.c src/gray_flow.c src/gray_fft.c src/segment_split.c src/segment_ccl.c src/gauge_measure.c src/gauge_metrology.c src/gauge_profile.c src/gauge_shape.c src/image_geom.c PROPERTIES COMPILE_OPTIONS "-fno-tree-vectorize;-ffp-contract=off")
     set_source_files_properties(src/threshold_sse2.c src/gray_rect_sse2.c src/gray_ellipse_sse2.c src/gray_recon_sse2.c src/region_shape_sse2.c src/region_basic_sse2.c src/region_xform_sse2.c src/region_rank_sse2.c src/filter_mean_sse2.c src/score_sse2.c src/measure_sample_sse2.c PROPERTIES COMPILE_OPTIONS "-msse2")
-    set_source_files_properties(src/edge_sep_sse2.c src/remap_sse2.c src/sobel_sse2.c src/pyrdown_sse2.c src/bgr_sse2.c src/intensity_sse2.c src/rotate_sse2.c src/arith_sse2.c src/map_sse2.c src/gshape_sse2.c src/grade_sse2.c PROPERTIES COMPILE_OPTIONS "-msse2;-ffp-contract=off")
+    set_source_files_properties(src/edge_sep_sse2.c src/remap_sse2.c src/sobel_sse2.c src/pyrdown_sse2.c src/bgr_sse2.c src/intensity_sse2.c src/rotate_sse2.c src/arith_sse2.c src/map_sse2.c src/gshape_sse2.c src/grade_sse2.c src/image_geom_sse2.c PROPERTIES COMPILE_OPTIONS "-msse2;-ffp-contract=off")
     set_source_files_properties(src/threshold_avx2.c src/gray_rect_avx2.c src/gray_ellipse_avx2.c src/gray_recon_avx2.c src/region_shape_avx2.c src/region_basic_avx2.c src/region_xform_avx2.c src/region_rank_avx2.c src/filter_mean_avx2.c src/score_avx2.c src/measure_sample_avx2.c PROPERTIES COMPILE_OPTIONS "-mavx2")
-    set_source_files_properties(src/edge_sep_avx2.c src/remap_avx2.c src/sobel_avx2.c src/pyrdown_avx2.c src/bgr_avx2.c src/intensity_avx2.c src/rotate_avx2.c PROPERTIES COMPILE_OPTIONS "-mavx2;-ffp-contract=off")
+    set_source_files_properties(src/edge_sep_avx2.c src/remap_avx2.c src/sobel_avx2.c src/pyrdown_avx2.c src/bgr_avx2.c src/intensity_avx2.c src/rotate_avx2.c src/image_geom_avx2.c PROPERTIES COMPILE_OPTIONS "-mavx2;-ffp-contract=off")
 endif()
 
 add_executable(vizion_core_check src/check_threshold.c)

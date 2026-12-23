@@ -3385,6 +3385,78 @@ sealed class ProgramRun
                 Set(args[6], hits.Columns);
                 return;
             }
+            case "intersection_segment_contour_xld":
+            {
+                Need(args, 7);
+                var hits = Operators.IntersectionSegmentContourXld(ContoursOf(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]));
+                Set(args[5], hits.Rows);
+                Set(args[6], hits.Columns);
+                return;
+            }
+            case "dist_ellipse_contour_xld":
+            {
+                Need(args, 7);
+                Set(args[6], Operators.DistEllipseContourXld(ContoursOf(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5])));
+                return;
+            }
+            case "dist_rectangle2_contour_xld":
+            {
+                Need(args, 7);
+                Set(args[6], Operators.DistRectangle2ContourXld(ContoursOf(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5])));
+                return;
+            }
+            case "intersection_circle_contour_xld":
+            {
+                Need(args, 6);
+                var hits = Operators.IntersectionCircleContourXld(ContoursOf(args[0]), Num(args[1]), Num(args[2]), Num(args[3]));
+                Set(args[4], hits.Rows);
+                Set(args[5], hits.Columns);
+                return;
+            }
+            case "mirror_image":
+            {
+                Need(args, 3);
+                var mirrored = Operators.MirrorImage(ImageOf(args[0]), Word(args[2]));
+                Set(args[1], mirrored);
+                Image = mirrored;
+                return;
+            }
+            case "rotate_image":
+            {
+                Need(args, 4);
+                var rotated = Operators.RotateImage(ImageOf(args[0]), Num(args[2]), Word(args[3]));
+                Set(args[1], rotated);
+                Image = rotated;
+                return;
+            }
+            case "zoom_image_factor":
+            {
+                Need(args, 5);
+                var zoomed = Operators.ZoomImageFactor(ImageOf(args[0]), Num(args[2]), Num(args[3]), Word(args[4]));
+                Set(args[1], zoomed);
+                Image = zoomed;
+                return;
+            }
+            case "zoom_image_size":
+            {
+                Need(args, 5);
+                var zoomed = Operators.ZoomImageSize(ImageOf(args[0]), IntOf(args[2]), IntOf(args[3]), Word(args[4]));
+                Set(args[1], zoomed);
+                Image = zoomed;
+                return;
+            }
+            case "hom_mat2d_identity":
+            {
+                Need(args, 1);
+                Set(args[0], Operators.HomMat2dIdentity());
+                return;
+            }
+            case "hom_mat2d_translate":
+            {
+                Need(args, 4);
+                Set(args[3], Operators.HomMat2dTranslate(NumList(args[0]), Num(args[1]), Num(args[2])));
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }

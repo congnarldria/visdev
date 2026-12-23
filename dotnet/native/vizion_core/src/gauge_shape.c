@@ -776,3 +776,212 @@ done:
     free(hit_cols);
     return code;
 }
+
+static int remember_hit(
+    double hit_row, double hit_col,
+    double* hit_rows, double* hit_cols, int* hits)
+{
+    double key_row = round_even6(hit_row);
+    double key_col = round_even6(hit_col);
+    int prior;
+    for (prior = 0; prior < *hits; prior++) {
+        if (round_even6(hit_rows[prior]) == key_row && round_even6(hit_cols[prior]) == key_col)
+            return 0;
+    }
+    hit_rows[*hits] = hit_row;
+    hit_cols[*hits] = hit_col;
+    (*hits)++;
+    return 0;
+}
+
+static int publish_hits(
+    const double* hit_rows, const double* hit_cols, int hits,
+    double* out_rows, double* out_cols, int capacity, int* written)
+{
+    int index;
+    *written = hits;
+    if (hits > capacity)
+        return -2;
+    if (hits > 0 && (!out_rows || !out_cols))
+        return -1;
+    for (index = 0; index < hits; index++) {
+        out_rows[index] = hit_rows[index];
+        out_cols[index] = hit_cols[index];
+    }
+    return 0;
+}
+
+/* 線段與一條折線的交點。線段外的交點不算；平行或重合不回傳；同一輪廓依 6 位小數去重。 */
+int vizion_intersection_segment_contour(
+    const double* rows, const double* cols, int count,
+    double row1, double column1, double row2, double column2,
+    double* out_rows, double* out_cols, int capacity, int* written)
+{
+    double line_row, line_col;
+    int index, hits = 0, code = -1;
+    double* hit_rows = 0;
+    double* hit_cols = 0;
+    if (!written || count < 0 || capacity < 0)
+        return -1;
+    *written = 0;
+    if (count > 0 && (!rows || !cols))
+        return -1;
+    if (hypot(row2 - row1, column2 - column1) < 1e-9)
+        return -1;
+    if (count < 2)
+        return 0;
+    line_row = row2 - row1;
+    line_col = column2 - column1;
+    hit_rows = (double*)malloc((size_t)(count - 1) * sizeof(double));
+    hit_cols = (double*)malloc((size_t)(count - 1) * sizeof(double));
+    if (!hit_rows || !hit_cols)
+        goto done;
+    for (index = 0; index < count - 1; index++) {
+        double start_row = rows[index];
+        double start_col = cols[index];
+        double edge_row = rows[index + 1] - start_row;
+        double edge_col = cols[index + 1] - start_col;
+        double den = line_row * edge_col - line_col * edge_row;
+        double origin_row, origin_col, along, across;
+        if (!(fabs(den) > 1e-9))
+            continue;
+        origin_row = start_row - row1;
+        origin_col = start_col - column1;
+        along = (origin_row * edge_col - origin_col * edge_row) / den;
+        across = (origin_row * line_col - origin_col * line_row) / den;
+        if (!(across >= -1e-6 && across <= 1.0 + 1e-6))
+            continue;
+        if (!(along >= -1e-6 && along <= 1.0 + 1e-6))
+            continue;
+        remember_hit(row1 + along * line_row, column1 + along * line_col, hit_rows, hit_cols, &hits);
+    }
+    code = publish_hits(hit_rows, hit_cols, hits, out_rows, out_cols, capacity, written);
+done:
+    free(hit_rows);
+    free(hit_cols);
+    return code;
+}
+
+/* 圓與一條折線的交點。先收各段的負根再收正根，相切或頂點重複的點依 6 位小數只留第一次。 */
+int vizion_intersection_circle_contour(
+    const double* rows, const double* cols, int count,
+    double center_row, double center_col, double radius,
+    double* out_rows, double* out_cols, int capacity, int* written)
+{
+    int index, sign_index, hits = 0, code = -1;
+    int slots;
+    double* hit_rows = 0;
+    double* hit_cols = 0;
+    if (!written || count < 0 || capacity < 0 || !(radius >= 0.0))
+        return -1;
+    *written = 0;
+    if (count > 0 && (!rows || !cols))
+        return -1;
+    if (count < 2)
+        return 0;
+    slots = (count - 1) * 2;
+    hit_rows = (double*)malloc((size_t)slots * sizeof(double));
+    hit_cols = (double*)malloc((size_t)slots * sizeof(double));
+    if (!hit_rows || !hit_cols)
+        goto done;
+    for (sign_index = 0; sign_index < 2; sign_index++) {
+        double sign = sign_index == 0 ? -1.0 : 1.0;
+        for (index = 0; index < count - 1; index++) {
+            double start_row = rows[index];
+            double start_col = cols[index];
+            double delta_row = rows[index + 1] - start_row;
+            double delta_col = cols[index + 1] - start_col;
+            double offset_row = start_row - center_row;
+            double offset_col = start_col - center_col;
+            double quad_a = delta_row * delta_row + delta_col * delta_col;
+            double quad_b = 2.0 * (offset_row * delta_row + offset_col * delta_col);
+            double quad_c = offset_row * offset_row + offset_col * offset_col - radius * radius;
+            double disc, root, along;
+            if (!(quad_a > 1e-12))
+                continue;
+            disc = quad_b * quad_b - 4.0 * quad_a * quad_c;
+            if (!(disc >= -1e-8))
+                continue;
+            root = sqrt(disc > 0.0 ? disc : 0.0);
+            along = (-quad_b + sign * root) / (2.0 * quad_a);
+            if (!isfinite(along) || !(along >= -1e-6 && along <= 1.0 + 1e-6))
+                continue;
+            remember_hit(start_row + along * delta_row, start_col + along * delta_col, hit_rows, hit_cols, &hits);
+        }
+    }
+    code = publish_hits(hit_rows, hit_cols, hits, out_rows, out_cols, capacity, written);
+done:
+    free(hit_rows);
+    free(hit_cols);
+    return code;
+}
+
+/* 輪廓點到橢圓的徑向距離，回傳最大值。中心點取兩軸較短的半徑。 */
+int vizion_dist_ellipse_contour(
+    const double* rows, const double* cols, int count,
+    double center_row, double center_col, double phi, double radius1, double radius2,
+    double* distance)
+{
+    double cosine, sine, best = 0.0;
+    int index;
+    if (!rows || !cols || !distance || count < 1 || !(radius1 > 0.0) || !(radius2 > 0.0))
+        return -1;
+    cosine = cos(phi);
+    sine = sin(phi);
+    for (index = 0; index < count; index++) {
+        double delta_col = cols[index] - center_col;
+        double delta_row = rows[index] - center_row;
+        double local_a = cosine * delta_col + sine * delta_row;
+        double local_b = -sine * delta_col + cosine * delta_row;
+        double unit_a = local_a / radius1;
+        double unit_b = local_b / radius2;
+        double norm = hypot(unit_a, unit_b);
+        double gap;
+        if (norm <= 1e-12) {
+            gap = radius1 < radius2 ? radius1 : radius2;
+        } else {
+            double scale = 1.0 / norm;
+            double on_a = unit_a * scale * radius1;
+            double on_b = unit_b * scale * radius2;
+            gap = hypot(local_a - on_a, local_b - on_b);
+        }
+        if (index == 0 || gap > best)
+            best = gap;
+    }
+    *distance = best;
+    return 0;
+}
+
+/* 輪廓點到旋轉矩形邊界的距離，回傳最大值。內部是到最近邊，外部是到矩形的歐氏距離。 */
+int vizion_dist_rectangle2_contour(
+    const double* rows, const double* cols, int count,
+    double center_row, double center_col, double phi, double length1, double length2,
+    double* distance)
+{
+    double cosine, sine, best = 0.0;
+    int index;
+    if (!rows || !cols || !distance || count < 1 || !(length1 > 0.0) || !(length2 > 0.0))
+        return -1;
+    cosine = cos(phi);
+    sine = sin(phi);
+    for (index = 0; index < count; index++) {
+        double delta_col = cols[index] - center_col;
+        double delta_row = rows[index] - center_row;
+        double along = fabs(delta_col * cosine + delta_row * sine);
+        double side = fabs(-delta_col * sine + delta_row * cosine);
+        double outside_along = along - length1 > 0.0 ? along - length1 : 0.0;
+        double outside_side = side - length2 > 0.0 ? side - length2 : 0.0;
+        double gap;
+        if (outside_along == 0.0 && outside_side == 0.0) {
+            double inside_along = length1 - along;
+            double inside_side = length2 - side;
+            gap = inside_along < inside_side ? inside_along : inside_side;
+        } else {
+            gap = hypot(outside_along, outside_side);
+        }
+        if (index == 0 || gap > best)
+            best = gap;
+    }
+    *distance = best;
+    return 0;
+}
