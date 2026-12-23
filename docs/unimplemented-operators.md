@@ -2,10 +2,10 @@
 
 目錄共 1195 個，和 `dotnet/Photonix/operators.json` 同一份。Python 引擎裡每個都有函式。
 這裡的「還沒實作」是指 Photonix 執行到該行會停下來，訊息是「還沒接上這個算子」。
-已接上的 472 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
+已接上的 482 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
 `tuple_is_serializable` 是在問 tuple 能不能序列化，不是序列埠，所以留在 Tuple。
 
-還沒接上、且與硬體無關：696 個。排除的硬體算子：27 個。
+還沒接上、且與硬體無關：686 個。排除的硬體算子：27 個。
 
 ## 數量
 
@@ -20,7 +20,7 @@
 | 區域 | 0 |
 | 特徵 | 100 |
 | 輪廓 | 91 |
-| 量測 | 34 |
+| 量測 | 24 |
 | 文字 | 8 |
 | 條碼 | 18 |
 | 標定 | 12 |
@@ -31,7 +31,7 @@
 | 顯示 | 10 |
 | 矩陣 | 65 |
 | Tuple | 148 |
-| 合計 | 696 |
+| 合計 | 686 |
 
 ## 已接上，不列入
 
@@ -542,6 +542,16 @@
 - Vizion.intersection_segment_circle
 - Vizion.gen_measure_rectangle2
 - Vizion.measure_pos
+- Vizion.measure_pairs
+- Vizion.close_measure
+- Vizion.create_metrology_model
+- Vizion.set_metrology_model_image_size
+- Vizion.add_metrology_object_line_measure
+- Vizion.add_metrology_object_circle_measure
+- Vizion.add_metrology_object_ellipse_measure
+- Vizion.apply_metrology_model
+- Vizion.get_metrology_object_result
+- Vizion.get_metrology_object_result_contour
 
 ## 還沒接上
 
@@ -836,18 +846,8 @@
 - Vizion.moments_any_points_xld
 - Vizion.local_max_contours_xld
 
-### 量測（34）
+### 量測（24）
 
-- Vizion.measure_pairs
-- Vizion.close_measure
-- Vizion.create_metrology_model
-- Vizion.set_metrology_model_image_size
-- Vizion.add_metrology_object_line_measure
-- Vizion.add_metrology_object_circle_measure
-- Vizion.add_metrology_object_ellipse_measure
-- Vizion.apply_metrology_model
-- Vizion.get_metrology_object_result
-- Vizion.get_metrology_object_result_contour
 - Vizion.clear_metrology_model
 - Vizion.gen_measure_arc
 - Vizion.measure_projection

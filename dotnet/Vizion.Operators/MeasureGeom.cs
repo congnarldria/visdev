@@ -251,19 +251,21 @@ public static partial class Operators
         return new MeasureRectangle2(row, column, phi, length1, length2, width, height, mode);
     }
 
-    /// <summary>把量測矩形標成已關閉。關閉後 measure_pos 會失敗。</summary>
+    /// <summary>關閉量測矩形。關閉後 measure_pos 與 measure_pairs 會失敗。</summary>
     /// <remarks>
-    /// 量測矩形的關閉。原理：只改控制代碼的狀態，不釋放影像。這是給量測矩形生命週期檢查用的，Photonix 這一批還沒接上 close_measure。
-    /// 用途：確認關閉後不能再找邊緣。用法：把 gen_measure_rectangle2 得到的控制代碼交進來。
+    /// 量測矩形的關閉。原理：只改控制代碼的狀態，不釋放影像。變數還在，只是不能再量。已經關閉的控制代碼再關一次會失敗。
+    /// 用途：結束這條量測帶，避免後面誤用。用法：把 gen_measure_rectangle2 得到的控制代碼交進來。
     /// </remarks>
     /// <example>
-    /// <code>Operators.CloseMeasure(handle);</code>
+    /// <code>Vizion.close_measure (MeasureHandle)</code>
     /// </example>
     /// <param name="handle">gen_measure_rectangle2 建立的量測矩形。</param>
     public static void CloseMeasure(MeasureRectangle2 handle)
     {
         if (handle == null)
-            throw new ArgumentNullException(nameof(handle));
+            throw new ArgumentException("MeasureHandle 必須是 gen_measure_rectangle2 建立的量測矩形");
+        if (handle.Closed)
+            throw new InvalidOperationException("量測物件已經 close_measure");
         handle.Close();
     }
 

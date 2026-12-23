@@ -7461,7 +7461,90 @@ static void CompareGauge()
     ExpectGaugeThrow(() => Operators.MeasurePos(wrongSize, bilinearHandle, 1, 8, "all", "all"), "影像是");
     Operators.CloseMeasure(bilinearHandle);
     ExpectGaugeThrow(() => Operators.MeasurePos(measureImage, bilinearHandle, 1, 8, "all", "all"), "close_measure");
+    ExpectGaugeThrow(() => Operators.CloseMeasure(bilinearHandle), "close_measure");
     ExpectGaugeThrow(() => Operators.MeasurePos(measureImage, null!, 1, 8, "all", "all"), "MeasureHandle");
+
+    var pairImageBytes = new byte[80 * 200];
+    Array.Fill(pairImageBytes, (byte)30);
+    for (int row = 0; row < 80; row++)
+    {
+        for (int col = 40; col < 70; col++)
+            pairImageBytes[row * 200 + col] = 200;
+        for (int col = 110; col < 150; col++)
+            pairImageBytes[row * 200 + col] = 200;
+    }
+    var pairImage = ImageBuffer.Gray(200, 80, pairImageBytes);
+    var pairHandle = Operators.GenMeasureRectangle2(40, 100, 0, 90, 2, 200, 80, "bilinear");
+    var allPairs = Operators.MeasurePairs(pairImage, pairHandle, 1, 20, "all", "all");
+    if (allPairs.RowFirst.Length != 2)
+        throw new InvalidOperationException($"兩條亮帶應有 2 對邊緣，得到 {allPairs.RowFirst.Length}");
+    ExpectGaugeNear("第一對起點行", allPairs.ColumnFirst[0], 39.5, 1e-9);
+    ExpectGaugeNear("第一對終點行", allPairs.ColumnSecond[0], 69.5, 1e-9);
+    ExpectGaugeNear("第一對對內距離", allPairs.IntraDistance[0], 30, 1e-9);
+    ExpectGaugeNear("第一對對間距離", allPairs.InterDistance[0], 29.5, 1e-9);
+    ExpectGaugeNear("第二對對內距離", allPairs.IntraDistance[1], 40, 1e-9);
+    ExpectGaugeNear("第二對對間距離", allPairs.InterDistance[1], 40, 1e-9);
+    var lastPair = Operators.MeasurePairs(pairImage, pairHandle, 1, 20, "all", "last");
+    if (lastPair.RowFirst.Length != 1)
+        throw new InvalidOperationException("Select last 應只留最後一對");
+    ExpectGaugeNear("最後一對起點行", lastPair.ColumnFirst[0], 109.5, 1e-9);
+    ExpectGaugeNear("最後一對對間距離", lastPair.InterDistance[0], 99.5, 1e-9);
+    var negativePair = Operators.MeasurePairs(pairImage, pairHandle, 1, 20, "negative", "all");
+    if (negativePair.RowFirst.Length != 1 || negativePair.AmplitudeFirst[0] >= 0)
+        throw new InvalidOperationException("negative 應留下第一個邊緣為負的那一對");
+    ExpectGaugeNear("負向配對起點行", negativePair.ColumnFirst[0], 69.5, 1e-9);
+    ExpectGaugeNear("負向配對對內距離", negativePair.IntraDistance[0], 40, 1e-9);
+    if (Operators.MeasurePairs(measureImage, Operators.GenMeasureRectangle2(20, 40, 0, 20, 1, 80, 40, "bilinear"), 1, 8, "negative", "all").RowFirst.Length != 0)
+        throw new InvalidOperationException("只有正向邊緣時 negative 配對應是空的");
+    ExpectGaugeThrow(() => Operators.MeasurePairs(wrongSize, pairHandle, 1, 20, "all", "all"), "影像是");
+    Operators.CloseMeasure(pairHandle);
+    ExpectGaugeThrow(() => Operators.MeasurePairs(pairImage, pairHandle, 1, 20, "all", "all"), "close_measure");
+    ExpectGaugeThrow(() => Operators.MeasurePairs(pairImage, null!, 1, 20, "all", "all"), "MeasureHandle");
+
+    var metroBytes = new byte[80 * 200];
+    Array.Fill(metroBytes, (byte)30);
+    for (int row = 40; row < 80; row++)
+        for (int col = 0; col < 200; col++)
+            metroBytes[row * 200 + col] = 190;
+    var metroImage = ImageBuffer.Gray(200, 80, metroBytes);
+    var emptyModel = Operators.CreateMetrologyModel();
+    ExpectGaugeThrow(() => Operators.ApplyMetrologyModel(metroImage, emptyModel), "還沒有物件");
+    ExpectGaugeThrow(() => Operators.SetMetrologyModelImageSize(emptyModel, 1, 80), "Width");
+    var metro = Operators.CreateMetrologyModel();
+    Operators.SetMetrologyModelImageSize(metro, 200, 80);
+    ExpectGaugeThrow(() => Operators.AddMetrologyObjectLineMeasure(metro, 40, 20, 40, 160, 0.5, 1, 1, 20, "", ""), "MeasureLength1");
+    int lineIndex = Operators.AddMetrologyObjectLineMeasure(metro, 40, 30, 40, 160, 12, 2, 1, 20, "", "");
+    int secondIndex = Operators.AddMetrologyObjectLineMeasure(metro, 40, 40, 40, 150, 12, 1, 1, 20, "", "");
+    if (lineIndex != 0 || secondIndex != 1)
+        throw new InvalidOperationException("計量物件索引應從 0 開始");
+    ExpectGaugeThrow(() => Operators.GetMetrologyObjectResult(metro, "0", "all", "result_type", "all_param"), "還沒有結果");
+    ExpectGaugeThrow(() => Operators.ApplyMetrologyModel(ImageBuffer.Gray(20, 20, new byte[400]), metro), "影像是");
+    Operators.ApplyMetrologyModel(metroImage, metro);
+    var lineParam = Operators.GetMetrologyObjectResult(metro, "0", "all", "result_type", "all_param");
+    if (lineParam.Length != 4)
+        throw new InvalidOperationException("直線 all_param 應有 4 個值");
+    ExpectGaugeNear("計量直線起點列", lineParam[0], 39.5, 0.2);
+    var metroBoth = Operators.GetMetrologyObjectResult(metro, "all", "0", "", "all");
+    if (metroBoth.Length != 8)
+        throw new InvalidOperationException("兩個物件的 all 應接成 8 個值");
+    ExpectGaugeThrow(() => Operators.GetMetrologyObjectResult(metro, "3", "all", "result_type", "all_param"), "超出範圍");
+    ExpectGaugeThrow(() => Operators.GetMetrologyObjectResult(metro, "0", "1", "result_type", "all_param"), "Instance");
+    ExpectGaugeThrow(() => Operators.GetMetrologyObjectResult(metro, "0", "all", "foo", "all_param"), "GenParamName");
+    ExpectGaugeThrow(() => Operators.GetMetrologyObjectResult(metro, "0", "all", "result_type", "radius"), "沒有結果");
+    var contours = Operators.GetMetrologyObjectResultContour(metro, "all", "all", 2);
+    if (contours.Length != 2 || contours[0].Length < 2 || contours[1].Length < 13)
+        throw new InvalidOperationException("計量輪廓數量或點數不對");
+    ExpectGaugeNear("直線輪廓起點列", contours[0][0].Row, lineParam[0], 1e-9);
+    ExpectGaugeNear("直線輪廓終點行", contours[0][^1].Column, lineParam[3], 1e-9);
+    ExpectGaugeThrow(() => Operators.GetMetrologyObjectResultContour(metro, "0", "all", 0), "Resolution");
+    var blankMetro = Operators.CreateMetrologyModel();
+    Operators.SetMetrologyModelImageSize(blankMetro, 200, 80);
+    Operators.AddMetrologyObjectLineMeasure(blankMetro, 10, 10, 10, 80, 8, 1, 1, 20, "", "");
+    ExpectGaugeThrow(() => Operators.ApplyMetrologyModel(ImageBuffer.Gray(200, 80, Enumerable.Repeat((byte)40, 200 * 80).ToArray()), blankMetro), "找不到足夠的邊緣");
+    Operators.ClearMetrologyModel(metro);
+    ExpectGaugeThrow(() => Operators.ApplyMetrologyModel(metroImage, metro), "clear_metrology_model");
+    ExpectGaugeThrow(() => Operators.GetMetrologyObjectResult(metro, "0", "all", "result_type", "all_param"), "clear_metrology_model");
+    ExpectGaugeThrow(() => Operators.SetMetrologyModelImageSize(metro, 200, 80), "clear_metrology_model");
 
     double nativeManaged = CompareGaugeNativeManaged(image, stepImage, near);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
@@ -7512,6 +7595,29 @@ static double CompareGaugeNativeManaged(ImageBuffer image, ImageBuffer stepImage
     var managedPos = Operators.MeasurePos(managedMeasureImage, managedHandle, 1, 8, "all", "all");
     var managedNearest = Operators.MeasurePos(managedMeasureImage, Operators.GenMeasureRectangle2(20, 40, 0, 20, 0, 80, 40, "nearest_neighbor"), 1, 8, "all", "all");
     var managedBicubic = Operators.MeasurePos(managedMeasureImage, Operators.GenMeasureRectangle2(20, 40, 0, 20, 1, 80, 40, "bicubic"), 1, 8, "all", "all");
+    var managedPairBytes = new byte[80 * 200];
+    Array.Fill(managedPairBytes, (byte)30);
+    for (int row = 0; row < 80; row++)
+    {
+        for (int col = 40; col < 70; col++)
+            managedPairBytes[row * 200 + col] = 200;
+        for (int col = 110; col < 150; col++)
+            managedPairBytes[row * 200 + col] = 200;
+    }
+    var managedPairImage = ImageBuffer.Gray(200, 80, managedPairBytes);
+    var managedPairs = Operators.MeasurePairs(managedPairImage, Operators.GenMeasureRectangle2(40, 100, 0, 90, 2, 200, 80, "bilinear"), 1, 20, "all", "all");
+    var managedMetroBytes = new byte[80 * 200];
+    Array.Fill(managedMetroBytes, (byte)30);
+    for (int row = 40; row < 80; row++)
+        for (int col = 0; col < 200; col++)
+            managedMetroBytes[row * 200 + col] = 190;
+    var managedMetroImage = ImageBuffer.Gray(200, 80, managedMetroBytes);
+    var managedMetro = Operators.CreateMetrologyModel();
+    Operators.SetMetrologyModelImageSize(managedMetro, 200, 80);
+    Operators.AddMetrologyObjectLineMeasure(managedMetro, 40, 30, 40, 160, 12, 2, 1, 20, "", "");
+    Operators.ApplyMetrologyModel(managedMetroImage, managedMetro);
+    var managedLineParam = Operators.GetMetrologyObjectResult(managedMetro, "0", "all", "result_type", "all_param");
+    var managedContour = Operators.GetMetrologyObjectResultContour(managedMetro, "0", "all", 2);
     NativeCore.UseNative = true;
     var nativePoint = Operators.GaugePoint(image, 110, 80, 110, 220, 1, 8, "all", "first");
     var nativeLine = Operators.GaugeLine(image, 200, 380, 200, 480, 12);
@@ -7546,6 +7652,13 @@ static double CompareGaugeNativeManaged(ImageBuffer image, ImageBuffer stepImage
     var nativePos = Operators.MeasurePos(managedMeasureImage, nativeHandle, 1, 8, "all", "all");
     var nativeNearest = Operators.MeasurePos(managedMeasureImage, Operators.GenMeasureRectangle2(20, 40, 0, 20, 0, 80, 40, "nearest_neighbor"), 1, 8, "all", "all");
     var nativeBicubic = Operators.MeasurePos(managedMeasureImage, Operators.GenMeasureRectangle2(20, 40, 0, 20, 1, 80, 40, "bicubic"), 1, 8, "all", "all");
+    var nativePairs = Operators.MeasurePairs(managedPairImage, Operators.GenMeasureRectangle2(40, 100, 0, 90, 2, 200, 80, "bilinear"), 1, 20, "all", "all");
+    var nativeMetro = Operators.CreateMetrologyModel();
+    Operators.SetMetrologyModelImageSize(nativeMetro, 200, 80);
+    Operators.AddMetrologyObjectLineMeasure(nativeMetro, 40, 30, 40, 160, 12, 2, 1, 20, "", "");
+    Operators.ApplyMetrologyModel(managedMetroImage, nativeMetro);
+    var nativeLineParam = Operators.GetMetrologyObjectResult(nativeMetro, "0", "all", "result_type", "all_param");
+    var nativeContour = Operators.GetMetrologyObjectResultContour(nativeMetro, "0", "all", 2);
     NativeCore.UseNative = previous;
     double worst = 0;
     worst = Math.Max(worst, Math.Abs(nativePoint.Hits[0].Column - managedPoint.Hits[0].Column));
@@ -7597,6 +7710,18 @@ static double CompareGaugeNativeManaged(ImageBuffer image, ImageBuffer stepImage
     worst = Math.Max(worst, Math.Abs(nativeNearest.Amplitudes[0] - managedNearest.Amplitudes[0]));
     worst = Math.Max(worst, Math.Abs(nativeBicubic.Columns[0] - managedBicubic.Columns[0]));
     worst = Math.Max(worst, Math.Abs(nativeBicubic.Amplitudes[0] - managedBicubic.Amplitudes[0]));
+    if (nativePairs.RowFirst.Length != managedPairs.RowFirst.Length || nativeLineParam.Length != managedLineParam.Length || nativeContour[0].Length != managedContour[0].Length)
+        throw new InvalidOperationException("原生與 C# 的成對量測或計量結果長度不同");
+    for (int i = 0; i < nativePairs.RowFirst.Length; i++)
+    {
+        worst = Math.Max(worst, Math.Abs(nativePairs.ColumnFirst[i] - managedPairs.ColumnFirst[i]));
+        worst = Math.Max(worst, Math.Abs(nativePairs.IntraDistance[i] - managedPairs.IntraDistance[i]));
+        worst = Math.Max(worst, Math.Abs(nativePairs.InterDistance[i] - managedPairs.InterDistance[i]));
+    }
+    for (int i = 0; i < nativeLineParam.Length; i++)
+        worst = Math.Max(worst, Math.Abs(nativeLineParam[i] - managedLineParam[i]));
+    worst = Math.Max(worst, Math.Abs(nativeContour[0][0].Row - managedContour[0][0].Row));
+    worst = Math.Max(worst, Math.Abs(nativeContour[0][^1].Column - managedContour[0][^1].Column));
     if (nativeLine.Used != managedLine.Used || nativeCircle.Used != managedCircle.Used || nativeRect.Used != managedRect.Used || nativeWedge.Used != managedWedge.Used || nativePoly.Used != managedPoly.Used)
         throw new InvalidOperationException("原生與 C# 的擬合點數不同");
     if (worst > 1e-8)

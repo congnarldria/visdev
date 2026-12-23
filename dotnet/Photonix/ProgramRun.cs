@@ -3167,6 +3167,76 @@ sealed class ProgramRun
                 Set(args[9], edges.Distances);
                 return;
             }
+            case "measure_pairs":
+            {
+                Need(args, 14);
+                var pairs = Operators.MeasurePairs(ImageOf(args[0]), MeasureOf(args[1]), Num(args[2]), Num(args[3]), Word(args[4]), Word(args[5]));
+                Set(args[6], pairs.RowFirst);
+                Set(args[7], pairs.ColumnFirst);
+                Set(args[8], pairs.AmplitudeFirst);
+                Set(args[9], pairs.RowSecond);
+                Set(args[10], pairs.ColumnSecond);
+                Set(args[11], pairs.AmplitudeSecond);
+                Set(args[12], pairs.IntraDistance);
+                Set(args[13], pairs.InterDistance);
+                return;
+            }
+            case "close_measure":
+            {
+                Need(args, 1);
+                Operators.CloseMeasure(MeasureOf(args[0]));
+                return;
+            }
+            case "create_metrology_model":
+            {
+                Need(args, 1);
+                Set(args[0], Operators.CreateMetrologyModel());
+                return;
+            }
+            case "set_metrology_model_image_size":
+            {
+                Need(args, 3);
+                Operators.SetMetrologyModelImageSize(MetrologyOf(args[0]), (int)Math.Round(Num(args[1]), MidpointRounding.ToEven), (int)Math.Round(Num(args[2]), MidpointRounding.ToEven));
+                return;
+            }
+            case "add_metrology_object_line_measure":
+            {
+                string[] filled = FillGauge(args, 10, 12, 1, "''", "''");
+                Set(filled[11], (double)Operators.AddMetrologyObjectLineMeasure(MetrologyOf(filled[0]), Num(filled[1]), Num(filled[2]), Num(filled[3]), Num(filled[4]), Num(filled[5]), Num(filled[6]), Num(filled[7]), Num(filled[8]), Word(filled[9]), Word(filled[10])));
+                return;
+            }
+            case "add_metrology_object_circle_measure":
+            {
+                string[] filled = FillGauge(args, 9, 11, 1, "''", "''");
+                Set(filled[10], (double)Operators.AddMetrologyObjectCircleMeasure(MetrologyOf(filled[0]), Num(filled[1]), Num(filled[2]), Num(filled[3]), Num(filled[4]), Num(filled[5]), Num(filled[6]), Num(filled[7]), Word(filled[8]), Word(filled[9])));
+                return;
+            }
+            case "add_metrology_object_ellipse_measure":
+            {
+                string[] filled = FillGauge(args, 11, 13, 1, "''", "''");
+                Set(filled[12], (double)Operators.AddMetrologyObjectEllipseMeasure(MetrologyOf(filled[0]), Num(filled[1]), Num(filled[2]), Num(filled[3]), Num(filled[4]), Num(filled[5]), Num(filled[6]), Num(filled[7]), Num(filled[8]), Num(filled[9]), Word(filled[10]), Word(filled[11])));
+                return;
+            }
+            case "apply_metrology_model":
+            {
+                Need(args, 2);
+                Operators.ApplyMetrologyModel(ImageOf(args[0]), MetrologyOf(args[1]));
+                return;
+            }
+            case "get_metrology_object_result":
+            {
+                Need(args, 6);
+                Set(args[5], Operators.GetMetrologyObjectResult(MetrologyOf(args[0]), MetroIndex(args[1]), Word(args[2]), Word(args[3]), Word(args[4])));
+                return;
+            }
+            case "get_metrology_object_result_contour":
+            {
+                Need(args, 5);
+                EdgePoint[][] contours = Operators.GetMetrologyObjectResultContour(MetrologyOf(args[1]), MetroIndex(args[2]), Word(args[3]), Num(args[4]));
+                Set(args[0], contours);
+                ShowEdges(contours);
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }
@@ -3269,6 +3339,25 @@ sealed class ProgramRun
         if (Eval(token) is MeasureRectangle2 handle)
             return handle;
         throw new InvalidOperationException(token + " 必須是 gen_measure_rectangle2 建立的量測矩形");
+    }
+
+    MetrologyModel MetrologyOf(string token)
+    {
+        if (Eval(token) is MetrologyModel handle)
+            return handle;
+        throw new InvalidOperationException(token + " 必須是 create_metrology_model 建立的計量模型");
+    }
+
+    string MetroIndex(string token)
+    {
+        object value = Eval(token);
+        if (value is string text)
+            return text;
+        if (value is double number)
+            return number.ToString(CultureInfo.InvariantCulture);
+        if (value is double[] many && many.Length == 1)
+            return many[0].ToString(CultureInfo.InvariantCulture);
+        throw new InvalidOperationException(token + " 要是 all 或從 0 開始的整數");
     }
 
     ComplexBuffer ComplexOf(string token)

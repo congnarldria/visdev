@@ -6705,4 +6705,166 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_measure_pos(byte[] gray, byte[]? domain, int width, int height, double row, double column, double phi, double length1, double length2, int interpolation, double sigma, double threshold, int transition, int select, double[]? outRows, double[]? outColumns, double[]? outAmps, double[]? outDists, int capacity, out int written);
+
+    public static bool TryMeasurePairs(byte[] gray, byte[]? domain, int width, int height, MeasureRectangle2 handle, int interpolation, double sigma, double threshold, int transition, int select, out MeasurePairsResult result)
+    {
+        result = new MeasurePairsResult(Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>(), Array.Empty<double>());
+        if (!IsLoaded || !UseNative || gray == null || handle == null || width < 2 || height < 2)
+            return false;
+        try
+        {
+            int probe = vizion_measure_pairs(gray, domain, width, height, handle.Row, handle.Column, handle.Phi, handle.Length1, handle.Length2, interpolation, sigma, threshold, transition, select, null, null, null, null, null, null, null, null, 0, out int count);
+            if (probe == -1 || count < 0)
+                return false;
+            if (count == 0)
+                return probe == 0;
+            if (probe != -2 && probe != 0)
+                return false;
+            var row1 = new double[count];
+            var col1 = new double[count];
+            var amp1 = new double[count];
+            var row2 = new double[count];
+            var col2 = new double[count];
+            var amp2 = new double[count];
+            var intra = new double[count];
+            var inter = new double[count];
+            if (vizion_measure_pairs(gray, domain, width, height, handle.Row, handle.Column, handle.Phi, handle.Length1, handle.Length2, interpolation, sigma, threshold, transition, select, row1, col1, amp1, row2, col2, amp2, intra, inter, count, out int written) != 0 || written != count)
+                return false;
+            result = new MeasurePairsResult(row1, col1, amp1, row2, col2, amp2, intra, inter);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryMetrologyLine(byte[] gray, byte[]? domain, int width, int height, double row1, double column1, double row2, double column2, double length1, double length2, double sigma, double threshold, out double outRow1, out double outColumn1, out double outRow2, out double outColumn2)
+    {
+        outRow1 = outColumn1 = outRow2 = outColumn2 = 0;
+        if (!IsLoaded || !UseNative || gray == null)
+            return false;
+        try
+        {
+            return vizion_metrology_line(gray, domain, width, height, row1, column1, row2, column2, length1, length2, sigma, threshold, out outRow1, out outColumn1, out outRow2, out outColumn2) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryMetrologyCircle(byte[] gray, byte[]? domain, int width, int height, double row, double column, double radius, double length1, double length2, double sigma, double threshold, out double outRow, out double outColumn, out double outRadius)
+    {
+        outRow = outColumn = outRadius = 0;
+        if (!IsLoaded || !UseNative || gray == null)
+            return false;
+        try
+        {
+            return vizion_metrology_circle(gray, domain, width, height, row, column, radius, length1, length2, sigma, threshold, out outRow, out outColumn, out outRadius) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryMetrologyEllipse(byte[] gray, byte[]? domain, int width, int height, double row, double column, double phi, double radius1, double radius2, double length1, double length2, double sigma, double threshold, out double outRow, out double outColumn, out double outPhi, out double outRadius1, out double outRadius2)
+    {
+        outRow = outColumn = outPhi = outRadius1 = outRadius2 = 0;
+        if (!IsLoaded || !UseNative || gray == null)
+            return false;
+        try
+        {
+            return vizion_metrology_ellipse(gray, domain, width, height, row, column, phi, radius1, radius2, length1, length2, sigma, threshold, out outRow, out outColumn, out outPhi, out outRadius1, out outRadius2) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryMetrologyContourLine(double row1, double column1, double row2, double column2, double resolution, out EdgePoint[] contour)
+    {
+        contour = Array.Empty<EdgePoint>();
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int probe = vizion_metrology_contour_line(row1, column1, row2, column2, resolution, null, null, 0, out int count);
+            if (probe == -1 || count <= 0 || (probe != -2 && probe != 0))
+                return false;
+            var rows = new double[count];
+            var cols = new double[count];
+            if (vizion_metrology_contour_line(row1, column1, row2, column2, resolution, rows, cols, count, out int written) != 0 || written != count)
+                return false;
+            contour = PackContour(rows, cols, count);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryMetrologyContourCircle(double row, double column, double radius, double resolution, out EdgePoint[] contour)
+    {
+        contour = Array.Empty<EdgePoint>();
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int probe = vizion_metrology_contour_circle(row, column, radius, resolution, null, null, 0, out int count);
+            if (probe == -1 || count <= 0 || (probe != -2 && probe != 0))
+                return false;
+            var rows = new double[count];
+            var cols = new double[count];
+            if (vizion_metrology_contour_circle(row, column, radius, resolution, rows, cols, count, out int written) != 0 || written != count)
+                return false;
+            contour = PackContour(rows, cols, count);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryMetrologyContourEllipse(double row, double column, double phi, double radius1, double radius2, double resolution, out EdgePoint[] contour)
+    {
+        contour = Array.Empty<EdgePoint>();
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int probe = vizion_metrology_contour_ellipse(row, column, phi, radius1, radius2, resolution, null, null, 0, out int count);
+            if (probe == -1 || count <= 0 || (probe != -2 && probe != 0))
+                return false;
+            var rows = new double[count];
+            var cols = new double[count];
+            if (vizion_metrology_contour_ellipse(row, column, phi, radius1, radius2, resolution, rows, cols, count, out int written) != 0 || written != count)
+                return false;
+            contour = PackContour(rows, cols, count);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    static EdgePoint[] PackContour(double[] rows, double[] cols, int count)
+    {
+        var contour = new EdgePoint[count];
+        for (int i = 0; i < count; i++)
+            contour[i] = new EdgePoint(rows[i], cols[i]);
+        return contour;
+    }
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_measure_pairs(byte[] gray, byte[]? domain, int width, int height, double row, double column, double phi, double length1, double length2, int interpolation, double sigma, double threshold, int transition, int select, double[]? outRow1, double[]? outCol1, double[]? outAmp1, double[]? outRow2, double[]? outCol2, double[]? outAmp2, double[]? outIntra, double[]? outInter, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_metrology_line(byte[] gray, byte[]? domain, int width, int height, double row1, double column1, double row2, double column2, double length1, double length2, double sigma, double threshold, out double outRow1, out double outColumn1, out double outRow2, out double outColumn2);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_metrology_circle(byte[] gray, byte[]? domain, int width, int height, double row, double column, double radius, double length1, double length2, double sigma, double threshold, out double outRow, out double outColumn, out double outRadius);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_metrology_ellipse(byte[] gray, byte[]? domain, int width, int height, double row, double column, double phi, double radius1, double radius2, double length1, double length2, double sigma, double threshold, out double outRow, out double outColumn, out double outPhi, out double outRadius1, out double outRadius2);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_metrology_contour_line(double row1, double column1, double row2, double column2, double resolution, double[]? outRows, double[]? outCols, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_metrology_contour_circle(double row, double column, double radius, double resolution, double[]? outRows, double[]? outCols, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_metrology_contour_ellipse(double row, double column, double phi, double radius1, double radius2, double resolution, double[]? outRows, double[]? outCols, int capacity, out int written);
 }

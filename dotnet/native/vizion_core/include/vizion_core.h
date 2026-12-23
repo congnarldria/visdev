@@ -1657,6 +1657,52 @@ VIZION_EXPORT int VIZION_CALL vizion_measure_pos(
     double* out_rows, double* out_columns, double* out_amps, double* out_dists,
     int capacity, int* written);
 
+/* 沿量測矩形找成對邊緣。找不到時 written 為 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_measure_pairs(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row, double column, double phi, double length1, double length2, int interpolation,
+    double sigma, double threshold, int transition, int select,
+    double* out_row1, double* out_col1, double* out_amp1,
+    double* out_row2, double* out_col2, double* out_amp2,
+    double* out_intra, double* out_inter,
+    int capacity, int* written);
+
+/* 卡尺沿寬度平均後擬合直線。 */
+VIZION_EXPORT int VIZION_CALL vizion_metrology_line(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row1, double column1, double row2, double column2,
+    double length1, double length2, double sigma, double threshold,
+    double* out_row1, double* out_column1, double* out_row2, double* out_column2);
+
+/* 卡尺沿切向平均後擬合圓。 */
+VIZION_EXPORT int VIZION_CALL vizion_metrology_circle(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row, double column, double radius,
+    double length1, double length2, double sigma, double threshold,
+    double* out_row, double* out_column, double* out_radius);
+
+/* 沿名義橢圓法向取點後擬合橢圓。 */
+VIZION_EXPORT int VIZION_CALL vizion_metrology_ellipse(
+    const uint8_t* gray, const uint8_t* domain, int width, int height,
+    double row, double column, double phi, double radius1, double radius2,
+    double length1, double length2, double sigma, double threshold,
+    double* out_row, double* out_column, double* out_phi, double* out_radius1, double* out_radius2);
+
+/* 把擬合直線拆成輪廓點。 */
+VIZION_EXPORT int VIZION_CALL vizion_metrology_contour_line(
+    double row1, double column1, double row2, double column2, double resolution,
+    double* out_rows, double* out_cols, int capacity, int* written);
+
+/* 把擬合圓拆成封閉輪廓。 */
+VIZION_EXPORT int VIZION_CALL vizion_metrology_contour_circle(
+    double row, double column, double radius, double resolution,
+    double* out_rows, double* out_cols, int capacity, int* written);
+
+/* 把擬合橢圓拆成封閉輪廓。 */
+VIZION_EXPORT int VIZION_CALL vizion_metrology_contour_ellipse(
+    double row, double column, double phi, double radius1, double radius2, double resolution,
+    double* out_rows, double* out_cols, int capacity, int* written);
+
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);
 
 #ifdef __cplusplus

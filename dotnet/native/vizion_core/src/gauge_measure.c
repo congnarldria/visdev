@@ -1,4 +1,5 @@
 #include "vizion_core.h"
+#include "gauge_internal.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -13,23 +14,7 @@ void vizion_sample_line_scalar(const uint8_t* gray, int width, int height, doubl
 void vizion_sample_line_sse2(const uint8_t* gray, int width, int height, double x0, double y0, double dx, double dy, const double* ts, int count, double* values);
 void vizion_sample_line_avx2(const uint8_t* gray, int width, int height, double x0, double y0, double dx, double dy, const double* ts, int count, double* values);
 
-#define GAUGE_PI 3.14159265358979323846
-#define GAUGE_TAU 6.28318530717958647692
-
-typedef struct GaugeHit {
-    double row;
-    double column;
-    double amplitude;
-    double distance;
-} GaugeHit;
-
-typedef struct GaugeBuf {
-    double* data;
-    int count;
-    int capacity;
-} GaugeBuf;
-
-static int gauge_round_even(double value)
+int gauge_round_even(double value)
 {
     double base = floor(value);
     double diff = value - base;
@@ -51,7 +36,7 @@ static int gauge_pixels(int width, int height, int* pixels)
     return 0;
 }
 
-static double gauge_sample(const uint8_t* gray, const uint8_t* domain, int width, int height, double x, double y)
+double gauge_sample(const uint8_t* gray, const uint8_t* domain, int width, int height, double x, double y)
 {
     int x0, y0, x1, y1, ix, iy;
     double dx, dy, top, bottom;
@@ -105,7 +90,7 @@ static void gauge_sample_line(
     vizion_sample_line_scalar(gray, width, height, x0, y0, dx, dy, ts, count, values);
 }
 
-static int gauge_smooth(double* values, int count, double sigma_px, double step)
+int gauge_smooth(double* values, int count, double sigma_px, double step)
 {
     double sigma;
     int radius;
@@ -161,7 +146,7 @@ static int gauge_smooth(double* values, int count, double sigma_px, double step)
     return 0;
 }
 
-static int gauge_locate(
+int gauge_locate(
     const uint8_t* gray, const uint8_t* domain, int width, int height,
     double x0, double y0, double x1, double y1,
     double sigma, double threshold, int transition,
@@ -265,7 +250,7 @@ fail:
     return -1;
 }
 
-static int gauge_hit_cmp(const void* left, const void* right)
+int gauge_hit_cmp(const void* left, const void* right)
 {
     const GaugeHit* a = (const GaugeHit*)left;
     const GaugeHit* b = (const GaugeHit*)right;
@@ -277,7 +262,7 @@ static int gauge_hit_cmp(const void* left, const void* right)
 }
 
 /* select：0 全部、1 最強、2 第一個、3 最後一個。 */
-static int gauge_pick(GaugeHit* hits, int count, int select, GaugeHit* out, int* written)
+int gauge_pick(GaugeHit* hits, int count, int select, GaugeHit* out, int* written)
 {
     int index;
     int best = 0;
@@ -311,7 +296,7 @@ static int gauge_pick(GaugeHit* hits, int count, int select, GaugeHit* out, int*
     return 0;
 }
 
-static int gauge_unit(double dx, double dy, double* ux, double* uy, double* length)
+int gauge_unit(double dx, double dy, double* ux, double* uy, double* length)
 {
     double span = hypot(dx, dy);
     if (span < 1e-6)
@@ -322,7 +307,7 @@ static int gauge_unit(double dx, double dy, double* ux, double* uy, double* leng
     return 0;
 }
 
-static int gauge_buf_push(GaugeBuf* buf, double x, double y)
+int gauge_buf_push(GaugeBuf* buf, double x, double y)
 {
     double* grown;
     int next;
@@ -339,7 +324,7 @@ static int gauge_buf_push(GaugeBuf* buf, double x, double y)
     return 0;
 }
 
-static int gauge_search_one(
+int gauge_search_one(
     const uint8_t* gray, const uint8_t* domain, int width, int height,
     double x0, double y0, double x1, double y1,
     double sigma, double threshold, int transition, int select,
@@ -399,7 +384,7 @@ static int gauge_along(
     return 0;
 }
 
-static void gauge_shrink(double x0, double y0, double x1, double y1, double pixels, double* ox0, double* oy0, double* ox1, double* oy1)
+void gauge_shrink(double x0, double y0, double x1, double y1, double pixels, double* ox0, double* oy0, double* ox1, double* oy1)
 {
     double dx, dy, length;
     if (gauge_unit(x1 - x0, y1 - y0, &dx, &dy, &length) != 0 || length <= pixels * 2.0 + 2.0) {
@@ -477,7 +462,7 @@ static int gauge_svd_line(const double* points, int count, double nx, double ny,
     return 0;
 }
 
-static int gauge_refit_line(const double* points, int count, double nx, double ny, double* ox, double* oy, double* dx, double* dy, int* used)
+int gauge_refit_line(const double* points, int count, double nx, double ny, double* ox, double* oy, double* dx, double* dy, int* used)
 {
     double* kept;
     int kept_n = 0;
@@ -508,7 +493,7 @@ static int gauge_refit_line(const double* points, int count, double nx, double n
     return 0;
 }
 
-static void gauge_project(double ox, double oy, double dx, double dy, double x, double y, double* px, double* py)
+void gauge_project(double ox, double oy, double dx, double dy, double x, double y, double* px, double* py)
 {
     double t = (x - ox) * dx + (y - oy) * dy;
     *px = ox + dx * t;
@@ -620,7 +605,7 @@ static void gauge_clamp_center(double row, double col, double nominal_row, doubl
     *out_col = nominal_col + dc * (tolerance / dist);
 }
 
-static int gauge_refit_circle(
+int gauge_refit_circle(
     const double* points, int count, double row, double col, double radius, double tolerance,
     double* out_row, double* out_col, double* out_radius, double* kept, int* used)
 {
@@ -686,7 +671,7 @@ static int gauge_circle_points(
     return 0;
 }
 
-static int gauge_ready(const uint8_t* gray, int width, int height, double sigma, double threshold, int transition, int select)
+int gauge_ready(const uint8_t* gray, int width, int height, double sigma, double threshold, int transition, int select)
 {
     int pixels;
     if (!gray || gauge_pixels(width, height, &pixels) != 0)
@@ -1949,7 +1934,7 @@ static double gauge_cubic(double offset)
 }
 
 /* 量測矩形的單點取樣。0 最近鄰、1 雙線性、2 三次。影像外回傳 NaN。 */
-static double gauge_measure_sample(
+double gauge_measure_sample(
     const uint8_t* gray, const uint8_t* domain, int width, int height,
     double column, double row, int interpolation)
 {
@@ -1997,7 +1982,7 @@ static double gauge_measure_sample(
 }
 
 /* 在三列相同的浮點剖面上做雙線性取樣，對齊 Python 把剖面再交給 _locate。 */
-static double gauge_profile_sample(const double* band, int count, double x, double y)
+double gauge_profile_sample(const double* band, int count, double x, double y)
 {
     int x0;
     int y0;
@@ -2324,6 +2309,26 @@ int vizion_gauge_selftest(void)
                 return 36;
             if (fabs(edge_row[0] - 20.0) > 1e-9 || fabs(edge_col[0] - 39.5) > 1e-9 || fabs(edge_dist[0] - 19.5) > 1e-9)
                 return 37;
+            {
+                uint8_t bars[80 * 200];
+                double row1[4], col1[4], amp1[4], row2[4], col2[4], amp2[4], intra[4], inter[4];
+                int pair_n = 0;
+                int pixel;
+                memset(bars, 30, sizeof(bars));
+                for (pixel = 0; pixel < 80 * 200; pixel++) {
+                    int col = pixel % 200;
+                    if ((col >= 40 && col < 70) || (col >= 110 && col < 150))
+                        bars[pixel] = 200;
+                }
+                if (vizion_measure_pairs(bars, 0, 200, 80, 40, 100, 0, 90, 2, 1, 1, 20, 0, 0, row1, col1, amp1, row2, col2, amp2, intra, inter, 4, &pair_n) != 0 || pair_n != 2)
+                    return 38;
+                if (fabs(col1[0] - 39.5) > 1e-6 || fabs(col2[0] - 69.5) > 1e-6 || fabs(intra[0] - 30.0) > 1e-6 || fabs(inter[0] - 29.5) > 1e-6)
+                    return 39;
+                if (vizion_measure_pairs(bars, 0, 200, 80, 40, 100, 0, 90, 2, 1, 1, 20, 2, 0, row1, col1, amp1, row2, col2, amp2, intra, inter, 4, &pair_n) != 0 || pair_n != 1)
+                    return 40;
+                if (fabs(col1[0] - 69.5) > 1e-6 || fabs(intra[0] - 40.0) > 1e-6)
+                    return 41;
+            }
         }
     }
     return 0;

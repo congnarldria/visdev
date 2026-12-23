@@ -398,6 +398,10 @@
       <AdditionalOptions Condition="'$(Platform)'=='Win32'">/arch:IA32 /fp:precise %(AdditionalOptions)</AdditionalOptions>
       <AdditionalOptions Condition="'$(Platform)'=='x64'">/fp:precise %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
+    <ClCompile Include="src\gauge_metrology.c">
+      <AdditionalOptions Condition="'$(Platform)'=='Win32'">/arch:IA32 /fp:precise %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(Platform)'=='x64'">/fp:precise %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include\vizion_core.h" />
