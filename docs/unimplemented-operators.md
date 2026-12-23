@@ -2,10 +2,10 @@
 
 目錄共 1195 個，和 `dotnet/Photonix/operators.json` 同一份。Python 引擎裡每個都有函式。
 這裡的「還沒實作」是指 Photonix 執行到該行會停下來，訊息是「還沒接上這個算子」。
-已接上的 633 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
+已接上的 643 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
 `tuple_is_serializable` 是在問 tuple 能不能序列化，不是序列埠，所以留在 Tuple。
 
-還沒接上、且與硬體無關：535 個。排除的硬體算子：27 個。
+還沒接上、且與硬體無關：525 個。排除的硬體算子：27 個。
 
 ## 數量
 
@@ -18,7 +18,7 @@
 | 分割 | 0 |
 | 形態學 | 0 |
 | 區域 | 0 |
-| 特徵 | 30 |
+| 特徵 | 20 |
 | 輪廓 | 91 |
 | 量測 | 0 |
 | 文字 | 8 |
@@ -31,7 +31,7 @@
 | 顯示 | 10 |
 | 矩陣 | 65 |
 | Tuple | 148 |
-| 合計 | 535 |
+| 合計 | 525 |
 
 ## 已接上，不列入
 
@@ -703,6 +703,16 @@
 - Vizion.edge_floor
 - Vizion.edge_min_point
 - Vizion.edge_min_side
+- Vizion.weak_count
+- Vizion.weak_edge
+- Vizion.select_closed
+- Vizion.select_broken
+- Vizion.band_count
+- Vizion.band_ratio
+- Vizion.band_region
+- Vizion.select_band
+- Vizion.bright_point
+- Vizion.dark_point
 
 ## 還沒接上
 
@@ -742,18 +752,8 @@
 
 ### 分割（0）
 
-### 特徵（30）
+### 特徵（20）
 
-- Vizion.weak_count
-- Vizion.weak_edge
-- Vizion.select_closed
-- Vizion.select_broken
-- Vizion.band_count
-- Vizion.band_ratio
-- Vizion.band_region
-- Vizion.select_band
-- Vizion.bright_point
-- Vizion.dark_point
 - Vizion.peak_region
 - Vizion.select_uniform
 - Vizion.gray_mode

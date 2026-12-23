@@ -1936,6 +1936,153 @@ public static partial class Operators
         return 0;
     }
 
+    static int EdgeWeakManaged(
+        byte[] gray, Region region, double limit,
+        out double weakCount, out double floor, out Region weak)
+    {
+        weakCount = 0;
+        floor = 0;
+        weak = new Region(region.Width, region.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        byte[] mask = FeatureMask(region);
+        var inner = new byte[mask.Length];
+        int code = EdgeMeansManaged(gray, region, out _, out _, inner, null);
+        if (code != 0)
+            return code;
+        int[] stepR = { -1, 1, 0, 0 };
+        int[] stepC = { 0, 0, -1, 1 };
+        bool found = false;
+        double bestFloor = 0;
+        int hits = 0;
+        var kept = new byte[mask.Length];
+        for (int y = 0; y < region.Height; y++)
+        {
+            for (int x = 0; x < region.Width; x++)
+            {
+                int at = y * region.Width + x;
+                if (inner[at] == 0)
+                    continue;
+                bool have = false;
+                double localFloor = 0;
+                for (int dir = 0; dir < 4; dir++)
+                {
+                    int ny = y + stepR[dir];
+                    int nx = x + stepC[dir];
+                    if ((uint)ny >= (uint)region.Height || (uint)nx >= (uint)region.Width)
+                        continue;
+                    if (mask[ny * region.Width + nx] != 0)
+                        continue;
+                    double absOne = Math.Abs(gray[at] - gray[ny * region.Width + nx]);
+                    if (!have || absOne < localFloor)
+                    {
+                        localFloor = absOne;
+                        have = true;
+                    }
+                }
+                if (!have)
+                    continue;
+                if (!found || localFloor < bestFloor)
+                {
+                    bestFloor = localFloor;
+                    found = true;
+                }
+                if (localFloor <= limit + 1e-9)
+                {
+                    hits++;
+                    kept[at] = 255;
+                }
+            }
+        }
+        if (!found)
+            return 2;
+        weakCount = hits;
+        floor = bestFloor;
+        weak = RegionFromMask(region.Width, region.Height, kept);
+        return 0;
+    }
+
+    static void BandOrder(ref double low, ref double high)
+    {
+        if (low > high)
+            (low, high) = (high, low);
+    }
+
+    static int BandCountManaged(byte[] gray, Region region, double low, double high, out double count, out double area)
+    {
+        count = 0;
+        area = 0;
+        BandOrder(ref low, ref high);
+        byte[] mask = FeatureMask(region);
+        int hit = 0;
+        int objectN = 0;
+        for (int i = 0; i < mask.Length; i++)
+        {
+            if (mask[i] == 0)
+                continue;
+            objectN++;
+            double value = gray[i];
+            if (value >= low && value <= high)
+                hit++;
+        }
+        if (objectN == 0)
+            return 1;
+        count = hit;
+        area = objectN;
+        return 0;
+    }
+
+    static int BandRegionManaged(byte[] gray, Region region, double low, double high, out Region band)
+    {
+        band = new Region(region.Width, region.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        BandOrder(ref low, ref high);
+        byte[] mask = FeatureMask(region);
+        var kept = new byte[mask.Length];
+        int objectN = 0;
+        for (int i = 0; i < mask.Length; i++)
+        {
+            if (mask[i] == 0)
+                continue;
+            objectN++;
+            double value = gray[i];
+            if (value >= low && value <= high)
+                kept[i] = 255;
+        }
+        if (objectN == 0)
+            return 1;
+        band = RegionFromMask(region.Width, region.Height, kept);
+        return 0;
+    }
+
+    static int GrayExtremeManaged(byte[] gray, Region region, bool bright, out double row, out double column, out double value)
+    {
+        row = column = value = 0;
+        byte[] mask = FeatureMask(region);
+        bool found = false;
+        int bestRow = 0, bestCol = 0, bestValue = 0;
+        for (int y = 0; y < region.Height; y++)
+        {
+            for (int x = 0; x < region.Width; x++)
+            {
+                int at = y * region.Width + x;
+                if (mask[at] == 0)
+                    continue;
+                int sample = gray[at];
+                if (!found || (bright ? sample > bestValue : sample < bestValue))
+                {
+                    bestValue = sample;
+                    bestRow = y;
+                    bestCol = x;
+                    found = true;
+                }
+            }
+        }
+        if (!found)
+            return 1;
+        row = bestRow;
+        column = bestCol;
+        value = bestValue;
+        return 0;
+    }
+
     static bool GrayErodePixel(byte[] mask, int width, int height, int y, int x)
     {
         for (int dy = -1; dy <= 1; dy++)

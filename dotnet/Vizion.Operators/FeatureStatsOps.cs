@@ -1927,6 +1927,362 @@ public static partial class Operators
     public static string[] EdgeMinSide(Region region, ImageBuffer image) =>
         EdgeMinSide(new[] { region }, image);
 
+    /// <summary>邊緣上有幾個弱點。</summary>
+    /// <remarks>
+    /// 邊緣上有幾個弱點。原理：只看物件最外一像素，四鄰外側取絕對差最小者。強度小於等於 MaxContrast 加 1e-9 就算弱點。0 表示整圈都比這個門檻清楚。MaxContrast 不能是負的。沒有外側可比較會失敗。
+    /// 用途：數邊緣上不夠清楚的像素。用法：給物件、影像與最大對比。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.weak_count (Region, Image, 30, Count)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="maxContrast">差不超過這個值就算弱點。</param>
+    /// <returns>每個物件的弱點個數。</returns>
+    public static double[] WeakCount(IReadOnlyList<Region> regions, ImageBuffer image, double maxContrast)
+    {
+        EdgeWeakFacts facts = EdgeWeakSet(regions, image, maxContrast, false);
+        return facts.Count;
+    }
+
+    /// <summary>邊緣上有幾個弱點。</summary>
+    /// <remarks>
+    /// 邊緣上有幾個弱點。原理：強度不超過 MaxContrast。
+    /// 用途：數邊緣上不夠清楚的像素。用法：給物件、影像與最大對比。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.weak_count (Region, Image, 30, Count)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="maxContrast">最大對比。</param>
+    /// <returns>弱點個數。</returns>
+    public static double[] WeakCount(Region region, ImageBuffer image, double maxContrast) =>
+        WeakCount(new[] { region }, image, maxContrast);
+
+    /// <summary>留下邊緣上的弱點。</summary>
+    /// <remarks>
+    /// 留下邊緣上的弱點。原理：弱點定義與 weak_count 相同。整圈都清楚的物件不會留下。MaxContrast 不能是負的。
+    /// 用途：把邊緣弱點畫出來。用法：給物件、影像與最大對比。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.weak_edge (Region, Image, Weak, 30)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="maxContrast">差不超過這個值就算弱點。</param>
+    /// <returns>有弱點的物件所留下的弱點像素。</returns>
+    public static Region[] WeakEdge(IReadOnlyList<Region> regions, ImageBuffer image, double maxContrast)
+    {
+        EdgeWeakFacts facts = EdgeWeakSet(regions, image, maxContrast, true);
+        return facts.Weak;
+    }
+
+    /// <summary>留下邊緣上的弱點。</summary>
+    /// <remarks>
+    /// 留下邊緣上的弱點。原理：沒有弱點的物件會略過。
+    /// 用途：把邊緣弱點畫出來。用法：給物件、影像與最大對比。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.weak_edge (Region, Image, Weak, 30)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="maxContrast">最大對比。</param>
+    /// <returns>弱點像素。</returns>
+    public static Region[] WeakEdge(Region region, ImageBuffer image, double maxContrast) =>
+        WeakEdge(new[] { region }, image, maxContrast);
+
+    /// <summary>留下整圈都清楚的物件。</summary>
+    /// <remarks>
+    /// 留下整圈都清楚的物件。原理：看最弱那一點，不是整圈平均。最弱強度加上 1e-9 仍達到 MinContrast 才留下。留下的是原來的物件。MinContrast 不能是負的。
+    /// 用途：留下邊緣沒有斷掉的物件。用法：給物件、影像與最小對比。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_closed (Region, Image, Selected, 10)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="minContrast">最弱的地方也至少要差這麼多。</param>
+    /// <returns>整圈都清楚的原來物件。</returns>
+    public static Region[] SelectClosed(IReadOnlyList<Region> regions, ImageBuffer image, double minContrast)
+    {
+        double[] floor = EdgeFloor(regions, image);
+        if (minContrast < 0)
+            throw new ArgumentException("MinContrast 不能是負的");
+        var kept = new List<Region>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            if (floor[i] + 1e-9 >= minContrast)
+                kept.Add(regions[i]);
+        }
+        return kept.ToArray();
+    }
+
+    /// <summary>留下整圈都清楚的物件。</summary>
+    /// <remarks>
+    /// 留下整圈都清楚的物件。原理：最弱點也要達到 MinContrast。
+    /// 用途：留下邊緣沒有斷掉的物件。用法：給物件、影像與最小對比。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_closed (Region, Image, Selected, 10)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="minContrast">最小對比。</param>
+    /// <returns>符合條件的物件。</returns>
+    public static Region[] SelectClosed(Region region, ImageBuffer image, double minContrast) =>
+        SelectClosed(new[] { region }, image, minContrast);
+
+    /// <summary>留下邊緣有弱點的物件。</summary>
+    /// <remarks>
+    /// 留下邊緣有弱點的物件。原理：最弱那一點的差小於等於 MaxContrast 加 1e-9 就留下。0 表示有一點兩邊完全一樣。留下的是原來的整個物件。MaxContrast 不能是負的。
+    /// 用途：留下邊緣有斷掉的物件。用法：給物件、影像與最大對比。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_broken (Region, Image, Selected, 30)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="maxContrast">最弱的地方不超過這個值。</param>
+    /// <returns>邊緣有弱點的原來物件。</returns>
+    public static Region[] SelectBroken(IReadOnlyList<Region> regions, ImageBuffer image, double maxContrast)
+    {
+        double[] floor = EdgeFloor(regions, image);
+        if (maxContrast < 0)
+            throw new ArgumentException("MaxContrast 不能是負的");
+        var kept = new List<Region>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            if (floor[i] <= maxContrast + 1e-9)
+                kept.Add(regions[i]);
+        }
+        return kept.ToArray();
+    }
+
+    /// <summary>留下邊緣有弱點的物件。</summary>
+    /// <remarks>
+    /// 留下邊緣有弱點的物件。原理：留下的是原來的整個物件。
+    /// 用途：留下邊緣有斷掉的物件。用法：給物件、影像與最大對比。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_broken (Region, Image, Selected, 30)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="maxContrast">最大對比。</param>
+    /// <returns>符合條件的物件。</returns>
+    public static Region[] SelectBroken(Region region, ImageBuffer image, double maxContrast) =>
+        SelectBroken(new[] { region }, image, maxContrast);
+
+    /// <summary>物件裡有幾個像素落在這個灰階。</summary>
+    /// <remarks>
+    /// 物件裡有幾個像素落在這個灰階。原理：下限和上限都含在內，寫反了會自動對調。每個物件各自數。0 表示沒有像素落在這個範圍。彩色先轉成亮度。負的門檻可以，因為灰階本身不會是負的。
+    /// 用途：數物件裡落在指定灰階範圍的像素。用法：給物件、影像與灰階下限、上限。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.band_count (Region, Image, 100, 255, Count)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="low">灰階下限，含。</param>
+    /// <param name="high">灰階上限，含。</param>
+    /// <returns>每個物件落在範圍裡的像素數。</returns>
+    public static double[] BandCount(IReadOnlyList<Region> regions, ImageBuffer image, double low, double high) =>
+        BandSet(regions, image, low, high).Count;
+
+    /// <summary>物件裡有幾個像素落在這個灰階。</summary>
+    /// <remarks>
+    /// 物件裡有幾個像素落在這個灰階。原理：上下限含在內，寫反了會對調。
+    /// 用途：數物件裡落在指定灰階範圍的像素。用法：給物件、影像與灰階下限、上限。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.band_count (Region, Image, 100, 255, Count)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="low">灰階下限，含。</param>
+    /// <param name="high">灰階上限，含。</param>
+    /// <returns>落在範圍裡的像素數。</returns>
+    public static double[] BandCount(Region region, ImageBuffer image, double low, double high) =>
+        BandCount(new[] { region }, image, low, high);
+
+    /// <summary>合格像素佔物件多少。</summary>
+    /// <remarks>
+    /// 合格像素佔物件多少。原理：合格個數除以物件自己的像素。1 是整個物件都落在這個灰階，0 是完全沒有。上下限含在內，寫反了會對調。
+    /// 用途：看物件有多少比例落在指定灰階。用法：給物件、影像與灰階下限、上限。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.band_ratio (Region, Image, 100, 255, Ratio)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="low">灰階下限，含。</param>
+    /// <param name="high">灰階上限，含。</param>
+    /// <returns>每個物件的合格比例。</returns>
+    public static double[] BandRatio(IReadOnlyList<Region> regions, ImageBuffer image, double low, double high) =>
+        BandSet(regions, image, low, high).Ratio;
+
+    /// <summary>合格像素佔物件多少。</summary>
+    /// <remarks>
+    /// 合格像素佔物件多少。原理：分母是物件自己的像素。
+    /// 用途：看物件有多少比例落在指定灰階。用法：給物件、影像與灰階下限、上限。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.band_ratio (Region, Image, 100, 255, Ratio)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="low">灰階下限，含。</param>
+    /// <param name="high">灰階上限，含。</param>
+    /// <returns>合格比例。</returns>
+    public static double[] BandRatio(Region region, ImageBuffer image, double low, double high) =>
+        BandRatio(new[] { region }, image, low, high);
+
+    /// <summary>留下物件裡落在這個灰階的像素。</summary>
+    /// <remarks>
+    /// 留下物件裡落在這個灰階的像素。原理：同一個物件裡合格的像素仍算一個物件，中間可以有洞。完全沒有合格像素的物件不會留下。上下限含在內，寫反了會對調。
+    /// 用途：把物件裡指定灰階的像素畫出來。用法：給物件、影像與灰階下限、上限。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.band_region (Region, Image, Band, 100, 255)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="low">灰階下限，含。</param>
+    /// <param name="high">灰階上限，含。</param>
+    /// <returns>各物件落在範圍裡的像素。</returns>
+    public static Region[] BandRegion(IReadOnlyList<Region> regions, ImageBuffer image, double low, double high)
+    {
+        byte[] gray = GrayImageBytes(regions, image);
+        var kept = new List<Region>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            Region band = BandRegionOne(gray, region, low, high, i);
+            if (band.Area > 0)
+                kept.Add(band);
+        }
+        return kept.ToArray();
+    }
+
+    /// <summary>留下物件裡落在這個灰階的像素。</summary>
+    /// <remarks>
+    /// 留下物件裡落在這個灰階的像素。原理：沒有合格像素的物件會略過。
+    /// 用途：把物件裡指定灰階的像素畫出來。用法：給物件、影像與灰階下限、上限。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.band_region (Region, Image, Band, 100, 255)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="low">灰階下限，含。</param>
+    /// <param name="high">灰階上限，含。</param>
+    /// <returns>落在範圍裡的像素。</returns>
+    public static Region[] BandRegion(Region region, ImageBuffer image, double low, double high) =>
+        BandRegion(new[] { region }, image, low, high);
+
+    /// <summary>留下合格比例夠高的物件。</summary>
+    /// <remarks>
+    /// 留下合格比例夠高的物件。原理：比例加上 1e-9 仍達到 MinRatio 才留下。留下的是原來的整個物件。MinRatio 不能是負的。上下限含在內，寫反了會對調。
+    /// 用途：留下夠亮比例夠高的物件。用法：給物件、影像、灰階範圍與最小比例。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_band (Region, Image, Selected, 100, 255, 0.8)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="low">灰階下限，含。</param>
+    /// <param name="high">灰階上限，含。</param>
+    /// <param name="minRatio">至少要佔物件的這個比例。</param>
+    /// <returns>比例夠高的原來物件。</returns>
+    public static Region[] SelectBand(IReadOnlyList<Region> regions, ImageBuffer image, double low, double high, double minRatio)
+    {
+        double[] ratio = BandRatio(regions, image, low, high);
+        if (minRatio < 0)
+            throw new ArgumentException("MinRatio 不能是負的");
+        var kept = new List<Region>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            if (ratio[i] + 1e-9 >= minRatio)
+                kept.Add(regions[i]);
+        }
+        return kept.ToArray();
+    }
+
+    /// <summary>留下合格比例夠高的物件。</summary>
+    /// <remarks>
+    /// 留下合格比例夠高的物件。原理：留下的是原來的整個物件。
+    /// 用途：留下夠亮比例夠高的物件。用法：給物件、影像、灰階範圍與最小比例。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_band (Region, Image, Selected, 100, 255, 0.8)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <param name="low">灰階下限，含。</param>
+    /// <param name="high">灰階上限，含。</param>
+    /// <param name="minRatio">最小比例。</param>
+    /// <returns>符合條件的物件。</returns>
+    public static Region[] SelectBand(Region region, ImageBuffer image, double low, double high, double minRatio) =>
+        SelectBand(new[] { region }, image, low, high, minRatio);
+
+    /// <summary>物件裡最亮的那一點。</summary>
+    /// <remarks>
+    /// 物件裡最亮的那一點。原理：一樣亮時留列最小、再來行最小的。座標是列、行，從 0 起算。每個物件一點。整個物件同一個灰階時，這一點就是掃描到的第一個物件像素。彩色先轉成亮度。
+    /// 用途：找出物件裡最亮點的位置與灰階。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.bright_point (Region, Image, Row, Column, Gray)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件最亮點的列、行與灰階。</returns>
+    public static (double[] Row, double[] Column, double[] Gray) BrightPoint(IReadOnlyList<Region> regions, ImageBuffer image) =>
+        ExtremeSet(regions, image, true);
+
+    /// <summary>物件裡最亮的那一點。</summary>
+    /// <remarks>
+    /// 物件裡最亮的那一點。原理：同分留列最小、再來行最小的。
+    /// 用途：找出物件裡最亮點的位置與灰階。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.bright_point (Region, Image, Row, Column, Gray)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>最亮點的列、行與灰階。</returns>
+    public static (double[] Row, double[] Column, double[] Gray) BrightPoint(Region region, ImageBuffer image) =>
+        BrightPoint(new[] { region }, image);
+
+    /// <summary>物件裡最暗的那一點。</summary>
+    /// <remarks>
+    /// 物件裡最暗的那一點。原理：一樣暗時留列最小、再來行最小的。整個物件同一個灰階時，最暗點和最亮點是同一點。座標是列、行，從 0 起算。
+    /// 用途：找出物件裡最暗點的位置與灰階。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.dark_point (Region, Image, Row, Column, Gray)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>每個物件最暗點的列、行與灰階。</returns>
+    public static (double[] Row, double[] Column, double[] Gray) DarkPoint(IReadOnlyList<Region> regions, ImageBuffer image) =>
+        ExtremeSet(regions, image, false);
+
+    /// <summary>物件裡最暗的那一點。</summary>
+    /// <remarks>
+    /// 物件裡最暗的那一點。原理：同分留列最小、再來行最小的。
+    /// 用途：找出物件裡最暗點的位置與灰階。用法：給物件與灰階影像。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.dark_point (Region, Image, Row, Column, Gray)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="image">灰階或彩色影像。</param>
+    /// <returns>最暗點的列、行與灰階。</returns>
+    public static (double[] Row, double[] Column, double[] Gray) DarkPoint(Region region, ImageBuffer image) =>
+        DarkPoint(new[] { region }, image);
+
     static Region[] GrayHalfSet(IReadOnlyList<Region> regions, ImageBuffer image, bool dark)
     {
         byte[] gray = GrayImageBytes(regions, image);
@@ -2026,6 +2382,123 @@ public static partial class Operators
         return spots;
     }
 
+    static EdgeWeakFacts EdgeWeakSet(IReadOnlyList<Region> regions, ImageBuffer image, double maxContrast, bool keepWeak)
+    {
+        byte[] gray = GrayImageBytes(regions, image);
+        var facts = new EdgeWeakFacts
+        {
+            Count = new double[regions.Count],
+            Weak = Array.Empty<Region>(),
+        };
+        var kept = new List<Region>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            int capacity = region.Width * region.Height;
+            int[]? rows = keepWeak ? new int[capacity] : null;
+            int[]? columns = keepWeak ? new int[capacity] : null;
+            int[]? lengths = keepWeak ? new int[capacity] : null;
+            int code = NativeCore.EdgeWeakNative(
+                gray, region, maxContrast, out double weakCount, out double floor,
+                rows, columns, lengths, out int runCount);
+            Region weak;
+            if (code == -99)
+            {
+                code = EdgeWeakManaged(gray, region, maxContrast, out weakCount, out floor, out weak);
+            }
+            else if (code == 0 && keepWeak && runCount > 0)
+            {
+                Array.Resize(ref rows!, runCount);
+                Array.Resize(ref columns!, runCount);
+                Array.Resize(ref lengths!, runCount);
+                weak = new Region(region.Width, region.Height, rows!, columns!, lengths!);
+            }
+            else
+                weak = new Region(region.Width, region.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+            ThrowEdgeCode(code, i, "無法計算邊緣弱點", true);
+            facts.Count[i] = weakCount;
+            if (keepWeak && weak.Area > 0)
+                kept.Add(weak);
+        }
+        if (maxContrast < 0)
+            throw new ArgumentException("MaxContrast 不能是負的");
+        facts.Weak = kept.ToArray();
+        return facts;
+    }
+
+    static BandFacts BandSet(IReadOnlyList<Region> regions, ImageBuffer image, double low, double high)
+    {
+        byte[] gray = GrayImageBytes(regions, image);
+        var facts = new BandFacts
+        {
+            Count = new double[regions.Count],
+            Ratio = new double[regions.Count],
+        };
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            int code = NativeCore.BandCountNative(gray, region, low, high, out double count, out double area);
+            if (code == -99)
+                code = BandCountManaged(gray, region, low, high, out count, out area);
+            if (code == 1)
+                throw new ArgumentException($"第 {i + 1} 個物件是空的");
+            if (code != 0)
+                throw new ArgumentException("無法計算灰階頻帶");
+            facts.Count[i] = count;
+            facts.Ratio[i] = count / area;
+        }
+        return facts;
+    }
+
+    static Region BandRegionOne(byte[] gray, Region region, double low, double high, int index)
+    {
+        int capacity = region.Width * region.Height;
+        var rows = new int[capacity];
+        var columns = new int[capacity];
+        var lengths = new int[capacity];
+        int code = NativeCore.BandRegionNative(gray, region, low, high, rows, columns, lengths, out int count);
+        Region band;
+        if (code == -99)
+            code = BandRegionManaged(gray, region, low, high, out band);
+        else if (code == 0 && count > 0)
+        {
+            Array.Resize(ref rows, count);
+            Array.Resize(ref columns, count);
+            Array.Resize(ref lengths, count);
+            band = new Region(region.Width, region.Height, rows, columns, lengths);
+        }
+        else
+            band = new Region(region.Width, region.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (code == 1)
+            throw new ArgumentException($"第 {index + 1} 個物件是空的");
+        if (code != 0)
+            throw new ArgumentException("無法取出灰階頻帶");
+        return band;
+    }
+
+    static (double[] Row, double[] Column, double[] Gray) ExtremeSet(IReadOnlyList<Region> regions, ImageBuffer image, bool bright)
+    {
+        byte[] gray = GrayImageBytes(regions, image);
+        var rows = new double[regions.Count];
+        var columns = new double[regions.Count];
+        var values = new double[regions.Count];
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            int code = NativeCore.GrayExtremeNative(gray, region, bright, out double row, out double column, out double value);
+            if (code == -99)
+                code = GrayExtremeManaged(gray, region, bright, out row, out column, out value);
+            if (code == 1)
+                throw new ArgumentException($"第 {i + 1} 個物件是空的");
+            if (code != 0)
+                throw new ArgumentException(bright ? "無法找出最亮點" : "無法找出最暗點");
+            rows[i] = row;
+            columns[i] = column;
+            values[i] = value;
+        }
+        return (rows, columns, values);
+    }
+
     static void ThrowEdgeCode(int code, int index, string fallback, bool spot)
     {
         if (code == 1)
@@ -2053,6 +2526,18 @@ public static partial class Operators
                 throw new ArgumentException("區域和影像的尺寸要相同");
         }
         return image.GrayBytes();
+    }
+
+    sealed class EdgeWeakFacts
+    {
+        public double[] Count = Array.Empty<double>();
+        public Region[] Weak = Array.Empty<Region>();
+    }
+
+    sealed class BandFacts
+    {
+        public double[] Count = Array.Empty<double>();
+        public double[] Ratio = Array.Empty<double>();
     }
 
     sealed class EdgeSpotFacts

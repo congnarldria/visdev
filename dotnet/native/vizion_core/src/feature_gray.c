@@ -6,8 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* 第 69–70 批：亮度重心偏移、半邊切開、內外圈灰階與最弱邊緣點。
-   加權矩與 3×3 形態學走純量，對齊 Python／OpenCV 的逐點次序與預設邊界。
+/* 第 69–71 批：亮度重心偏移、半邊切開、內外圈灰階、最弱邊緣點、弱點、頻帶與亮暗極值。
+   加權矩、3×3 形態學與逐點掃描走純量，對齊 Python／OpenCV 的逐點次序與預設邊界。
    x86 由 CMake 加上 -msse2 -mfpmath=sse，避免 x87 擴展精度把重心算歪。 */
 
 enum {
@@ -525,12 +525,13 @@ int vizion_edge_ring(
     return code;
 }
 
-/* 最弱內圈點：四鄰外側取絕對差最小者，同分先上、下、左、右；點的同分取列小再行小。 */
-int vizion_edge_spot(
+/* 內圈四鄰強度。同分先上、下、左、右；最弱點同分取列小再行小。weak 非空時記下強度 <= limit+1e-9 的點。 */
+static int edge_spot_scan(
     const uint8_t* gray,
     const int* rows, const int* columns, const int* lengths, int count,
     int width, int height,
-    double* signed_diff, double* floor, double* row, double* column, int* side)
+    double* signed_diff, double* floor, double* row, double* column, int* side,
+    int use_limit, double limit, uint8_t* weak, int* weak_n)
 {
     uint8_t* mask = 0;
     uint8_t* inner = 0;
@@ -542,21 +543,17 @@ int vizion_edge_spot(
     int best_col = 0;
     int best_side = 0;
     int found = 0;
+    int weak_count = 0;
     int y;
     int x;
     int code;
-    if (!signed_diff || !floor || !row || !column || !side)
-        return -1;
-    *signed_diff = 0.0;
-    *floor = 0.0;
-    *row = 0.0;
-    *column = 0.0;
-    *side = VIZION_SPOT_ABOVE;
     if (!canvas_ok(width, height))
         return -1;
     inner = (uint8_t*)malloc((size_t)width * (size_t)height);
     if (!inner)
         return -1;
+    if (weak)
+        memset(weak, 0, (size_t)width * (size_t)height);
     code = edge_prepare(
         gray, rows, columns, lengths, count, width, height,
         &mask, inner, 0, 0, 0);
@@ -602,17 +599,239 @@ int vizion_edge_spot(
                 best_side = local_side;
                 found = 1;
             }
+            if (use_limit && local_floor <= limit + 1e-9) {
+                weak_count++;
+                if (weak)
+                    weak[at] = 255;
+            }
         }
     }
     free(mask);
     free(inner);
     if (!found)
         return 2;
-    *signed_diff = best_signed;
-    *floor = best_floor;
+    if (signed_diff)
+        *signed_diff = best_signed;
+    if (floor)
+        *floor = best_floor;
+    if (row)
+        *row = (double)best_row;
+    if (column)
+        *column = (double)best_col;
+    if (side)
+        *side = best_side;
+    if (weak_n)
+        *weak_n = weak_count;
+    return 0;
+}
+
+/* 最弱內圈點：四鄰外側取絕對差最小者，同分先上、下、左、右；點的同分取列小再行小。 */
+int vizion_edge_spot(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    double* signed_diff, double* floor, double* row, double* column, int* side)
+{
+    if (!signed_diff || !floor || !row || !column || !side)
+        return -1;
+    *signed_diff = 0.0;
+    *floor = 0.0;
+    *row = 0.0;
+    *column = 0.0;
+    *side = VIZION_SPOT_ABOVE;
+    return edge_spot_scan(
+        gray, rows, columns, lengths, count, width, height,
+        signed_diff, floor, row, column, side, 0, 0.0, 0, 0);
+}
+
+/* 弱點個數與最弱強度。強度 <= limit+1e-9 才算。沒有外側回 2。out_count 可空，只回個數。 */
+int vizion_edge_weak(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double limit,
+    double* weak_count, double* floor,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* out_count)
+{
+    uint8_t* weak = 0;
+    int weak_n = 0;
+    int code;
+    if (!weak_count || !floor)
+        return -1;
+    *weak_count = 0.0;
+    *floor = 0.0;
+    if (out_count)
+        *out_count = 0;
+    if (!canvas_ok(width, height))
+        return -1;
+    if (out_rows && out_columns && out_lengths && out_count) {
+        weak = (uint8_t*)malloc((size_t)width * (size_t)height);
+        if (!weak)
+            return -1;
+    }
+    code = edge_spot_scan(
+        gray, rows, columns, lengths, count, width, height,
+        0, floor, 0, 0, 0, 1, limit, weak, &weak_n);
+    if (code != 0) {
+        free(weak);
+        return code;
+    }
+    *weak_count = (double)weak_n;
+    if (weak) {
+        code = mask_to_runs(weak, width, height, out_rows, out_columns, out_lengths, capacity, out_count);
+        free(weak);
+        return code;
+    }
+    return 0;
+}
+
+static void band_order(double* low, double* high)
+{
+    if (*low > *high) {
+        double swap = *low;
+        *low = *high;
+        *high = swap;
+    }
+}
+
+/* 閉區間 [low, high] 的像素數與物件面積。寫反了會對調。空物件回 1。逐點純量。 */
+int vizion_band_count(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double low, double high,
+    double* band_count, double* area)
+{
+    uint8_t* mask = 0;
+    int y;
+    int x;
+    int hit = 0;
+    int object_n = 0;
+    if (!band_count || !area)
+        return -1;
+    *band_count = 0.0;
+    *area = 0.0;
+    if (!gray || !canvas_ok(width, height) || !runs_ok(rows, columns, lengths, count))
+        return -1;
+    band_order(&low, &high);
+    mask = (uint8_t*)malloc((size_t)width * (size_t)height);
+    if (!mask)
+        return -1;
+    fill_mask(mask, width, height, rows, columns, lengths, count);
+    for (y = 0; y < height; y++) {
+        for (x = 0; x < width; x++) {
+            size_t at = (size_t)y * (size_t)width + (size_t)x;
+            double value;
+            if (!mask[at])
+                continue;
+            object_n++;
+            value = (double)gray[at];
+            if (value >= low && value <= high)
+                hit++;
+        }
+    }
+    free(mask);
+    if (object_n == 0)
+        return 1;
+    *band_count = (double)hit;
+    *area = (double)object_n;
+    return 0;
+}
+
+/* 留下閉區間內的像素行程。沒有合格像素時段數是 0。空物件回 1。 */
+int vizion_band_region(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double low, double high,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* out_count)
+{
+    uint8_t* mask = 0;
+    uint8_t* kept = 0;
+    int y;
+    int x;
+    int object_n = 0;
+    int code;
+    if (!out_count)
+        return -1;
+    *out_count = 0;
+    if (!gray || !canvas_ok(width, height) || !runs_ok(rows, columns, lengths, count))
+        return -1;
+    band_order(&low, &high);
+    mask = (uint8_t*)malloc((size_t)width * (size_t)height);
+    kept = (uint8_t*)malloc((size_t)width * (size_t)height);
+    if (!mask || !kept) {
+        free(mask);
+        free(kept);
+        return -1;
+    }
+    fill_mask(mask, width, height, rows, columns, lengths, count);
+    memset(kept, 0, (size_t)width * (size_t)height);
+    for (y = 0; y < height; y++) {
+        for (x = 0; x < width; x++) {
+            size_t at = (size_t)y * (size_t)width + (size_t)x;
+            double value;
+            if (!mask[at])
+                continue;
+            object_n++;
+            value = (double)gray[at];
+            if (value >= low && value <= high)
+                kept[at] = 255;
+        }
+    }
+    free(mask);
+    if (object_n == 0) {
+        free(kept);
+        return 1;
+    }
+    code = mask_to_runs(kept, width, height, out_rows, out_columns, out_lengths, capacity, out_count);
+    free(kept);
+    return code;
+}
+
+/* 最亮或最暗點。bright 1 亮、0 暗。同分取列小再行小。空物件回 1。逐點純量。 */
+int vizion_gray_extreme(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int bright,
+    double* row, double* column, double* value)
+{
+    uint8_t* mask = 0;
+    int y;
+    int x;
+    int found = 0;
+    int best_row = 0;
+    int best_col = 0;
+    int best_value = 0;
+    if (!row || !column || !value)
+        return -1;
+    *row = 0.0;
+    *column = 0.0;
+    *value = 0.0;
+    if ((bright != 0 && bright != 1) || !gray || !canvas_ok(width, height) || !runs_ok(rows, columns, lengths, count))
+        return -1;
+    mask = (uint8_t*)malloc((size_t)width * (size_t)height);
+    if (!mask)
+        return -1;
+    fill_mask(mask, width, height, rows, columns, lengths, count);
+    for (y = 0; y < height; y++) {
+        for (x = 0; x < width; x++) {
+            size_t at = (size_t)y * (size_t)width + (size_t)x;
+            int sample;
+            if (!mask[at])
+                continue;
+            sample = gray[at];
+            if (!found || (bright ? sample > best_value : sample < best_value)) {
+                best_value = sample;
+                best_row = y;
+                best_col = x;
+                found = 1;
+            }
+        }
+    }
+    free(mask);
+    if (!found)
+        return 1;
     *row = (double)best_row;
     *column = (double)best_col;
-    *side = best_side;
+    *value = (double)best_value;
     return 0;
 }
 
@@ -782,6 +1001,74 @@ int vizion_feature_gray_selftest(void)
             return 28;
         if (vizion_edge_means(gray, 0, 0, 0, 0, 80, 60, &inner_mean, &outer_mean) != 1)
             return 29;
+        {
+            double weak_n = 0.0;
+            double weak_floor = 0.0;
+            int weak_runs = 0;
+            int weak_r[128];
+            int weak_c[128];
+            int weak_l[128];
+            if (vizion_edge_weak(gray, gap_r, gap_c, gap_l, 20, 80, 60, 30.0, &weak_n, &weak_floor, weak_r, weak_c, weak_l, 128, &weak_runs) != 0)
+                return 30;
+            if (fabs(weak_n - 5.0) > 1e-12 || fabs(weak_floor - 10.0) > 1e-12 || weak_runs != 5)
+                return 31;
+            if (vizion_edge_weak(gray, gap_r, gap_c, gap_l, 20, 80, 60, 9.0, &weak_n, &weak_floor, 0, 0, 0, 0, 0) != 0)
+                return 32;
+            if (weak_n != 0.0)
+                return 33;
+            if (vizion_edge_weak(gray, full_r, full_c, full_l, 8, 8, 8, 30.0, &weak_n, &weak_floor, 0, 0, 0, 0, 0) != 2)
+                return 34;
+        }
+        {
+            uint8_t band[80 * 60];
+            int band_r[10];
+            int band_c[10];
+            int band_l[10];
+            double hit = 0.0;
+            double area = 0.0;
+            double point_row = 0.0;
+            double point_col = 0.0;
+            double point_gray = 0.0;
+            int band_runs = 0;
+            int band_or[32];
+            int band_oc[32];
+            int band_ol[32];
+            memset(band, 0, sizeof(band));
+            for (y = 10; y <= 19; y++) {
+                int x;
+                for (x = 10; x <= 19; x++)
+                    band[y * 80 + x] = 40;
+                for (x = 20; x <= 29; x++)
+                    band[y * 80 + x] = 180;
+            }
+            for (n = 0; n < 10; n++) {
+                band_r[n] = 10 + n;
+                band_c[n] = 10;
+                band_l[n] = 20;
+            }
+            if (vizion_band_count(band, band_r, band_c, band_l, 10, 80, 60, 100.0, 255.0, &hit, &area) != 0)
+                return 35;
+            if (fabs(hit - 100.0) > 1e-12 || fabs(area - 200.0) > 1e-12)
+                return 36;
+            if (vizion_band_count(band, band_r, band_c, band_l, 10, 80, 60, 255.0, 100.0, &hit, &area) != 0)
+                return 37;
+            if (fabs(hit - 100.0) > 1e-12)
+                return 38;
+            if (vizion_band_region(band, band_r, band_c, band_l, 10, 80, 60, 100.0, 255.0, band_or, band_oc, band_ol, 32, &band_runs) != 0)
+                return 39;
+            if (band_runs != 10 || band_oc[0] != 20 || band_ol[0] != 10)
+                return 40;
+            if (vizion_gray_extreme(band, band_r, band_c, band_l, 10, 80, 60, 1, &point_row, &point_col, &point_gray) != 0)
+                return 41;
+            if (fabs(point_row - 10.0) > 1e-12 || fabs(point_col - 20.0) > 1e-12 || fabs(point_gray - 180.0) > 1e-12)
+                return 42;
+            if (vizion_gray_extreme(band, band_r, band_c, band_l, 10, 80, 60, 0, &point_row, &point_col, &point_gray) != 0)
+                return 43;
+            if (fabs(point_row - 10.0) > 1e-12 || fabs(point_col - 10.0) > 1e-12 || fabs(point_gray - 40.0) > 1e-12)
+                return 44;
+            if (vizion_band_count(band, 0, 0, 0, 0, 80, 60, 0.0, 255.0, &hit, &area) != 1)
+                return 45;
+        }
     }
     return 0;
 }

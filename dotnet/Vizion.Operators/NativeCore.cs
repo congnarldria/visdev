@@ -8996,6 +8996,74 @@ public static class NativeCore
         catch (EntryPointNotFoundException) { return -99; }
     }
 
+    public static int EdgeWeakNative(
+        byte[] gray, Region region, double limit,
+        out double weakCount, out double floor,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, out int outCount)
+    {
+        weakCount = 0;
+        floor = 0;
+        outCount = 0;
+        if (!IsLoaded || !UseNative || gray == null || region == null)
+            return -99;
+        try
+        {
+            return vizion_edge_weak(
+                gray, region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, limit,
+                ref weakCount, ref floor, outRows, outColumns, outLengths, outRows == null ? 0 : outRows.Length, ref outCount);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    public static int BandCountNative(byte[] gray, Region region, double low, double high, out double count, out double area)
+    {
+        count = 0;
+        area = 0;
+        if (!IsLoaded || !UseNative || gray == null || region == null)
+            return -99;
+        try
+        {
+            return vizion_band_count(
+                gray, region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, low, high,
+                ref count, ref area);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    public static int BandRegionNative(
+        byte[] gray, Region region, double low, double high,
+        int[] outRows, int[] outColumns, int[] outLengths, out int outCount)
+    {
+        outCount = 0;
+        if (!IsLoaded || !UseNative || gray == null || region == null || outRows == null || outColumns == null || outLengths == null)
+            return -99;
+        try
+        {
+            return vizion_band_region(
+                gray, region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, low, high,
+                outRows, outColumns, outLengths, outRows.Length, ref outCount);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    public static int GrayExtremeNative(byte[] gray, Region region, bool bright, out double row, out double column, out double value)
+    {
+        row = column = value = 0;
+        if (!IsLoaded || !UseNative || gray == null || region == null)
+            return -99;
+        try
+        {
+            return vizion_gray_extreme(
+                gray, region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, bright ? 1 : 0,
+                ref row, ref column, ref value);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_gray_facts(
         byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height,
@@ -9022,4 +9090,25 @@ public static class NativeCore
     static extern int vizion_edge_spot(
         byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height,
         ref double signedDiff, ref double floor, ref double row, ref double column, ref int side);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_edge_weak(
+        byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height, double limit,
+        ref double weakCount, ref double floor,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, ref int outCount);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_band_count(
+        byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height, double low, double high,
+        ref double bandCount, ref double area);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_band_region(
+        byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height, double low, double high,
+        int[] outRows, int[] outColumns, int[] outLengths, int capacity, ref int outCount);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_gray_extreme(
+        byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height, int bright,
+        ref double row, ref double column, ref double value);
 }

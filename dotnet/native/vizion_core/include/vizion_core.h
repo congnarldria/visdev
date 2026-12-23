@@ -2270,6 +2270,35 @@ VIZION_EXPORT int VIZION_CALL vizion_edge_spot(
     int width, int height,
     double* signed_diff, double* floor, double* row, double* column, int* side);
 
+/* 弱點個數。強度 <= limit+1e-9。沒有外側回 2。out_count 可空，只回個數。 */
+VIZION_EXPORT int VIZION_CALL vizion_edge_weak(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double limit,
+    double* weak_count, double* floor,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* out_count);
+
+/* 閉區間 [low, high] 的像素數與物件面積。寫反了會對調。空物件回 1。 */
+VIZION_EXPORT int VIZION_CALL vizion_band_count(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double low, double high,
+    double* band_count, double* area);
+
+/* 留下閉區間內的像素。沒有合格像素時段數是 0。空物件回 1。 */
+VIZION_EXPORT int VIZION_CALL vizion_band_region(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double low, double high,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* out_count);
+
+/* 最亮或最暗點。bright 1 亮、0 暗。同分取列小再行小。空物件回 1。 */
+VIZION_EXPORT int VIZION_CALL vizion_gray_extreme(
+    const uint8_t* gray,
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int bright,
+    double* row, double* column, double* value);
+
 VIZION_EXPORT int VIZION_CALL vizion_feature_gray_selftest(void);
 
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);

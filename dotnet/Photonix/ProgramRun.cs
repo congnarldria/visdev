@@ -4404,6 +4404,82 @@ sealed class ProgramRun
                 Set(args[2], Operators.EdgeMinSide(RegionsOf(args[0]), ImageOf(args[1])));
                 return;
             }
+            case "weak_count":
+            {
+                string[] filled = FillGauge(args, 3, 4, 1, "30");
+                Set(filled[3], Operators.WeakCount(RegionsOf(filled[0]), ImageOf(filled[1]), Num(filled[2])));
+                return;
+            }
+            case "weak_edge":
+            {
+                string[] filled = FillGauge(args, 3, 4, 1, "30");
+                Region[] weak = Operators.WeakEdge(RegionsOf(filled[0]), ImageOf(filled[1]), Num(filled[3]));
+                Set(filled[2], weak);
+                Show(weak);
+                return;
+            }
+            case "select_closed":
+            {
+                string[] filled = FillGauge(args, 3, 4, 1, "10");
+                Region[] closed = Operators.SelectClosed(RegionsOf(filled[0]), ImageOf(filled[1]), Num(filled[3]));
+                Set(filled[2], closed);
+                Show(closed);
+                return;
+            }
+            case "select_broken":
+            {
+                string[] filled = FillGauge(args, 3, 4, 1, "30");
+                Region[] broken = Operators.SelectBroken(RegionsOf(filled[0]), ImageOf(filled[1]), Num(filled[3]));
+                Set(filled[2], broken);
+                Show(broken);
+                return;
+            }
+            case "band_count":
+            {
+                Need(args, 5);
+                Set(args[4], Operators.BandCount(RegionsOf(args[0]), ImageOf(args[1]), Num(args[2]), Num(args[3])));
+                return;
+            }
+            case "band_ratio":
+            {
+                Need(args, 5);
+                Set(args[4], Operators.BandRatio(RegionsOf(args[0]), ImageOf(args[1]), Num(args[2]), Num(args[3])));
+                return;
+            }
+            case "band_region":
+            {
+                Need(args, 5);
+                Region[] band = Operators.BandRegion(RegionsOf(args[0]), ImageOf(args[1]), Num(args[3]), Num(args[4]));
+                Set(args[2], band);
+                Show(band);
+                return;
+            }
+            case "select_band":
+            {
+                string[] filled = FillGauge(args, 5, 6, 1, "0.5");
+                Region[] bandKept = Operators.SelectBand(RegionsOf(filled[0]), ImageOf(filled[1]), Num(filled[3]), Num(filled[4]), Num(filled[5]));
+                Set(filled[2], bandKept);
+                Show(bandKept);
+                return;
+            }
+            case "bright_point":
+            {
+                Need(args, 5);
+                var bright = Operators.BrightPoint(RegionsOf(args[0]), ImageOf(args[1]));
+                Set(args[2], bright.Row);
+                Set(args[3], bright.Column);
+                Set(args[4], bright.Gray);
+                return;
+            }
+            case "dark_point":
+            {
+                Need(args, 5);
+                var dark = Operators.DarkPoint(RegionsOf(args[0]), ImageOf(args[1]));
+                Set(args[2], dark.Row);
+                Set(args[3], dark.Column);
+                Set(args[4], dark.Gray);
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }
