@@ -685,6 +685,22 @@ VIZION_EXPORT int VIZION_CALL vizion_region_end_edge(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_end_selftest(void);
 
+/* 每個物件有幾個洞，以及洞占補滿後的比例。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_hole_facts(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, int* hole_count, double* ratio);
+
+/* mode 0 拆開每個洞，1 留最大的洞，2 把洞補回物件。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_hole_piece(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, int mode,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written,
+    int* out_offsets, int* out_counts, int piece_cap, int* pieces);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_hole_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */

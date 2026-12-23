@@ -680,6 +680,7 @@ static void SelfTest()
     CompareRegionStripe();
     CompareRegionSymmetry();
     CompareRegionEnd();
+    CompareRegionHole();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2239,6 +2240,7 @@ static void MorphNativeCheck()
     CompareRegionStripe();
     CompareRegionSymmetry();
     CompareRegionEnd();
+    CompareRegionHole();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -5025,6 +5027,207 @@ static void CompareRegionEnd()
     {
         Operators.LeftPoint(new[] { bar, SplitRect(40, 20, 0, 0, 3, 3) }, out _, out _);
         throw new InvalidOperationException("尺寸不同應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+}
+
+static void CompareRegionHole()
+{
+    if (!NativeCore.IsLoaded)
+        throw new InvalidOperationException("找不到 vizion_core，無法比對原生洞");
+    var frame = Operators.Difference(SplitRect(80, 60, 10, 10, 39, 39), SplitRect(80, 60, 20, 20, 29, 29));
+    var solid = SplitRect(80, 60, 42, 10, 51, 19);
+    var twin = Operators.Difference(SplitRect(80, 60, 10, 50, 49, 79), Operators.Union(new[] { SplitRect(80, 60, 15, 55, 24, 64), SplitRect(80, 60, 30, 60, 34, 64) }));
+    var open = Operators.Difference(SplitRect(80, 60, 42, 40, 56, 59), SplitRect(80, 60, 46, 50, 52, 59));
+    Region[] parts = { frame, solid, twin };
+    var pixel = new Region(8, 8, new[] { 3 }, new[] { 3 }, new[] { 1 });
+    var line = new Region(10, 10, new[] { 4 }, new[] { 2 }, new[] { 6 });
+    var empty = new Region(80, 60, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var diagRows = new List<int>();
+    var diagCols = new List<int>();
+    var diagLens = new List<int>();
+    for (int row = 1; row <= 9; row++)
+    {
+        if (row == 3)
+        {
+            diagRows.Add(row); diagCols.Add(1); diagLens.Add(2);
+            diagRows.Add(row); diagCols.Add(4); diagLens.Add(6);
+        }
+        else if (row == 4)
+        {
+            diagRows.Add(row); diagCols.Add(1); diagLens.Add(3);
+            diagRows.Add(row); diagCols.Add(5); diagLens.Add(5);
+        }
+        else
+        {
+            diagRows.Add(row); diagCols.Add(1); diagLens.Add(9);
+        }
+    }
+    var diagonal = new Region(12, 12, diagRows.ToArray(), diagCols.ToArray(), diagLens.ToArray());
+    var tie = Operators.Difference(SplitRect(40, 20, 2, 2, 17, 29), Operators.Union(new[] { SplitRect(40, 20, 5, 6, 8, 9), SplitRect(40, 20, 5, 18, 8, 21) }));
+    var edgeHole = Operators.Difference(SplitRect(20, 16, 0, 0, 11, 11), SplitRect(20, 16, 3, 3, 6, 6));
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    double[] managedCount = Operators.HoleCount(parts);
+    double[] managedRatio = Operators.HoleRatio(parts);
+    Region[] managedHoles = Operators.HoleRegion(parts);
+    Region[] managedLargest = Operators.LargestHole(parts);
+    Region[] managedFilled = Operators.FillObject(parts);
+    Region[] managedHoled = Operators.SelectHoled(parts, 2);
+    Region[] managedSolid = Operators.SelectSolid(parts);
+    Region[] managedHollow = Operators.SelectHoleRatio(parts, 0.11);
+    NativeCore.UseNative = true;
+    double[] nativeCount = Operators.HoleCount(parts);
+    double[] nativeRatio = Operators.HoleRatio(parts);
+    Region[] nativeHoles = Operators.HoleRegion(parts);
+    Region[] nativeLargest = Operators.LargestHole(parts);
+    Region[] nativeFilled = Operators.FillObject(parts);
+    Region[] nativeHoled = Operators.SelectHoled(parts, 2);
+    Region[] nativeSolid = Operators.SelectSolid(parts);
+    Region[] nativeHollow = Operators.SelectHoleRatio(parts, 0.11);
+    NativeCore.UseNative = previous;
+    if (!managedCount.SequenceEqual(nativeCount) || managedRatio.Length != nativeRatio.Length)
+        throw new InvalidOperationException("洞數和後備不同");
+    for (int i = 0; i < nativeRatio.Length; i++)
+    {
+        if (Math.Abs(managedRatio[i] - nativeRatio[i]) > 1e-12)
+            throw new InvalidOperationException("洞比例和後備不同");
+    }
+    SameObjects(managedHoles, nativeHoles, "拆洞後備");
+    SameObjects(managedLargest, nativeLargest, "最大洞後備");
+    SameObjects(managedFilled, nativeFilled, "補洞後備");
+    SameObjects(managedHoled, nativeHoled, "有洞篩選後備");
+    SameObjects(managedSolid, nativeSolid, "實心篩選後備");
+    SameObjects(managedHollow, nativeHollow, "洞比例篩選後備");
+    if (nativeCount[0] != 1 || nativeCount[1] != 0 || nativeCount[2] != 2)
+        throw new InvalidOperationException("洞數和 Python 不同");
+    if (Math.Abs(nativeRatio[0] - 100.0 / 900.0) > 1e-12 || nativeRatio[1] != 0 || Math.Abs(nativeRatio[2] - 125.0 / 1200.0) > 1e-12)
+        throw new InvalidOperationException("洞比例和 Python 不同");
+    if (Operators.HoleCount(open)[0] != 0 || Operators.HoleRatio(open)[0] != 0)
+        throw new InvalidOperationException("開口不該算洞");
+    if (nativeHoles.Length != 3)
+        throw new InvalidOperationException("拆洞個數和 Python 不同");
+    var firstHole = Operators.AreaCenterOf(nativeHoles[0])[0];
+    var smallHole = Operators.AreaCenterOf(nativeHoles[2])[0];
+    if (firstHole.Area != 100 || Math.Abs(firstHole.Row - 24.5) > 1e-9 || Math.Abs(firstHole.Column - 24.5) > 1e-9)
+        throw new InvalidOperationException("第一個洞和 Python 不同");
+    if (smallHole.Area != 25 || smallHole.Row != 32 || smallHole.Column != 62)
+        throw new InvalidOperationException("第三個洞和 Python 不同");
+    if (nativeLargest.Length != 2)
+        throw new InvalidOperationException("最大洞個數和 Python 不同");
+    var twinHole = Operators.AreaCenterOf(nativeLargest[1])[0];
+    if (twinHole.Area != 100 || Math.Abs(twinHole.Row - 19.5) > 1e-9 || Math.Abs(twinHole.Column - 59.5) > 1e-9)
+        throw new InvalidOperationException("雙洞的最大洞和 Python 不同");
+    if (nativeHoled.Length != 1 || nativeHoled[0].Area != 1075)
+        throw new InvalidOperationException("select_holed 和 Python 不同");
+    var holedCenter = Operators.AreaCenterOf(nativeHoled[0])[0];
+    if (Math.Abs(holedCenter.Row - 32650.0 / 1075.0) > 1e-9 || Math.Abs(holedCenter.Column - 69900.0 / 1075.0) > 1e-9)
+        throw new InvalidOperationException("有洞物件中心和 Python 不同");
+    if (nativeSolid.Length != 1 || nativeSolid[0].Area != 100)
+        throw new InvalidOperationException("select_solid 和 Python 不同");
+    var solidCenter = Operators.AreaCenterOf(nativeSolid[0])[0];
+    if (Math.Abs(solidCenter.Row - 46.5) > 1e-9 || Math.Abs(solidCenter.Column - 14.5) > 1e-9)
+        throw new InvalidOperationException("實心物件中心和 Python 不同");
+    if (nativeHollow.Length != 1 || nativeHollow[0].Area != 800)
+        throw new InvalidOperationException("select_hole_ratio 和 Python 不同");
+    if (Math.Abs(Operators.AreaCenterOf(nativeHollow[0])[0].Row - 24.5) > 1e-9)
+        throw new InvalidOperationException("夠空物件中心和 Python 不同");
+    var filledFrame = Operators.FillObject(frame);
+    if (filledFrame.Length != 1 || filledFrame[0].Area != 900 || Math.Abs(Operators.AreaCenterOf(filledFrame[0])[0].Row - 24.5) > 1e-9)
+        throw new InvalidOperationException("fill_object 和 Python 不同");
+    if (Operators.FillObject(open)[0].Area != 230 || open.Area != 230)
+        throw new InvalidOperationException("開口不該被補上");
+    if (Operators.HoleCount(pixel)[0] != 0 || Operators.HoleCount(line)[0] != 0)
+        throw new InvalidOperationException("單點或細線不該有洞");
+    if (Operators.HoleCount(diagonal)[0] != 1)
+        throw new InvalidOperationException("斜角相連的空白應算同一個洞");
+    Region[] tieHoles = Operators.HoleRegion(tie);
+    if (tieHoles.Length != 2)
+        throw new InvalidOperationException("一樣大的兩個洞應拆成兩個");
+    var tieFirst = Operators.AreaCenterOf(tieHoles[0])[0];
+    var tieSecond = Operators.AreaCenterOf(tieHoles[1])[0];
+    if (tieFirst.Area != 16 || tieSecond.Area != 16 || tieFirst.Column >= tieSecond.Column)
+        throw new InvalidOperationException("一樣大時應先出較左邊的洞");
+    var tieLargest = Operators.LargestHole(tie);
+    if (tieLargest.Length != 1 || Math.Abs(Operators.AreaCenterOf(tieLargest[0])[0].Column - tieFirst.Column) > 1e-9)
+        throw new InvalidOperationException("一樣大時最大洞應留較左邊");
+    if (Operators.HoleCount(edgeHole)[0] != 1 || Operators.FillObject(edgeHole)[0].Area != 144)
+        throw new InvalidOperationException("貼邊物件裡被包住的洞仍應算洞");
+    var full = Operators.Difference(SplitRect(8, 8, 0, 0, 7, 7), SplitRect(8, 8, 2, 2, 4, 4));
+    if (Operators.HoleCount(full)[0] != 1 || Operators.HoleRegion(full)[0].Area != 9 || Operators.FillObject(full)[0].Area != 64)
+        throw new InvalidOperationException("鋪滿畫布的物件仍應留下裡面的洞");
+    var onePixel = new Region(1, 1, new[] { 0 }, new[] { 0 }, new[] { 1 });
+    if (Operators.HoleCount(onePixel)[0] != 0 || Operators.FillObject(onePixel)[0].Area != 1)
+        throw new InvalidOperationException("1x1 單點不該有洞");
+    if (Operators.SelectHoled(parts, 1.5).Length != 1 || Operators.SelectHoled(parts, 2.5).Length != 1)
+        throw new InvalidOperationException("MinCount 應依 Python round 取偶數");
+    if (Operators.SelectHoled(parts, 0).Length != 3)
+        throw new InvalidOperationException("MinCount 0 應留下全部");
+    var clipRows = new List<int> { -1 };
+    var clipCols = new List<int> { 0 };
+    var clipLens = new List<int> { 4 };
+    for (int row = 10; row <= 39; row++)
+    {
+        if (row < 20 || row > 29)
+        {
+            clipRows.Add(row);
+            clipCols.Add(10);
+            clipLens.Add(30);
+        }
+        else
+        {
+            clipRows.Add(row);
+            clipCols.Add(10);
+            clipLens.Add(10);
+            clipRows.Add(row);
+            clipCols.Add(30);
+            clipLens.Add(10);
+        }
+    }
+    clipRows.Add(60);
+    clipCols.Add(0);
+    clipLens.Add(4);
+    var clipped = MatchRuns(80, 60, clipRows.ToArray(), clipCols.ToArray(), clipLens.ToArray());
+    if (Operators.HoleCount(clipped)[0] != 1 || Math.Abs(Operators.HoleRatio(clipped)[0] - 100.0 / 900.0) > 1e-12)
+        throw new InvalidOperationException("越界行程裁切後仍應能數洞");
+    try
+    {
+        Operators.HoleCount(Array.Empty<Region>());
+        throw new InvalidOperationException("空清單應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.HoleRegion(empty);
+        throw new InvalidOperationException("空物件應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.FillObject(new[] { frame, SplitRect(40, 20, 0, 0, 3, 3) });
+        throw new InvalidOperationException("尺寸不同應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectHoled(parts, -1);
+        throw new InvalidOperationException("負的 MinCount 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectHoleRatio(parts, -0.1);
+        throw new InvalidOperationException("負的 MinRatio 應失敗");
     }
     catch (ArgumentException)
     {

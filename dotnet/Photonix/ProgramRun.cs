@@ -2604,6 +2604,54 @@ sealed class ProgramRun
                 Set(args[1], rightEdges);
                 Show(rightEdges);
                 return;
+            case "hole_count":
+                Need(args, 2);
+                Set(args[1], Operators.HoleCount(RegionsOf(args[0])));
+                return;
+            case "hole_ratio":
+                Need(args, 2);
+                Set(args[1], Operators.HoleRatio(RegionsOf(args[0])));
+                return;
+            case "hole_region":
+                Need(args, 2);
+                Region[] holePieces = Operators.HoleRegion(RegionsOf(args[0]));
+                Set(args[1], holePieces);
+                Show(holePieces);
+                return;
+            case "largest_hole":
+                Need(args, 2);
+                Region[] bigHoles = Operators.LargestHole(RegionsOf(args[0]));
+                Set(args[1], bigHoles);
+                Show(bigHoles);
+                return;
+            case "fill_object":
+                Need(args, 2);
+                Region[] filledObjects = Operators.FillObject(RegionsOf(args[0]));
+                Set(args[1], filledObjects);
+                Show(filledObjects);
+                return;
+            case "select_holed":
+                Need(args, 2);
+                Region[] holedKept = Operators.SelectHoled(
+                    RegionsOf(args[0]),
+                    args.Length > 2 ? Num(args[2]) : 1);
+                Set(args[1], holedKept);
+                Show(holedKept);
+                return;
+            case "select_solid":
+                Need(args, 2);
+                Region[] solidKept = Operators.SelectSolid(RegionsOf(args[0]));
+                Set(args[1], solidKept);
+                Show(solidKept);
+                return;
+            case "select_hole_ratio":
+                Need(args, 2);
+                Region[] hollowKept = Operators.SelectHoleRatio(
+                    RegionsOf(args[0]),
+                    args.Length > 2 ? Num(args[2]) : 0.1);
+                Set(args[1], hollowKept);
+                Show(hollowKept);
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;
