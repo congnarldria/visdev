@@ -9196,4 +9196,90 @@ public static class NativeCore
     static extern int vizion_mode_region(
         byte[] gray, int[] rows, int[] columns, int[] lengths, int count, int width, int height,
         int[] outRows, int[] outColumns, int[] outLengths, int capacity, ref int outCount);
+
+    public static int AxisFactsNative(
+        Region region,
+        out double phi, out double major, out double minor,
+        out int row1, out int column1, out int row2, out int column2)
+    {
+        phi = major = minor = 0;
+        row1 = column1 = row2 = column2 = 0;
+        if (!IsLoaded || !UseNative || region == null)
+            return -99;
+        try
+        {
+            return vizion_axis_facts(
+                region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height,
+                ref phi, ref major, ref minor, ref row1, ref column1, ref row2, ref column2);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    public static int AxisRegionNative(
+        Region region, int[] outRows, int[] outColumns, int[] outLengths, out int outCount)
+    {
+        outCount = 0;
+        if (!IsLoaded || !UseNative || region == null || outRows == null || outColumns == null || outLengths == null)
+            return -99;
+        try
+        {
+            return vizion_axis_region(
+                region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height,
+                outRows, outColumns, outLengths, outRows.Length, ref outCount);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    public static int MomentsCentralNative(Region region, out double mu20, out double mu02, out double mu11)
+    {
+        mu20 = mu02 = mu11 = 0;
+        if (!IsLoaded || !UseNative || region == null)
+            return -99;
+        try
+        {
+            return vizion_moments_region_central(
+                region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height,
+                ref mu20, ref mu02, ref mu11);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    public static int MomentsInvarNative(Region region, out double i1, out double i2)
+    {
+        i1 = i2 = 0;
+        if (!IsLoaded || !UseNative || region == null)
+            return -99;
+        try
+        {
+            return vizion_moments_region_2nd_invar(
+                region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height,
+                ref i1, ref i2);
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return -99; }
+        catch (EntryPointNotFoundException) { return -99; }
+    }
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_axis_facts(
+        int[] rows, int[] columns, int[] lengths, int count, int width, int height,
+        ref double phi, ref double major, ref double minor,
+        ref int row1, ref int column1, ref int row2, ref int column2);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_axis_region(
+        int[] rows, int[] columns, int[] lengths, int count, int width, int height,
+        int[] outRows, int[] outColumns, int[] outLengths, int capacity, ref int outCount);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_moments_region_central(
+        int[] rows, int[] columns, int[] lengths, int count, int width, int height,
+        ref double mu20, ref double mu02, ref double mu11);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_moments_region_2nd_invar(
+        int[] rows, int[] columns, int[] lengths, int count, int width, int height,
+        ref double i1, ref double i2);
 }

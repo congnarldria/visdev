@@ -2326,6 +2326,29 @@ VIZION_EXPORT int VIZION_CALL vizion_mode_region(
     int width, int height,
     int* out_rows, int* out_columns, int* out_lengths, int capacity, int* out_count);
 
+/* 長軸角度、投影長度與兩端像素。角度是弳度，長度是跨距加 1。空物件回 1。掃描走純量。 */
+VIZION_EXPORT int VIZION_CALL vizion_axis_facts(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    double* phi, double* major, double* minor,
+    int* row1, int* column1, int* row2, int* column2);
+
+/* 留下離長軸最近的那一層像素。空物件回 1。 */
+VIZION_EXPORT int VIZION_CALL vizion_axis_region(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* out_count);
+
+/* 中央二階矩。Mu20 是行散布，Mu02 是列散布，Mu11 是交叉項。空物件回 1。 */
+VIZION_EXPORT int VIZION_CALL vizion_moments_region_central(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double* mu20, double* mu02, double* mu11);
+
+/* 二階不變矩。I1 是 μ20＋μ02，I2 是 (μ20−μ02)²＋4μ11²。空物件兩個值都是 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_moments_region_2nd_invar(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double* i1, double* i2);
+
 VIZION_EXPORT int VIZION_CALL vizion_feature_gray_selftest(void);
 
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);

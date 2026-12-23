@@ -7699,8 +7699,9 @@ static void CompareGauge()
     double batch70 = CompareBatch70();
     double batch71 = CompareBatch71();
     double batch72 = CompareBatch72();
+    double batch73 = CompareBatch73();
 
-    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66), batch67), batch68), batch69), batch70), batch71), batch72);
+    double nativeManaged = Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(Math.Max(CompareGaugeNativeManaged(image, stepImage, near), batch58), batch59), batch60), batch61), batch62), batch63), batch64), batch65), batch66), batch67), batch68), batch69), batch70), batch71), batch72), batch73);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
     Console.WriteLine("量測自我檢查通過");
 }
@@ -10013,6 +10014,185 @@ static double CompareBatch72()
     if (worst > 0)
         throw new InvalidOperationException($"第 72 批原生與 C# 差 {worst}");
     Console.WriteLine($"第 72 批原生與 C# 最大差 {worst:0.0e+0}");
+    return worst;
+}
+
+static double CompareBatch73()
+{
+    var wide = new Region(80, 60, Enumerable.Range(10, 5).ToArray(), Enumerable.Repeat(10, 5).ToArray(), Enumerable.Repeat(20, 5).ToArray());
+    var tall = new Region(80, 60, Enumerable.Range(10, 20).ToArray(), Enumerable.Repeat(50, 20).ToArray(), Enumerable.Repeat(5, 20).ToArray());
+    var box = new Region(80, 60, Enumerable.Range(40, 10).ToArray(), Enumerable.Repeat(10, 10).ToArray(), Enumerable.Repeat(10, 10).ToArray());
+    var tilt = new Region(
+        80, 60,
+        new[] { 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39 },
+        new[] { 51, 50, 50, 49, 49, 48, 48, 49, 51, 53, 55, 56, 58, 60, 62, 63, 65, 67, 69 },
+        new[] { 1, 4, 6, 9, 10, 13, 15, 16, 15, 15, 15, 16, 15, 13, 10, 9, 6, 4, 1 });
+    Region[] parts = { wide, tall, box, tilt };
+
+    double[] phi = Operators.MajorPhi(parts);
+    ExpectGaugeNear("橫條長軸角", phi[0], 0, 1e-12);
+    ExpectGaugeNear("直條長軸角", phi[1], Math.PI / 2, 1e-12);
+    ExpectGaugeNear("方塊長軸角", phi[2], 0, 1e-12);
+    ExpectGaugeNear("斜條長軸角", phi[3], 0.517887199575716, 1e-12);
+    double[] major = Operators.MajorLength(parts);
+    ExpectGaugeNear("橫條長", major[0], 20, 1e-12);
+    ExpectGaugeNear("直條長", major[1], 20, 1e-12);
+    ExpectGaugeNear("方塊長", major[2], 10, 1e-12);
+    ExpectGaugeNear("斜條長", major[3], 26.298069033812887, 1e-9);
+    double[] minor = Operators.MinorLength(parts);
+    ExpectGaugeNear("橫條厚", minor[0], 5, 1e-12);
+    ExpectGaugeNear("斜條厚", minor[3], 8.456131597523353, 1e-9);
+    double[] ratio = Operators.MajorRatio(parts);
+    ExpectGaugeNear("橫條倍數", ratio[0], 4, 1e-12);
+    ExpectGaugeNear("方塊倍數", ratio[2], 1, 1e-12);
+    ExpectGaugeNear("斜條倍數", ratio[3], 3.109940843578536, 1e-9);
+    var ends = Operators.AxisEnds(parts);
+    if (ends.Row1[0] != 12 || ends.Column1[0] != 10 || ends.Row2[0] != 12 || ends.Column2[0] != 29)
+        throw new InvalidOperationException("橫條端點不對");
+    if (ends.Row1[1] != 10 || ends.Column1[1] != 52 || ends.Row2[1] != 29 || ends.Column2[1] != 52)
+        throw new InvalidOperationException("直條端點不對");
+    if (ends.Row1[3] != 22 || ends.Column1[3] != 50 || ends.Row2[3] != 38 || ends.Column2[3] != 70)
+        throw new InvalidOperationException("斜條端點不對");
+    Region[] spine = Operators.AxisRegion(parts);
+    if (spine[0].Area != 20)
+        throw new InvalidOperationException("橫條長軸面積不對");
+    var spineCenter = Operators.AreaCenterOf(spine[0])[0];
+    ExpectGaugeNear("橫條長軸列", spineCenter.Row, 12, 1e-12);
+    ExpectGaugeNear("橫條長軸行", spineCenter.Column, 19.5, 1e-12);
+    if (Operators.SelectAxis(parts, "horizontal", 15).Length != 2)
+        throw new InvalidOperationException("select_axis horizontal 不對");
+    if (Operators.SelectAxis(parts, "HORIZONTAL", 15).Length != 2)
+        throw new InvalidOperationException("select_axis 大小寫不對");
+    Region[] upright = Operators.SelectAxis(parts, "vertical", 15);
+    if (upright.Length != 1 || upright[0].Area != 100)
+        throw new InvalidOperationException("select_axis vertical 不對");
+    Region[] slant = Operators.SelectAxis(parts, "diagonal", 15);
+    if (slant.Length != 1 || slant[0].Area != 193)
+        throw new InvalidOperationException("select_axis diagonal 不對");
+    if (Operators.SelectAxis(parts, "horizontal", 30).Length != 3)
+        throw new InvalidOperationException("select_axis 30 度不對");
+    if (Operators.SelectAxis(parts, "horizontal", 0).Length != 2)
+        throw new InvalidOperationException("select_axis 0 度不對");
+    Region[] keptLong = Operators.SelectLong(parts, 2);
+    if (keptLong.Length != 3 || keptLong[2].Area != 193)
+        throw new InvalidOperationException("select_long 不對");
+    if (Operators.SelectLong(parts, 4).Length != 2 || Operators.SelectLong(parts, 4 + 1e-9).Length != 2)
+        throw new InvalidOperationException("select_long 應含 1e-9");
+    if (Operators.SelectLong(parts, 4 + 2e-9).Length != 0)
+        throw new InvalidOperationException("select_long 超過 1e-9 應去掉");
+    if (Operators.SelectLong(parts, 0).Length != 4)
+        throw new InvalidOperationException("select_long 0 應全部留下");
+
+    var pixel = new Region(8, 8, new[] { 3 }, new[] { 3 }, new[] { 1 });
+    ExpectGaugeNear("單像素角", Operators.MajorPhi(pixel)[0], 0, 1e-12);
+    ExpectGaugeNear("單像素長", Operators.MajorLength(pixel)[0], 1, 1e-12);
+    ExpectGaugeNear("單像素厚", Operators.MinorLength(pixel)[0], 1, 1e-12);
+    ExpectGaugeNear("單像素倍數", Operators.MajorRatio(pixel)[0], 1, 1e-12);
+    var pixelEnds = Operators.AxisEnds(pixel);
+    if (pixelEnds.Row1[0] != 3 || pixelEnds.Column1[0] != 3 || pixelEnds.Row2[0] != 3 || pixelEnds.Column2[0] != 3)
+        throw new InvalidOperationException("單像素端點不對");
+    if (Operators.AxisRegion(pixel)[0].Area != 1)
+        throw new InvalidOperationException("單像素長軸應留下自己");
+
+    var square = new Region(20, 20, Enumerable.Range(4, 10).ToArray(), Enumerable.Repeat(4, 10).ToArray(), Enumerable.Repeat(10, 10).ToArray());
+    ExpectGaugeNear("正方形角", Operators.MajorPhi(square)[0], 0, 1e-12);
+    ExpectGaugeNear("正方形長", Operators.MajorLength(square)[0], 10, 1e-12);
+    ExpectGaugeNear("正方形厚", Operators.MinorLength(square)[0], 10, 1e-12);
+    var squareEnds = Operators.AxisEnds(square);
+    if (squareEnds.Row1[0] != 8 || squareEnds.Column1[0] != 4 || squareEnds.Row2[0] != 8 || squareEnds.Column2[0] != 13)
+        throw new InvalidOperationException("正方形端點不對");
+    if (Operators.AxisRegion(square)[0].Area != 20)
+        throw new InvalidOperationException("正方形長軸應留下中間兩列");
+
+    var line = new Region(12, 8, new[] { 2 }, new[] { 1 }, new[] { 10 });
+    ExpectGaugeNear("橫線長", Operators.MajorLength(line)[0], 10, 1e-12);
+    ExpectGaugeNear("橫線厚", Operators.MinorLength(line)[0], 1, 1e-12);
+    ExpectGaugeNear("橫線倍數", Operators.MajorRatio(line)[0], 10, 1e-12);
+    var lineEnds = Operators.AxisEnds(line);
+    if (lineEnds.Row1[0] != 2 || lineEnds.Column1[0] != 1 || lineEnds.Row2[0] != 2 || lineEnds.Column2[0] != 10)
+        throw new InvalidOperationException("橫線端點不對");
+
+    var block = new Region(8, 8, new[] { 1, 2 }, new[] { 1, 1 }, new[] { 2, 2 });
+    var central = Operators.MomentsRegionCentral(block);
+    ExpectGaugeNear("2×2 Mu20", central.Mu20[0], 1, 1e-12);
+    ExpectGaugeNear("2×2 Mu02", central.Mu02[0], 1, 1e-12);
+    ExpectGaugeNear("2×2 Mu11", central.Mu11[0], 0, 1e-12);
+    var invar = Operators.MomentsRegion2ndInvar(block);
+    ExpectGaugeNear("2×2 I1", invar.I1[0], 2, 1e-12);
+    ExpectGaugeNear("2×2 I2", invar.I2[0], 0, 1e-12);
+    var pixelCentral = Operators.MomentsRegionCentral(pixel);
+    if (pixelCentral.Mu20[0] != 0 || pixelCentral.Mu02[0] != 0 || pixelCentral.Mu11[0] != 0)
+        throw new InvalidOperationException("單像素中央矩應是 0");
+    var pixelInvar = Operators.MomentsRegion2ndInvar(pixel);
+    if (pixelInvar.I1[0] != 0 || pixelInvar.I2[0] != 0)
+        throw new InvalidOperationException("單像素不變矩應是 0");
+    var empty = new Region(8, 8, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var skipped = Operators.MomentsRegionCentral(new[] { empty, pixel });
+    if (skipped.Mu20.Length != 1 || skipped.Mu20[0] != 0)
+        throw new InvalidOperationException("空物件的中央矩應略過");
+    var keptEmpty = Operators.MomentsRegion2ndInvar(new[] { empty, pixel });
+    if (keptEmpty.I1.Length != 2 || keptEmpty.I1[0] != 0 || keptEmpty.I2[0] != 0)
+        throw new InvalidOperationException("空物件的不變矩應是 0");
+    if (Operators.MomentsRegionCentral(Array.Empty<Region>()).Mu20.Length != 0)
+        throw new InvalidOperationException("沒有物件時中央矩應是空的");
+    if (Operators.MomentsRegion2ndInvar(Array.Empty<Region>()).I1.Length != 0)
+        throw new InvalidOperationException("沒有物件時不變矩應是空的");
+    if (Operators.MomentsRegionCentral(empty).Mu20.Length != 0)
+        throw new InvalidOperationException("只有空物件時中央矩應是空的");
+    if (Operators.MomentsRegion2ndInvar(empty).I1[0] != 0)
+        throw new InvalidOperationException("只有空物件時不變矩應是 0");
+
+    ExpectGaugeThrow(() => Operators.MajorPhi(Array.Empty<Region>()), "區域是空的");
+    ExpectGaugeThrow(() => Operators.AxisEnds(empty), "空");
+    ExpectGaugeThrow(() => Operators.SelectAxis(Array.Empty<Region>(), "nope", 15), "Direction");
+    ExpectGaugeThrow(() => Operators.SelectAxis(Array.Empty<Region>(), "horizontal", -1), "Tolerance");
+    ExpectGaugeThrow(() => Operators.SelectLong(Array.Empty<Region>(), -1), "MinRatio");
+    ExpectGaugeThrow(() => Operators.SelectAxis(parts, "nope", 15), "Direction");
+    ExpectGaugeThrow(() => Operators.SelectAxis(parts, "horizontal", -1), "Tolerance");
+    ExpectGaugeThrow(() => Operators.SelectLong(parts, -1), "MinRatio");
+
+    double[] nativePhi = phi;
+    double[] nativeMajor = major;
+    double[] nativeMinor = minor;
+    double[] nativeRatio = ratio;
+    var nativeEnds = ends;
+    var nativeCentral = central;
+    var nativeInvar = invar;
+    double worst = 0;
+    NativeCore.UseNative = false;
+    try
+    {
+        worst = Math.Max(worst, FeatureDiff(nativePhi, Operators.MajorPhi(parts)));
+        worst = Math.Max(worst, FeatureDiff(nativeMajor, Operators.MajorLength(parts)));
+        worst = Math.Max(worst, FeatureDiff(nativeMinor, Operators.MinorLength(parts)));
+        worst = Math.Max(worst, FeatureDiff(nativeRatio, Operators.MajorRatio(parts)));
+        var managedEnds = Operators.AxisEnds(parts);
+        worst = Math.Max(worst, FeatureDiff(nativeEnds.Row1, managedEnds.Row1));
+        worst = Math.Max(worst, FeatureDiff(nativeEnds.Column1, managedEnds.Column1));
+        worst = Math.Max(worst, FeatureDiff(nativeEnds.Row2, managedEnds.Row2));
+        worst = Math.Max(worst, FeatureDiff(nativeEnds.Column2, managedEnds.Column2));
+        if (Operators.AxisRegion(parts)[0].Area != 20)
+            throw new InvalidOperationException("C# 後備的長軸面積不同");
+        if (Operators.SelectAxis(parts, "horizontal", 15).Length != 2)
+            throw new InvalidOperationException("C# 後備的方向篩選不同");
+        if (Operators.SelectLong(parts, 2).Length != 3)
+            throw new InvalidOperationException("C# 後備的細長篩選不同");
+        var managedCentral = Operators.MomentsRegionCentral(block);
+        worst = Math.Max(worst, FeatureDiff(nativeCentral.Mu20, managedCentral.Mu20));
+        worst = Math.Max(worst, FeatureDiff(nativeCentral.Mu02, managedCentral.Mu02));
+        worst = Math.Max(worst, FeatureDiff(nativeCentral.Mu11, managedCentral.Mu11));
+        var managedInvar = Operators.MomentsRegion2ndInvar(block);
+        worst = Math.Max(worst, FeatureDiff(nativeInvar.I1, managedInvar.I1));
+        worst = Math.Max(worst, FeatureDiff(nativeInvar.I2, managedInvar.I2));
+        ExpectGaugeNear("C# 後備斜條角", Operators.MajorPhi(tilt)[0], 0.517887199575716, 1e-12);
+    }
+    finally
+    {
+        NativeCore.UseNative = true;
+    }
+    if (worst > 0)
+        throw new InvalidOperationException($"第 73 批原生與 C# 差 {worst}");
+    Console.WriteLine($"第 73 批原生與 C# 最大差 {worst:0.0e+0}");
     return worst;
 }
 

@@ -2236,4 +2236,173 @@ public static partial class Operators
         }
         return false;
     }
+
+    static int AxisFactsManaged(
+        Region region,
+        out double phi, out double major, out double minor,
+        out int row1, out int column1, out int row2, out int column2)
+    {
+        phi = major = minor = 0;
+        row1 = column1 = row2 = column2 = 0;
+        return AxisScanManaged(region, out phi, out major, out minor, out row1, out column1, out row2, out column2, null);
+    }
+
+    static int AxisRegionManaged(Region region, out Region axis)
+    {
+        axis = new Region(region.Width, region.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        var spine = new byte[region.Width * region.Height];
+        int code = AxisScanManaged(region, out _, out _, out _, out _, out _, out _, out _, spine);
+        if (code != 0)
+            return code;
+        axis = MaskRuns(region.Width, region.Height, spine);
+        return 0;
+    }
+
+    static int AxisScanManaged(
+        Region region,
+        out double phi, out double major, out double minor,
+        out int row1, out int column1, out int row2, out int column2,
+        byte[]? spine)
+    {
+        phi = major = minor = 0;
+        row1 = column1 = row2 = column2 = 0;
+        byte[] mask = FeatureMask(region);
+        FeatureMoments(mask, region.Width, region.Height, out double mass, out double row, out double column, out double mu20, out double mu02, out double mu11);
+        if (mass <= 0)
+            return 1;
+        FeatureEllipse(mass, mu20, mu02, mu11, out _, out _, out phi);
+        double cosine = Math.Cos(phi);
+        double sine = Math.Sin(phi);
+        double centerAcross = -column * sine + row * cosine;
+        double alongMin = 0, alongMax = 0, acrossMin = 0, acrossMax = 0, distMin = 0;
+        bool found = false;
+        for (int y = 0; y < region.Height; y++)
+        {
+            for (int x = 0; x < region.Width; x++)
+            {
+                if (mask[y * region.Width + x] == 0)
+                    continue;
+                double along = x * cosine + y * sine;
+                double across = -x * sine + y * cosine;
+                double dist = Math.Abs(across - centerAcross);
+                if (!found)
+                {
+                    alongMin = alongMax = along;
+                    acrossMin = acrossMax = across;
+                    distMin = dist;
+                    found = true;
+                }
+                else
+                {
+                    if (along < alongMin) alongMin = along;
+                    if (along > alongMax) alongMax = along;
+                    if (across < acrossMin) acrossMin = across;
+                    if (across > acrossMax) acrossMax = across;
+                    if (dist < distMin) distMin = dist;
+                }
+            }
+        }
+        if (!found)
+            return 1;
+        major = alongMax - alongMin + 1.0;
+        minor = acrossMax - acrossMin + 1.0;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            double target = pass == 0 ? alongMin : alongMax;
+            bool have = false;
+            double bestDist = 0;
+            int bestRow = 0, bestCol = 0;
+            for (int y = 0; y < region.Height; y++)
+            {
+                for (int x = 0; x < region.Width; x++)
+                {
+                    if (mask[y * region.Width + x] == 0)
+                        continue;
+                    double along = x * cosine + y * sine;
+                    if (Math.Abs(along - target) > 1e-6)
+                        continue;
+                    double across = -x * sine + y * cosine;
+                    double dist = Math.Abs(across - centerAcross);
+                    if (!have || dist < bestDist || (dist == bestDist && (y < bestRow || (y == bestRow && x < bestCol))))
+                    {
+                        have = true;
+                        bestDist = dist;
+                        bestRow = y;
+                        bestCol = x;
+                    }
+                }
+            }
+            if (!have)
+                return -1;
+            if (pass == 0)
+            {
+                row1 = bestRow;
+                column1 = bestCol;
+            }
+            else
+            {
+                row2 = bestRow;
+                column2 = bestCol;
+            }
+        }
+        if (row2 < row1 || (row2 == row1 && column2 < column1))
+        {
+            (row1, row2) = (row2, row1);
+            (column1, column2) = (column2, column1);
+        }
+        if (spine != null)
+        {
+            Array.Clear(spine);
+            for (int y = 0; y < region.Height; y++)
+            {
+                for (int x = 0; x < region.Width; x++)
+                {
+                    if (mask[y * region.Width + x] == 0)
+                        continue;
+                    double across = -x * sine + y * cosine;
+                    if (Math.Abs(across - centerAcross) <= distMin + 1e-6)
+                        spine[y * region.Width + x] = 255;
+                }
+            }
+        }
+        return 0;
+    }
+
+    static void MomentsCentralManaged(Region region, out double mu20, out double mu02, out double mu11)
+    {
+        MomentsRegion2ndManaged(region, out mu11, out mu02, out mu20);
+    }
+
+    static void MomentsInvarManaged(Region region, out double i1, out double i2)
+    {
+        MomentsRegion2ndManaged(region, out double m11, out double m20, out double m02);
+        i1 = m20 + m02;
+        i2 = (m02 - m20) * (m02 - m20) + 4.0 * m11 * m11;
+    }
+
+    static Region MaskRuns(int width, int height, byte[] mask)
+    {
+        var rows = new List<int>();
+        var columns = new List<int>();
+        var lengths = new List<int>();
+        for (int row = 0; row < height; row++)
+        {
+            int column = 0;
+            while (column < width)
+            {
+                while (column < width && mask[row * width + column] == 0)
+                    column++;
+                int start = column;
+                while (column < width && mask[row * width + column] != 0)
+                    column++;
+                if (column > start)
+                {
+                    rows.Add(row);
+                    columns.Add(start);
+                    lengths.Add(column - start);
+                }
+            }
+        }
+        return new Region(width, height, rows.ToArray(), columns.ToArray(), lengths.ToArray());
+    }
 }

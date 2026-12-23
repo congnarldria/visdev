@@ -3042,4 +3042,444 @@ public static partial class Operators
             return facts;
         }
     }
+
+    /// <summary>長軸朝哪。</summary>
+    /// <remarks>
+    /// 長軸朝哪。原理：用像素的二次矩，和 orientation_region、elliptic_axis 的角度相同。0 沿著行往右，正角度在畫面上順時針，直的是 1.5708。範圍在 -π/2 到 π/2 弳度。接近正方形時角度會落在 0，不代表它是橫的，請看 major_ratio。空區域或空物件會失敗。投影與挑端點走純量，對齊逐點掃描的次序。
+    /// 用途：讀每個物件的主方向。用法：給物件集合。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.major_phi (Regions, Phi)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <returns>每個物件的長軸角度，弳度。</returns>
+    public static double[] MajorPhi(IReadOnlyList<Region> regions) => AxisFacts(regions).Phi;
+
+    /// <summary>長軸朝哪。</summary>
+    /// <remarks>
+    /// 長軸朝哪。原理：橫條是 0，直條是 1.5708。接近正方形時角度會落在 0。
+    /// 用途：讀一個物件的主方向。用法：給區域。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.major_phi (Region, Phi)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <returns>長軸角度，弳度。</returns>
+    public static double[] MajorPhi(Region region) => MajorPhi(new[] { region });
+
+    /// <summary>沿著長軸有多長。</summary>
+    /// <remarks>
+    /// 沿著長軸有多長。原理：兩端像素中心在長軸上的投影距離再加 1。橫向 20 個像素、厚 5 的長條，長度是 20。斜的物件會帶小數。單像素是 1。空區域或空物件會失敗。
+    /// 用途：讀每個物件沿著長軸的長度。用法：給物件集合。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.major_length (Regions, Length)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <returns>每個物件的長軸長度。</returns>
+    public static double[] MajorLength(IReadOnlyList<Region> regions) => AxisFacts(regions).Major;
+
+    /// <summary>沿著長軸有多長。</summary>
+    /// <remarks>
+    /// 沿著長軸有多長。原理：兩端像素中心的距離再加 1。單像素是 1。
+    /// 用途：讀一個物件沿著長軸的長度。用法：給區域。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.major_length (Region, Length)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <returns>長軸長度。</returns>
+    public static double[] MajorLength(Region region) => MajorLength(new[] { region });
+
+    /// <summary>沿著短軸有多厚。</summary>
+    /// <remarks>
+    /// 沿著短軸有多厚。原理：和 major_length 同一把尺，只是換成短軸。厚 5 的長條是 5。單像素與一條線是 1，不會是 0。空區域或空物件會失敗。
+    /// 用途：讀每個物件沿著短軸的厚度。用法：給物件集合。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.minor_length (Regions, Length)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <returns>每個物件的短軸厚度。</returns>
+    public static double[] MinorLength(IReadOnlyList<Region> regions) => AxisFacts(regions).Minor;
+
+    /// <summary>沿著短軸有多厚。</summary>
+    /// <remarks>
+    /// 沿著短軸有多厚。原理：厚 5 的長條是 5。一條線是 1。
+    /// 用途：讀一個物件沿著短軸的厚度。用法：給區域。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.minor_length (Region, Length)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <returns>短軸厚度。</returns>
+    public static double[] MinorLength(Region region) => MinorLength(new[] { region });
+
+    /// <summary>長軸是短軸的幾倍。</summary>
+    /// <remarks>
+    /// 長軸是短軸的幾倍。原理：major_length 除以 minor_length。正方形是 1。20×5 的長條是 4。接近 1 時長軸不可靠。短軸至少是 1，所以比值一定算得出來。空區域或空物件會失敗。
+    /// 用途：判斷物件細不細長。用法：給物件集合。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.major_ratio (Regions, Ratio)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <returns>每個物件的長除以厚。</returns>
+    public static double[] MajorRatio(IReadOnlyList<Region> regions) => AxisFacts(regions).Ratio;
+
+    /// <summary>長軸是短軸的幾倍。</summary>
+    /// <remarks>
+    /// 長軸是短軸的幾倍。原理：正方形是 1。接近 1 時長軸不可靠。
+    /// 用途：判斷一個物件細不細長。用法：給區域。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.major_ratio (Region, Ratio)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <returns>長除以厚。</returns>
+    public static double[] MajorRatio(Region region) => MajorRatio(new[] { region });
+
+    /// <summary>長軸的兩個端點。</summary>
+    /// <remarks>
+    /// 長軸的兩個端點。原理：端點落在物件上。投影落在同一頭、差在 1e-6 以內的像素裡，留離軸線最近的；再同分就留列較小、然後行較小的。先給較上面的端點，同一列再給較左邊的。座標是整數像素，本來就在影像裡。空區域或空物件會失敗。
+    /// 用途：讀每個物件長軸的兩端。用法：給物件集合。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.axis_ends (Regions, Row1, Column1, Row2, Column2)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <returns>每個物件兩端的列與行。</returns>
+    public static (double[] Row1, double[] Column1, double[] Row2, double[] Column2) AxisEnds(IReadOnlyList<Region> regions)
+    {
+        AxisFactSet facts = AxisFacts(regions);
+        return (facts.Row1, facts.Column1, facts.Row2, facts.Column2);
+    }
+
+    /// <summary>長軸的兩個端點。</summary>
+    /// <remarks>
+    /// 長軸的兩個端點。原理：先給較上面的端點，同一列再給較左邊的。
+    /// 用途：讀一個物件長軸的兩端。用法：給區域。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.axis_ends (Region, Row1, Column1, Row2, Column2)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <returns>兩端的列與行。</returns>
+    public static (double[] Row1, double[] Column1, double[] Row2, double[] Column2) AxisEnds(Region region) =>
+        AxisEnds(new[] { region });
+
+    /// <summary>留下長軸上的那一層像素。</summary>
+    /// <remarks>
+    /// 留下長軸上的那一層像素。原理：每個物件留離長軸最近、距離差在 1e-6 以內的那一層。橫條是中間那一列，直條是中間那一行。正方形會留下中間的兩列。單像素留下自己。這不是另外畫一條線，像素本來就在物件上。空區域或空物件會失敗。
+    /// 用途：把長軸畫成區域。用法：給物件集合。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.axis_region (Regions, Axis)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <returns>各物件長軸上的像素。</returns>
+    public static Region[] AxisRegion(IReadOnlyList<Region> regions)
+    {
+        AxisNeed(regions);
+        var kept = new Region[regions.Count];
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            kept[i] = AxisRegionOne(region, i);
+        }
+        return kept;
+    }
+
+    /// <summary>留下長軸上的那一層像素。</summary>
+    /// <remarks>
+    /// 留下長軸上的那一層像素。原理：橫條是中間那一列。正方形會留下中間的兩列。
+    /// 用途：把長軸畫成區域。用法：給區域。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.axis_region (Region, Axis)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <returns>長軸上的像素。</returns>
+    public static Region[] AxisRegion(Region region) => AxisRegion(new[] { region });
+
+    /// <summary>依長軸方向留下物件。</summary>
+    /// <remarks>
+    /// 依長軸方向留下物件。原理：horizontal 離 0 度在 Tolerance 以內，vertical 離 90 度在 Tolerance 以內，diagonal 是兩邊都超過。比較時加上 1e-9 弳度。Tolerance 的單位是度，預設 15。Direction 只能是 horizontal、vertical 或 diagonal，大小寫都可以。接近正方形時角度會是 0，要先看 major_ratio。留下的是原來的物件。Direction 與負的 Tolerance 會先檢查，空區域在這之後才失敗。
+    /// 用途：留下朝指定方向的物件。用法：給物件、方向與允許差幾度。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_axis (Regions, Selected, 'horizontal', 15)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="direction">要留的方向。</param>
+    /// <param name="tolerance">允許差幾度。</param>
+    /// <returns>方向符合的原來物件。</returns>
+    public static Region[] SelectAxis(IReadOnlyList<Region> regions, string direction, double tolerance)
+    {
+        string kind = AxisDirection(direction);
+        if (tolerance < 0)
+            throw new ArgumentException("Tolerance 不能是負的");
+        double limit = tolerance * Math.PI / 180.0;
+        AxisFactSet facts = AxisFacts(regions);
+        var kept = new List<Region>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            if (AxisMatch(facts.Phi[i], kind, limit))
+                kept.Add(regions[i]);
+        }
+        return kept.ToArray();
+    }
+
+    /// <summary>依長軸方向留下物件。</summary>
+    /// <remarks>
+    /// 依長軸方向留下物件。原理：Tolerance 的單位是度。diagonal 是既不水平也不垂直。
+    /// 用途：留下朝指定方向的物件。用法：給物件、方向與允許差幾度。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_axis (Region, Selected, 'horizontal', 15)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="direction">要留的方向。</param>
+    /// <param name="tolerance">允許差幾度。</param>
+    /// <returns>方向符合的物件。</returns>
+    public static Region[] SelectAxis(Region region, string direction, double tolerance) =>
+        SelectAxis(new[] { region }, direction, tolerance);
+
+    /// <summary>留下夠細長的物件。</summary>
+    /// <remarks>
+    /// 留下夠細長的物件。原理：major_ratio 加上 1e-9 仍達到 MinRatio 才留下。2 表示至少是兩倍長。正方形是 1，不會留下。0 會全部留下。留下的是原來的物件。MinRatio 不能是負的，這項檢查在空區域之前。
+    /// 用途：留下夠細長的物件。用法：給物件與最少倍數。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_long (Regions, Selected, 2)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <param name="minRatio">長至少是厚的幾倍。</param>
+    /// <returns>夠細長的原來物件。</returns>
+    public static Region[] SelectLong(IReadOnlyList<Region> regions, double minRatio)
+    {
+        if (minRatio < 0)
+            throw new ArgumentException("MinRatio 不能是負的");
+        AxisFactSet facts = AxisFacts(regions);
+        var kept = new List<Region>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            if (facts.Ratio[i] + 1e-9 >= minRatio)
+                kept.Add(regions[i]);
+        }
+        return kept.ToArray();
+    }
+
+    /// <summary>留下夠細長的物件。</summary>
+    /// <remarks>
+    /// 留下夠細長的物件。原理：正方形是 1，不會留下。
+    /// 用途：留下夠細長的物件。用法：給物件與最少倍數。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.select_long (Region, Selected, 2)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <param name="minRatio">長至少是厚的幾倍。</param>
+    /// <returns>夠細長的物件。</returns>
+    public static Region[] SelectLong(Region region, double minRatio) =>
+        SelectLong(new[] { region }, minRatio);
+
+    /// <summary>區域的中央矩。</summary>
+    /// <remarks>
+    /// 區域的中央矩。原理：先減掉這個物件的重心。輸出順序是 Mu20、Mu02、Mu11。Mu20 是行座標的平方和，對應 moments_region_2nd 的 M02。Mu02 是列座標的平方和，對應 M20。Mu11 是兩者相乘的和，對應 M11。左上角 2×2 的方塊，Mu20 和 Mu02 都是 1，Mu11 是 0。單像素三個值都是 0。空物件會略過，不佔位置。沒有物件時得到空陣列。矩的加總走純量，對齊逐點次序。
+    /// 用途：讀每個非空物件的中央二階矩。用法：給物件集合。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.moments_region_central (Regions, Mu20, Mu02, Mu11)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <returns>每個非空物件的 Mu20、Mu02 與 Mu11。</returns>
+    public static (double[] Mu20, double[] Mu02, double[] Mu11) MomentsRegionCentral(IReadOnlyList<Region> regions)
+    {
+        if (regions == null)
+            throw new ArgumentNullException(nameof(regions));
+        var mu20 = new List<double>();
+        var mu02 = new List<double>();
+        var mu11 = new List<double>();
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            int code = NativeCore.MomentsCentralNative(region, out double one20, out double one02, out double one11);
+            if (code == -99)
+            {
+                if (region.Area <= 0)
+                    continue;
+                MomentsCentralManaged(region, out one20, out one02, out one11);
+                code = 0;
+            }
+            if (code == 1)
+                continue;
+            if (code != 0)
+                throw new ArgumentException("無法計算中央矩");
+            mu20.Add(one20);
+            mu02.Add(one02);
+            mu11.Add(one11);
+        }
+        return (mu20.ToArray(), mu02.ToArray(), mu11.ToArray());
+    }
+
+    /// <summary>區域的中央矩。</summary>
+    /// <remarks>
+    /// 區域的中央矩。原理：Mu20 是行的平方和，Mu02 是列的平方和。2×2 方塊是 1、1、0。空物件得到空陣列。
+    /// 用途：讀一個物件的中央二階矩。用法：給區域。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.moments_region_central (Region, Mu20, Mu02, Mu11)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <returns>Mu20、Mu02 與 Mu11。</returns>
+    public static (double[] Mu20, double[] Mu02, double[] Mu11) MomentsRegionCentral(Region region) =>
+        MomentsRegionCentral(new[] { region });
+
+    /// <summary>區域的二階不變矩。</summary>
+    /// <remarks>
+    /// 區域的二階不變矩。原理：先取中央矩。I1 是 μ20＋μ02。I2 是 (μ20−μ02) 的平方加 4×μ11 的平方。平移不改變這兩個數。2×2 方塊的 I1 是 2，I2 是 0。單像素與空物件兩個值都是 0，但仍佔一個位置。沒有物件時得到空陣列。矩的加總走純量，對齊逐點次序。
+    /// 用途：讀每個物件的二階不變矩。用法：給物件集合。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.moments_region_2nd_invar (Regions, I1, I2)</code>
+    /// </example>
+    /// <param name="regions">物件集合。</param>
+    /// <returns>每個物件的 I1 與 I2。</returns>
+    public static (double[] I1, double[] I2) MomentsRegion2ndInvar(IReadOnlyList<Region> regions)
+    {
+        if (regions == null)
+            throw new ArgumentNullException(nameof(regions));
+        var first = new double[regions.Count];
+        var second = new double[regions.Count];
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            int code = NativeCore.MomentsInvarNative(region, out first[i], out second[i]);
+            if (code == -99)
+            {
+                MomentsInvarManaged(region, out first[i], out second[i]);
+                code = 0;
+            }
+            if (code != 0)
+                throw new ArgumentException("無法計算二階不變矩");
+        }
+        return (first, second);
+    }
+
+    /// <summary>區域的二階不變矩。</summary>
+    /// <remarks>
+    /// 區域的二階不變矩。原理：2×2 方塊的 I1 是 2，I2 是 0。空物件是 0。
+    /// 用途：讀一個物件的二階不變矩。用法：給區域。
+    /// </remarks>
+    /// <example>
+    /// <code>Vizion.moments_region_2nd_invar (Region, I1, I2)</code>
+    /// </example>
+    /// <param name="region">一個物件。</param>
+    /// <returns>I1 與 I2。</returns>
+    public static (double[] I1, double[] I2) MomentsRegion2ndInvar(Region region) =>
+        MomentsRegion2ndInvar(new[] { region });
+
+    static void AxisNeed(IReadOnlyList<Region> regions)
+    {
+        if (regions == null)
+            throw new ArgumentNullException(nameof(regions));
+        if (regions.Count == 0)
+            throw new ArgumentException("區域是空的");
+    }
+
+    static string AxisDirection(string direction)
+    {
+        string kind = FeatureToken(direction);
+        if (kind is not ("horizontal" or "vertical" or "diagonal"))
+            throw new ArgumentException("Direction 只能是 horizontal、vertical 或 diagonal");
+        return kind;
+    }
+
+    static bool AxisMatch(double phi, string kind, double limit)
+    {
+        bool horizontal = Math.Abs(phi) <= limit + 1e-9;
+        bool vertical = Math.PI / 2 - Math.Abs(phi) <= limit + 1e-9;
+        if (kind == "horizontal")
+            return horizontal;
+        if (kind == "vertical")
+            return vertical;
+        return !horizontal && !vertical;
+    }
+
+    static AxisFactSet AxisFacts(IReadOnlyList<Region> regions)
+    {
+        AxisNeed(regions);
+        var facts = new AxisFactSet
+        {
+            Phi = new double[regions.Count],
+            Major = new double[regions.Count],
+            Minor = new double[regions.Count],
+            Ratio = new double[regions.Count],
+            Row1 = new double[regions.Count],
+            Column1 = new double[regions.Count],
+            Row2 = new double[regions.Count],
+            Column2 = new double[regions.Count],
+        };
+        for (int i = 0; i < regions.Count; i++)
+        {
+            Region region = regions[i] ?? throw new ArgumentNullException(nameof(regions));
+            int code = NativeCore.AxisFactsNative(
+                region, out double phi, out double major, out double minor,
+                out int row1, out int column1, out int row2, out int column2);
+            if (code == -99)
+                code = AxisFactsManaged(region, out phi, out major, out minor, out row1, out column1, out row2, out column2);
+            if (code == 1)
+                throw new ArgumentException($"第 {i + 1} 個物件是空的");
+            if (code != 0)
+                throw new ArgumentException("無法計算長軸");
+            facts.Phi[i] = phi;
+            facts.Major[i] = major;
+            facts.Minor[i] = minor;
+            facts.Ratio[i] = major / minor;
+            facts.Row1[i] = row1;
+            facts.Column1[i] = column1;
+            facts.Row2[i] = row2;
+            facts.Column2[i] = column2;
+        }
+        return facts;
+    }
+
+    static Region AxisRegionOne(Region region, int index)
+    {
+        int capacity = region.Width * region.Height;
+        var rows = new int[capacity];
+        var columns = new int[capacity];
+        var lengths = new int[capacity];
+        int code = NativeCore.AxisRegionNative(region, rows, columns, lengths, out int count);
+        Region axis;
+        if (code == -99)
+            code = AxisRegionManaged(region, out axis);
+        else if (code == 0 && count > 0)
+        {
+            Array.Resize(ref rows, count);
+            Array.Resize(ref columns, count);
+            Array.Resize(ref lengths, count);
+            axis = new Region(region.Width, region.Height, rows, columns, lengths);
+        }
+        else
+            axis = new Region(region.Width, region.Height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (code == 1)
+            throw new ArgumentException($"第 {index + 1} 個物件是空的");
+        if (code != 0)
+            throw new ArgumentException("無法取出長軸像素");
+        return axis;
+    }
+
+    sealed class AxisFactSet
+    {
+        public double[] Phi = Array.Empty<double>();
+        public double[] Major = Array.Empty<double>();
+        public double[] Minor = Array.Empty<double>();
+        public double[] Ratio = Array.Empty<double>();
+        public double[] Row1 = Array.Empty<double>();
+        public double[] Column1 = Array.Empty<double>();
+        public double[] Row2 = Array.Empty<double>();
+        public double[] Column2 = Array.Empty<double>();
+    }
 }

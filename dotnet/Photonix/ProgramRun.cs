@@ -4552,6 +4552,81 @@ sealed class ProgramRun
                 Show(mixed);
                 return;
             }
+            case "major_phi":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.MajorPhi(RegionsOf(args[0])));
+                return;
+            }
+            case "major_length":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.MajorLength(RegionsOf(args[0])));
+                return;
+            }
+            case "minor_length":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.MinorLength(RegionsOf(args[0])));
+                return;
+            }
+            case "major_ratio":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.MajorRatio(RegionsOf(args[0])));
+                return;
+            }
+            case "axis_ends":
+            {
+                Need(args, 5);
+                var ends = Operators.AxisEnds(RegionsOf(args[0]));
+                Set(args[1], ends.Row1);
+                Set(args[2], ends.Column1);
+                Set(args[3], ends.Row2);
+                Set(args[4], ends.Column2);
+                return;
+            }
+            case "axis_region":
+            {
+                Need(args, 2);
+                Region[] axis = Operators.AxisRegion(RegionsOf(args[0]));
+                Set(args[1], axis);
+                Show(axis);
+                return;
+            }
+            case "select_axis":
+            {
+                string[] filled = FillGauge(args, 2, 4, 1, "'horizontal'", "15");
+                Region[] axisKept = Operators.SelectAxis(RegionsOf(filled[0]), Word(filled[2]), Num(filled[3]));
+                Set(filled[1], axisKept);
+                Show(axisKept);
+                return;
+            }
+            case "select_long":
+            {
+                string[] filled = FillGauge(args, 2, 3, 1, "2");
+                Region[] longKept = Operators.SelectLong(RegionsOf(filled[0]), Num(filled[2]));
+                Set(filled[1], longKept);
+                Show(longKept);
+                return;
+            }
+            case "moments_region_central":
+            {
+                Need(args, 4);
+                var central = Operators.MomentsRegionCentral(RegionsOf(args[0]));
+                Set(args[1], central.Mu20);
+                Set(args[2], central.Mu02);
+                Set(args[3], central.Mu11);
+                return;
+            }
+            case "moments_region_2nd_invar":
+            {
+                Need(args, 3);
+                var invar = Operators.MomentsRegion2ndInvar(RegionsOf(args[0]));
+                Set(args[1], invar.I1);
+                Set(args[2], invar.I2);
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }

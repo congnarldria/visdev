@@ -2,10 +2,10 @@
 
 目錄共 1195 個，和 `dotnet/Photonix/operators.json` 同一份。Python 引擎裡每個都有函式。
 這裡的「還沒實作」是指 Photonix 執行到該行會停下來，訊息是「還沒接上這個算子」。
-已接上的 653 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
+已接上的 663 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
 `tuple_is_serializable` 是在問 tuple 能不能序列化，不是序列埠，所以留在 Tuple。
 
-還沒接上、且與硬體無關：515 個。排除的硬體算子：27 個。
+還沒接上、且與硬體無關：505 個。排除的硬體算子：27 個。
 
 ## 數量
 
@@ -18,7 +18,7 @@
 | 分割 | 0 |
 | 形態學 | 0 |
 | 區域 | 0 |
-| 特徵 | 10 |
+| 特徵 | 0 |
 | 輪廓 | 91 |
 | 量測 | 0 |
 | 文字 | 8 |
@@ -31,7 +31,7 @@
 | 顯示 | 10 |
 | 矩陣 | 65 |
 | Tuple | 148 |
-| 合計 | 515 |
+| 合計 | 505 |
 
 ## 已接上，不列入
 
@@ -723,6 +723,16 @@
 - Vizion.mode_region
 - Vizion.select_mode
 - Vizion.select_mixed
+- Vizion.major_phi
+- Vizion.major_length
+- Vizion.minor_length
+- Vizion.major_ratio
+- Vizion.axis_ends
+- Vizion.axis_region
+- Vizion.select_axis
+- Vizion.select_long
+- Vizion.moments_region_central
+- Vizion.moments_region_2nd_invar
 
 ## 還沒接上
 
@@ -762,18 +772,7 @@
 
 ### 分割（0）
 
-### 特徵（10）
-
-- Vizion.major_phi
-- Vizion.major_length
-- Vizion.minor_length
-- Vizion.major_ratio
-- Vizion.axis_ends
-- Vizion.axis_region
-- Vizion.select_axis
-- Vizion.select_long
-- Vizion.moments_region_central
-- Vizion.moments_region_2nd_invar
+### 特徵（0）
 
 ### 輪廓（91）
 

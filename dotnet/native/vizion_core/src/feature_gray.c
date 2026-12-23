@@ -6,8 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* 第 69–72 批：亮度重心偏移、半邊切開、內外圈灰階、最弱邊緣點、弱點、頻帶、亮暗極值、峰值與眾數。
-   加權矩、3×3 形態學、逐點掃描與 256 格直方圖走純量，對齊 Python／OpenCV 的逐點次序與預設邊界。
+/* 第 69–73 批：亮度重心偏移、半邊切開、內外圈灰階、最弱邊緣點、弱點、頻帶、亮暗極值、峰值、眾數、長軸與中央矩。
+   加權矩、3×3 形態學、逐點掃描、長軸投影與 256 格直方圖走純量，對齊 Python／OpenCV 的逐點次序與預設邊界。
    x86 由 CMake 加上 -msse2 -mfpmath=sse，避免 x87 擴展精度把重心算歪。 */
 
 enum {
@@ -1065,6 +1065,247 @@ int vizion_mode_region(
     return code;
 }
 
+/* 長軸角度、重心與投影用的二階矩，直接取 vizion_region_features 的列、行與 Phi。 */
+static int axis_pose(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double* row, double* column, double* phi)
+{
+    double feat[33];
+    if (!row || !column || !phi)
+        return -1;
+    if (vizion_region_features(rows, columns, lengths, count, width, height, feat) != 0)
+        return -1;
+    if (feat[0] <= 0.0)
+        return 1;
+    *row = feat[1];
+    *column = feat[2];
+    *phi = feat[13];
+    return 0;
+}
+
+/* 掃過物件像素，量長軸與短軸的投影跨距，並挑出兩端最靠近軸線的像素。 */
+static int axis_scan(
+    const uint8_t* mask, int width, int height,
+    double row, double column, double phi,
+    double* major, double* minor,
+    int* row1, int* column1, int* row2, int* column2,
+    uint8_t* spine)
+{
+    double cosine = cos(phi);
+    double sine = sin(phi);
+    double center_across = -column * sine + row * cosine;
+    double along_min = 0.0, along_max = 0.0, across_min = 0.0, across_max = 0.0, dist_min = 0.0;
+    int found = 0;
+    int y, x;
+    int end_row[2];
+    int end_col[2];
+    int pass;
+    if (!mask || !major || !minor)
+        return -1;
+    for (y = 0; y < height; y++) {
+        for (x = 0; x < width; x++) {
+            double along, across, dist;
+            if (!mask[(size_t)y * (size_t)width + (size_t)x])
+                continue;
+            along = (double)x * cosine + (double)y * sine;
+            across = -(double)x * sine + (double)y * cosine;
+            dist = fabs(across - center_across);
+            if (!found) {
+                along_min = along_max = along;
+                across_min = across_max = across;
+                dist_min = dist;
+                found = 1;
+            } else {
+                if (along < along_min) along_min = along;
+                if (along > along_max) along_max = along;
+                if (across < across_min) across_min = across;
+                if (across > across_max) across_max = across;
+                if (dist < dist_min) dist_min = dist;
+            }
+        }
+    }
+    if (!found)
+        return 1;
+    *major = along_max - along_min + 1.0;
+    *minor = across_max - across_min + 1.0;
+    if (row1 && column1 && row2 && column2) {
+        for (pass = 0; pass < 2; pass++) {
+            double target = pass == 0 ? along_min : along_max;
+            int have = 0;
+            double best_dist = 0.0;
+            int best_row = 0, best_col = 0;
+            for (y = 0; y < height; y++) {
+                for (x = 0; x < width; x++) {
+                    double along, across, dist;
+                    if (!mask[(size_t)y * (size_t)width + (size_t)x])
+                        continue;
+                    along = (double)x * cosine + (double)y * sine;
+                    if (fabs(along - target) > 1e-6)
+                        continue;
+                    across = -(double)x * sine + (double)y * cosine;
+                    dist = fabs(across - center_across);
+                    if (!have || dist < best_dist || (dist == best_dist && (y < best_row || (y == best_row && x < best_col)))) {
+                        have = 1;
+                        best_dist = dist;
+                        best_row = y;
+                        best_col = x;
+                    }
+                }
+            }
+            if (!have)
+                return -1;
+            end_row[pass] = best_row;
+            end_col[pass] = best_col;
+        }
+        if (end_row[1] < end_row[0] || (end_row[1] == end_row[0] && end_col[1] < end_col[0])) {
+            int swap_row = end_row[0];
+            int swap_col = end_col[0];
+            end_row[0] = end_row[1];
+            end_col[0] = end_col[1];
+            end_row[1] = swap_row;
+            end_col[1] = swap_col;
+        }
+        *row1 = end_row[0];
+        *column1 = end_col[0];
+        *row2 = end_row[1];
+        *column2 = end_col[1];
+    }
+    if (spine) {
+        memset(spine, 0, (size_t)width * (size_t)height);
+        for (y = 0; y < height; y++) {
+            for (x = 0; x < width; x++) {
+                double across, dist;
+                if (!mask[(size_t)y * (size_t)width + (size_t)x])
+                    continue;
+                across = -(double)x * sine + (double)y * cosine;
+                dist = fabs(across - center_across);
+                if (dist <= dist_min + 1e-6)
+                    spine[(size_t)y * (size_t)width + (size_t)x] = 255;
+            }
+        }
+    }
+    return 0;
+}
+
+/* 長軸角度、投影長度與兩端像素。角度與 orientation_region 相同，長度是跨距加 1。空物件回 1。 */
+int vizion_axis_facts(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    double* phi, double* major, double* minor,
+    int* row1, int* column1, int* row2, int* column2)
+{
+    uint8_t* mask = 0;
+    double row = 0.0, column = 0.0, angle = 0.0;
+    int code;
+    if (!phi || !major || !minor || !row1 || !column1 || !row2 || !column2)
+        return -1;
+    *phi = 0.0;
+    *major = 0.0;
+    *minor = 0.0;
+    *row1 = 0;
+    *column1 = 0;
+    *row2 = 0;
+    *column2 = 0;
+    if (!canvas_ok(width, height) || !runs_ok(rows, columns, lengths, count))
+        return -1;
+    code = axis_pose(rows, columns, lengths, count, width, height, &row, &column, &angle);
+    if (code != 0)
+        return code;
+    mask = (uint8_t*)malloc((size_t)width * (size_t)height);
+    if (!mask)
+        return -1;
+    fill_mask(mask, width, height, rows, columns, lengths, count);
+    code = axis_scan(mask, width, height, row, column, angle, major, minor, row1, column1, row2, column2, 0);
+    free(mask);
+    if (code == 0)
+        *phi = angle;
+    return code;
+}
+
+/* 留下離長軸最近的那一層像素。正方形會留下中間兩列。空物件回 1。 */
+int vizion_axis_region(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* out_count)
+{
+    uint8_t* mask = 0;
+    uint8_t* spine = 0;
+    double row = 0.0, column = 0.0, angle = 0.0, major = 0.0, minor = 0.0;
+    int code;
+    if (!out_count)
+        return -1;
+    *out_count = 0;
+    if (!canvas_ok(width, height) || !runs_ok(rows, columns, lengths, count))
+        return -1;
+    code = axis_pose(rows, columns, lengths, count, width, height, &row, &column, &angle);
+    if (code != 0)
+        return code;
+    mask = (uint8_t*)malloc((size_t)width * (size_t)height);
+    spine = (uint8_t*)malloc((size_t)width * (size_t)height);
+    if (!mask || !spine) {
+        free(mask);
+        free(spine);
+        return -1;
+    }
+    fill_mask(mask, width, height, rows, columns, lengths, count);
+    code = axis_scan(mask, width, height, row, column, angle, &major, &minor, 0, 0, 0, 0, spine);
+    if (code == 0)
+        code = mask_to_runs(spine, width, height, out_rows, out_columns, out_lengths, capacity, out_count);
+    free(mask);
+    free(spine);
+    return code;
+}
+
+/* 中央二階矩：Mu20 是行散布，Mu02 是列散布，Mu11 是交叉項。空物件回 1。 */
+int vizion_moments_region_central(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double* mu20, double* mu02, double* mu11)
+{
+    double m11 = 0.0, m20 = 0.0, m02 = 0.0;
+    double feat[33];
+    if (!mu20 || !mu02 || !mu11)
+        return -1;
+    *mu20 = 0.0;
+    *mu02 = 0.0;
+    *mu11 = 0.0;
+    if (!canvas_ok(width, height) || !runs_ok(rows, columns, lengths, count))
+        return -1;
+    if (vizion_region_features(rows, columns, lengths, count, width, height, feat) != 0)
+        return -1;
+    if (feat[0] <= 0.0)
+        return 1;
+    if (vizion_moments_region_2nd(rows, columns, lengths, count, width, height, &m11, &m20, &m02) != 0)
+        return -1;
+    *mu20 = m02;
+    *mu02 = m20;
+    *mu11 = m11;
+    return 0;
+}
+
+/* 二階不變矩：I1 是 μ20＋μ02，I2 是 (μ20−μ02)²＋4μ11²。空物件兩個值都是 0。 */
+int vizion_moments_region_2nd_invar(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double* i1, double* i2)
+{
+    double m11 = 0.0, m20 = 0.0, m02 = 0.0;
+    double feat[33];
+    if (!i1 || !i2)
+        return -1;
+    *i1 = 0.0;
+    *i2 = 0.0;
+    if (!canvas_ok(width, height) || !runs_ok(rows, columns, lengths, count))
+        return -1;
+    if (vizion_region_features(rows, columns, lengths, count, width, height, feat) != 0)
+        return -1;
+    if (feat[0] <= 0.0)
+        return 0;
+    if (vizion_moments_region_2nd(rows, columns, lengths, count, width, height, &m11, &m20, &m02) != 0)
+        return -1;
+    *i1 = m02 + m20;
+    *i2 = (m02 - m20) * (m02 - m20) + 4.0 * m11 * m11;
+    return 0;
+}
+
 int vizion_feature_gray_selftest(void)
 {
     uint8_t gray[80 * 60];
@@ -1325,6 +1566,111 @@ int vizion_feature_gray_selftest(void)
                 return 54;
             if (vizion_gray_modes(band, 0, 0, 0, 0, 80, 60, &mode, &mode_n, &second, &second_n, &mode_area) != 1)
                 return 55;
+        }
+        {
+            int wide_r[5] = {10, 11, 12, 13, 14};
+            int wide_c[5] = {10, 10, 10, 10, 10};
+            int wide_l[5] = {20, 20, 20, 20, 20};
+            int tall_r[20];
+            int tall_c[20];
+            int tall_l[20];
+            int square_r[10];
+            int square_c[10];
+            int square_l[10];
+            int pixel_r[1] = {3};
+            int pixel_c[1] = {3};
+            int pixel_l[1] = {1};
+            int line_r[1] = {2};
+            int line_c[1] = {1};
+            int line_l[1] = {10};
+            int block_r[2] = {1, 2};
+            int block_c[2] = {1, 1};
+            int block_l[2] = {2, 2};
+            int tilt_r[19] = {21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39};
+            int tilt_c[19] = {51, 50, 50, 49, 49, 48, 48, 49, 51, 53, 55, 56, 58, 60, 62, 63, 65, 67, 69};
+            int tilt_l[19] = {1, 4, 6, 9, 10, 13, 15, 16, 15, 15, 15, 16, 15, 13, 10, 9, 6, 4, 1};
+            double phi = 0.0, major = 0.0, minor = 0.0;
+            int row1 = 0, column1 = 0, row2 = 0, column2 = 0;
+            int spine_r[32];
+            int spine_c[32];
+            int spine_l[32];
+            int spine_n = 0;
+            double mu20 = 0.0, mu02 = 0.0, mu11 = 0.0;
+            double i1 = 0.0, i2 = 0.0;
+            for (n = 0; n < 20; n++) {
+                tall_r[n] = 10 + n;
+                tall_c[n] = 50;
+                tall_l[n] = 5;
+            }
+            for (n = 0; n < 10; n++) {
+                square_r[n] = 4 + n;
+                square_c[n] = 4;
+                square_l[n] = 10;
+            }
+            if (vizion_axis_facts(wide_r, wide_c, wide_l, 5, 80, 60, &phi, &major, &minor, &row1, &column1, &row2, &column2) != 0)
+                return 56;
+            if (fabs(phi) > 1e-12 || fabs(major - 20.0) > 1e-12 || fabs(minor - 5.0) > 1e-12)
+                return 57;
+            if (row1 != 12 || column1 != 10 || row2 != 12 || column2 != 29)
+                return 58;
+            if (vizion_axis_region(wide_r, wide_c, wide_l, 5, 80, 60, spine_r, spine_c, spine_l, 32, &spine_n) != 0)
+                return 59;
+            if (spine_n != 1 || spine_r[0] != 12 || spine_c[0] != 10 || spine_l[0] != 20)
+                return 60;
+            if (vizion_axis_facts(tall_r, tall_c, tall_l, 20, 80, 60, &phi, &major, &minor, &row1, &column1, &row2, &column2) != 0)
+                return 61;
+            if (fabs(phi - 1.5707963267948966) > 1e-12 || fabs(major - 20.0) > 1e-12 || fabs(minor - 5.0) > 1e-12)
+                return 62;
+            if (row1 != 10 || column1 != 52 || row2 != 29 || column2 != 52)
+                return 63;
+            if (vizion_axis_facts(square_r, square_c, square_l, 10, 20, 20, &phi, &major, &minor, &row1, &column1, &row2, &column2) != 0)
+                return 64;
+            if (fabs(phi) > 1e-12 || fabs(major - 10.0) > 1e-12 || fabs(minor - 10.0) > 1e-12)
+                return 65;
+            if (row1 != 8 || column1 != 4 || row2 != 8 || column2 != 13)
+                return 66;
+            if (vizion_axis_region(square_r, square_c, square_l, 10, 20, 20, spine_r, spine_c, spine_l, 32, &spine_n) != 0)
+                return 67;
+            if (spine_n != 2 || spine_r[0] != 8 || spine_r[1] != 9 || spine_l[0] != 10 || spine_l[1] != 10)
+                return 68;
+            if (vizion_axis_facts(pixel_r, pixel_c, pixel_l, 1, 8, 8, &phi, &major, &minor, &row1, &column1, &row2, &column2) != 0)
+                return 69;
+            if (fabs(phi) > 1e-12 || fabs(major - 1.0) > 1e-12 || fabs(minor - 1.0) > 1e-12)
+                return 70;
+            if (row1 != 3 || column1 != 3 || row2 != 3 || column2 != 3)
+                return 71;
+            if (vizion_axis_facts(line_r, line_c, line_l, 1, 12, 8, &phi, &major, &minor, &row1, &column1, &row2, &column2) != 0)
+                return 72;
+            if (fabs(phi) > 1e-12 || fabs(major - 10.0) > 1e-12 || fabs(minor - 1.0) > 1e-12)
+                return 73;
+            if (row1 != 2 || column1 != 1 || row2 != 2 || column2 != 10)
+                return 74;
+            if (vizion_axis_facts(tilt_r, tilt_c, tilt_l, 19, 80, 60, &phi, &major, &minor, &row1, &column1, &row2, &column2) != 0)
+                return 75;
+            if (fabs(phi - 0.517887199575716) > 1e-12 || fabs(major - 26.298069033812887) > 1e-9)
+                return 76;
+            if (fabs(minor - 8.456131597523353) > 1e-9)
+                return 77;
+            if (row1 != 22 || column1 != 50 || row2 != 38 || column2 != 70)
+                return 78;
+            if (vizion_axis_facts(0, 0, 0, 0, 8, 8, &phi, &major, &minor, &row1, &column1, &row2, &column2) != 1)
+                return 79;
+            if (vizion_moments_region_central(block_r, block_c, block_l, 2, 8, 8, &mu20, &mu02, &mu11) != 0)
+                return 80;
+            if (fabs(mu20 - 1.0) > 1e-12 || fabs(mu02 - 1.0) > 1e-12 || fabs(mu11) > 1e-12)
+                return 81;
+            if (vizion_moments_region_2nd_invar(block_r, block_c, block_l, 2, 8, 8, &i1, &i2) != 0)
+                return 82;
+            if (fabs(i1 - 2.0) > 1e-12 || fabs(i2) > 1e-12)
+                return 83;
+            if (vizion_moments_region_central(pixel_r, pixel_c, pixel_l, 1, 8, 8, &mu20, &mu02, &mu11) != 0)
+                return 84;
+            if (fabs(mu20) > 1e-12 || fabs(mu02) > 1e-12 || fabs(mu11) > 1e-12)
+                return 85;
+            if (vizion_moments_region_central(0, 0, 0, 0, 8, 8, &mu20, &mu02, &mu11) != 1)
+                return 86;
+            if (vizion_moments_region_2nd_invar(0, 0, 0, 0, 8, 8, &i1, &i2) != 0 || i1 != 0.0 || i2 != 0.0)
+                return 87;
         }
     }
     return 0;
