@@ -679,6 +679,7 @@ static void SelfTest()
     CompareRegionGrid();
     CompareRegionStripe();
     CompareRegionSymmetry();
+    CompareRegionEnd();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2237,6 +2238,7 @@ static void MorphNativeCheck()
     CompareRegionGrid();
     CompareRegionStripe();
     CompareRegionSymmetry();
+    CompareRegionEnd();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -4908,6 +4910,120 @@ static void CompareRegionSymmetry()
     try
     {
         Operators.SymmetryScore(new[] { notch, SplitRect(40, 20, 0, 0, 3, 3) }, "column");
+        throw new InvalidOperationException("尺寸不同應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+}
+
+static void CompareRegionEnd()
+{
+    var bar = SplitRect(80, 60, 10, 10, 19, 29);
+    var cut = Operators.Difference(SplitRect(80, 60, 30, 40, 39, 49), SplitRect(80, 60, 30, 40, 30, 40));
+    Region[] parts = { bar, cut };
+    var pixel = new Region(8, 8, new[] { 3 }, new[] { 3 }, new[] { 1 });
+    var line = new Region(10, 10, new[] { 4 }, new[] { 2 }, new[] { 6 });
+    var scatter = new Region(8, 8, new[] { 1, 1, 3, 3, 5 }, new[] { 4, 2, 1, 6, 3 }, new[] { 1, 1, 1, 1, 1 });
+    var empty = new Region(80, 60, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var ell = Operators.Union(new[] { SplitRect(10, 10, 2, 2, 7, 2), SplitRect(10, 10, 7, 2, 7, 7) });
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    Operators.TopPoint(parts, out double[] managedTopRow, out double[] managedTopCol);
+    Operators.BottomPoint(parts, out double[] managedBottomRow, out double[] managedBottomCol);
+    Operators.LeftPoint(parts, out double[] managedLeftRow, out double[] managedLeftCol);
+    Operators.RightPoint(parts, out double[] managedRightRow, out double[] managedRightCol);
+    Region[] managedTop = Operators.TopEdge(parts);
+    Region[] managedBottom = Operators.BottomEdge(parts);
+    Region[] managedLeft = Operators.LeftEdge(parts);
+    Region[] managedRight = Operators.RightEdge(parts);
+    NativeCore.UseNative = true;
+    Operators.TopPoint(parts, out double[] nativeTopRow, out double[] nativeTopCol);
+    Operators.BottomPoint(parts, out double[] nativeBottomRow, out double[] nativeBottomCol);
+    Operators.LeftPoint(parts, out double[] nativeLeftRow, out double[] nativeLeftCol);
+    Operators.RightPoint(parts, out double[] nativeRightRow, out double[] nativeRightCol);
+    Region[] nativeTop = Operators.TopEdge(parts);
+    Region[] nativeBottom = Operators.BottomEdge(parts);
+    Region[] nativeLeft = Operators.LeftEdge(parts);
+    Region[] nativeRight = Operators.RightEdge(parts);
+    NativeCore.UseNative = previous;
+    if (!managedTopRow.SequenceEqual(nativeTopRow) || !managedTopCol.SequenceEqual(nativeTopCol) || !managedBottomRow.SequenceEqual(nativeBottomRow) || !managedBottomCol.SequenceEqual(nativeBottomCol) || !managedLeftRow.SequenceEqual(nativeLeftRow) || !managedLeftCol.SequenceEqual(nativeLeftCol) || !managedRightRow.SequenceEqual(nativeRightRow) || !managedRightCol.SequenceEqual(nativeRightCol))
+        throw new InvalidOperationException("端點和後備不同");
+    SameObjects(managedTop, nativeTop, "上邊後備");
+    SameObjects(managedBottom, nativeBottom, "下邊後備");
+    SameObjects(managedLeft, nativeLeft, "左邊後備");
+    SameObjects(managedRight, nativeRight, "右邊後備");
+    if (nativeTopRow[0] != 10 || nativeTopCol[0] != 10 || nativeTopRow[1] != 30 || nativeTopCol[1] != 41)
+        throw new InvalidOperationException("最上點和 Python 不同");
+    if (nativeBottomRow[0] != 19 || nativeBottomCol[0] != 10)
+        throw new InvalidOperationException("最下點和 Python 不同");
+    if (nativeLeftRow[0] != 10 || nativeLeftCol[0] != 10 || nativeLeftRow[1] != 31 || nativeLeftCol[1] != 40)
+        throw new InvalidOperationException("最左點和 Python 不同");
+    if (nativeRightRow[0] != 10 || nativeRightCol[0] != 29 || nativeRightRow[1] != 30 || nativeRightCol[1] != 49)
+        throw new InvalidOperationException("最右點和 Python 不同");
+    var topCenter = Operators.AreaCenterOf(nativeTop);
+    if (nativeTop[0].Area != 20 || topCenter[0].Row != 10 || Math.Abs(topCenter[0].Column - 19.5) > 1e-9)
+        throw new InvalidOperationException("長條上邊和 Python 不同");
+    if (nativeTop[1].Area != 9 || Math.Abs(topCenter[1].Column - 45) > 1e-9)
+        throw new InvalidOperationException("缺角上邊和 Python 不同");
+    var leftCenter = Operators.AreaCenterOf(nativeLeft[1]);
+    if (nativeLeft[1].Area != 9 || leftCenter[0].Row != 35 || leftCenter[0].Column != 40)
+        throw new InvalidOperationException("缺角左邊和 Python 不同");
+    var rightCenter = Operators.AreaCenterOf(nativeRight[0]);
+    if (nativeRight[0].Area != 10 || Math.Abs(rightCenter[0].Row - 14.5) > 1e-9 || rightCenter[0].Column != 29)
+        throw new InvalidOperationException("長條右邊和 Python 不同");
+    var barBox = Operators.Bounds(bar)[0];
+    Operators.TopPoint(bar, out double barTopRow, out double barTopCol);
+    Operators.RightPoint(bar, out double barRightRow, out double barRightCol);
+    if (barTopRow != barBox.Row1 || barTopCol != barBox.Column1 || barRightCol != barBox.Column2)
+        throw new InvalidOperationException("實心矩形的端點應落在外框角上");
+    Operators.TopPoint(cut, out double cutTopRow, out double cutTopCol);
+    var cutBox = Operators.Bounds(cut)[0];
+    if (cutBox.Row1 != 30 || cutBox.Column1 != 40 || cutTopRow != 30 || cutTopCol != 41)
+        throw new InvalidOperationException("缺角後最上點不該停在外框空角");
+    Operators.TopPoint(pixel, out double pixelRow, out double pixelCol);
+    if (pixelRow != 3 || pixelCol != 3 || Operators.TopEdge(pixel)[0].Area != 1)
+        throw new InvalidOperationException("單點的端點應是自己");
+    Operators.TopPoint(line, out double lineRow, out double lineCol);
+    Operators.RightPoint(line, out double lineRightRow, out double lineRightCol);
+    if (lineRow != 4 || lineCol != 2 || lineRightCol != 7 || Operators.TopEdge(line)[0].Area != 6 || Operators.LeftEdge(line)[0].Area != 1)
+        throw new InvalidOperationException("細線的端點和邊和預期不同");
+    Operators.TopPoint(scatter, out double scatterRow, out double scatterCol);
+    Operators.LeftPoint(scatter, out double scatterLeftRow, out double scatterLeftCol);
+    if (scatterRow != 1 || scatterCol != 2 || scatterLeftRow != 3 || scatterLeftCol != 1)
+        throw new InvalidOperationException("平手時應留左邊或上面");
+    Operators.BottomPoint(ell, out double ellBottomRow, out double ellBottomCol);
+    Operators.RightPoint(ell, out double ellRightRow, out double ellRightCol);
+    if (ellBottomRow != 7 || ellBottomCol != 2 || ellRightRow != 7 || ellRightCol != 7)
+        throw new InvalidOperationException("L 形的端點和 Python 不同");
+    if (Operators.BottomEdge(ell)[0].Area != 6 || Operators.RightEdge(ell)[0].Area != 1)
+        throw new InvalidOperationException("L 形的邊和 Python 不同");
+    var clipped = MatchRuns(80, 60, new[] { -1, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 60 },
+        new[] { 0, 41, 40, 40, 40, 40, 40, 40, 40, 40, 40, 0 },
+        new[] { 4, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 4 });
+    Operators.TopPoint(clipped, out double clipRow, out double clipCol);
+    Operators.LeftPoint(clipped, out double clipLeftRow, out double clipLeftCol);
+    if (clipRow != 30 || clipCol != 41 || clipLeftRow != 31 || clipLeftCol != 40)
+        throw new InvalidOperationException("越界行程裁切後仍應能找端點");
+    try
+    {
+        Operators.TopPoint(Array.Empty<Region>(), out _, out _);
+        throw new InvalidOperationException("空清單應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.TopEdge(empty);
+        throw new InvalidOperationException("空物件應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.LeftPoint(new[] { bar, SplitRect(40, 20, 0, 0, 3, 3) }, out _, out _);
         throw new InvalidOperationException("尺寸不同應失敗");
     }
     catch (ArgumentException)

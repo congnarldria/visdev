@@ -658,6 +658,22 @@ public static class NativeCore
         int[]? outOffsets, int[]? outCounts, int pieceCap, out int pieces);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_end_facts(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height,
+        double[] topRow, double[] topCol, double[] bottomRow, double[] bottomCol,
+        double[] leftRow, double[] leftCol, double[] rightRow, double[] rightCol);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_end_edge(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height, int side,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written,
+        int[]? outOffsets, int[]? outCounts, int pieceCap, out int pieces);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_nesting(
         int[] rows, int[] columns, int[] lengths, int runCount,
         int[] offsets, int[] counts, int objects,
@@ -5149,6 +5165,93 @@ public static class NativeCore
             if (code != 0 || filled != written || filledPieces != pieceCount)
                 return false;
             pieces = pieceCount == 0 ? Array.Empty<Region>() : AlignPieces(regions[0].Width, regions[0].Height, outRows, outColumns, outLengths, outOffsets, outCounts, written, pieceCount);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool TryRegionEndFacts(IReadOnlyList<Region> regions, out Operators.EndFacts facts)
+    {
+        facts = new Operators.EndFacts();
+        if (!IsLoaded || !UseNative || regions == null || regions.Count == 0)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            int objects = regions.Count;
+            var topRow = new double[objects];
+            var topCol = new double[objects];
+            var bottomRow = new double[objects];
+            var bottomCol = new double[objects];
+            var leftRow = new double[objects];
+            var leftCol = new double[objects];
+            var rightRow = new double[objects];
+            var rightCol = new double[objects];
+            int code = vizion_region_end_facts(
+                rows, columns, lengths, rows.Length, offsets, counts, objects,
+                regions[0].Width, regions[0].Height,
+                topRow, topCol, bottomRow, bottomCol, leftRow, leftCol, rightRow, rightCol);
+            if (code != 0)
+                return false;
+            facts.TopRow = topRow;
+            facts.TopColumn = topCol;
+            facts.BottomRow = bottomRow;
+            facts.BottomColumn = bottomCol;
+            facts.LeftRow = leftRow;
+            facts.LeftColumn = leftCol;
+            facts.RightRow = rightRow;
+            facts.RightColumn = rightCol;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool TryRegionEndEdge(IReadOnlyList<Region> regions, int side, out Region[] edges)
+    {
+        edges = Array.Empty<Region>();
+        if (!IsLoaded || !UseNative || regions == null || regions.Count == 0)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            int code = vizion_region_end_edge(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                regions[0].Width, regions[0].Height, side,
+                null, null, null, 0, out int written, null, null, 0, out int pieces);
+            if (code != 0 || written < 0 || pieces < 0)
+                return false;
+            var outRows = new int[Math.Max(written, 1)];
+            var outColumns = new int[Math.Max(written, 1)];
+            var outLengths = new int[Math.Max(written, 1)];
+            var outOffsets = new int[Math.Max(pieces, 1)];
+            var outCounts = new int[Math.Max(pieces, 1)];
+            code = vizion_region_end_edge(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                regions[0].Width, regions[0].Height, side,
+                outRows, outColumns, outLengths, written, out int filled, outOffsets, outCounts, pieces, out int filledPieces);
+            if (code != 0 || filled != written || filledPieces != pieces)
+                return false;
+            edges = pieces == 0 ? Array.Empty<Region>() : AlignPieces(regions[0].Width, regions[0].Height, outRows, outColumns, outLengths, outOffsets, outCounts, written, pieces);
             return true;
         }
         catch (DllNotFoundException)

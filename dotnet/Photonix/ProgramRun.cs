@@ -2556,6 +2556,54 @@ sealed class ProgramRun
                 Set(args[1], keptOdd);
                 Show(keptOdd);
                 return;
+            case "top_point":
+                Need(args, 3);
+                Operators.TopPoint(RegionsOf(args[0]), out double[] topRows, out double[] topCols);
+                Set(args[1], topRows);
+                Set(args[2], topCols);
+                return;
+            case "bottom_point":
+                Need(args, 3);
+                Operators.BottomPoint(RegionsOf(args[0]), out double[] bottomRows, out double[] bottomCols);
+                Set(args[1], bottomRows);
+                Set(args[2], bottomCols);
+                return;
+            case "left_point":
+                Need(args, 3);
+                Operators.LeftPoint(RegionsOf(args[0]), out double[] leftRows, out double[] leftCols);
+                Set(args[1], leftRows);
+                Set(args[2], leftCols);
+                return;
+            case "right_point":
+                Need(args, 3);
+                Operators.RightPoint(RegionsOf(args[0]), out double[] rightRows, out double[] rightCols);
+                Set(args[1], rightRows);
+                Set(args[2], rightCols);
+                return;
+            case "top_edge":
+                Need(args, 2);
+                Region[] topEdges = Operators.TopEdge(RegionsOf(args[0]));
+                Set(args[1], topEdges);
+                Show(topEdges);
+                return;
+            case "bottom_edge":
+                Need(args, 2);
+                Region[] bottomEdges = Operators.BottomEdge(RegionsOf(args[0]));
+                Set(args[1], bottomEdges);
+                Show(bottomEdges);
+                return;
+            case "left_edge":
+                Need(args, 2);
+                Region[] leftEdges = Operators.LeftEdge(RegionsOf(args[0]));
+                Set(args[1], leftEdges);
+                Show(leftEdges);
+                return;
+            case "right_edge":
+                Need(args, 2);
+                Region[] rightEdges = Operators.RightEdge(RegionsOf(args[0]));
+                Set(args[1], rightEdges);
+                Show(rightEdges);
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;

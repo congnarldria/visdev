@@ -667,6 +667,24 @@ VIZION_EXPORT int VIZION_CALL vizion_region_symmetry_piece(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_symmetry_selftest(void);
 
+/* 每個物件的最上、最下、最左、最右端點。平手時留左或上。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_end_facts(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height,
+    double* top_row, double* top_col, double* bottom_row, double* bottom_col,
+    double* left_row, double* left_col, double* right_row, double* right_col);
+
+/* 留下最上、最下的整列，或最左、最右的整行。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_end_edge(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, int side,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written,
+    int* out_offsets, int* out_counts, int piece_cap, int* pieces);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_end_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */
