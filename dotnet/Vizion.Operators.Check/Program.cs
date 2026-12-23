@@ -671,6 +671,7 @@ static void SelfTest()
     CompareRegionSide();
     CompareRegionPartition();
     CompareRegionDefect();
+    CompareRegionNest();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2221,6 +2222,7 @@ static void MorphNativeCheck()
     CompareRegionSide();
     CompareRegionPartition();
     CompareRegionDefect();
+    CompareRegionNest();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -3512,6 +3514,131 @@ static void CompareRegionDefect()
     {
         Operators.RegionDefects(new Region[] { notched, empty }, 1, "city-block");
         throw new InvalidOperationException("空物件應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+}
+
+static void CompareRegionNest()
+{
+    var frame = Operators.Difference(SplitRect(80, 60, 5, 5, 44, 44), SplitRect(80, 60, 15, 15, 34, 34));
+    var middle = SplitRect(80, 60, 18, 18, 31, 31);
+    var tiny = SplitRect(80, 60, 22, 22, 25, 25);
+    var outside = SplitRect(80, 60, 50, 50, 54, 54);
+    Region[] parts = { frame, middle, tiny, outside };
+    var empty = new Region(80, 60, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var sameA = SplitRect(20, 10, 0, 0, 4, 4);
+    var sameB = SplitRect(20, 10, 0, 0, 4, 4);
+    Region[] same = { sameA, sameB };
+    var ringA = Operators.Difference(SplitRect(20, 20, 2, 2, 12, 12), SplitRect(20, 20, 5, 5, 8, 8));
+    var ringB = Operators.Difference(SplitRect(20, 20, 2, 2, 12, 12), SplitRect(20, 20, 5, 5, 8, 8));
+    Region[] rings = { ringA, ringB };
+    var box = SplitRect(16, 16, 2, 2, 10, 10);
+    var point = new Region(16, 16, new[] { 5 }, new[] { 5 }, new[] { 1 });
+    Region[] boxed = { box, point };
+    var left = SplitRect(16, 16, 2, 2, 10, 3);
+    var right = SplitRect(16, 16, 2, 8, 10, 9);
+    var bottom = SplitRect(16, 16, 9, 2, 10, 9);
+    var mouth = Operators.Union(new[] { left, right, bottom });
+    Region[] cupped = { mouth, point };
+    var holeRing = Operators.Difference(SplitRect(20, 20, 2, 2, 14, 14), SplitRect(20, 20, 4, 4, 12, 12));
+    var blob = SplitRect(20, 20, 5, 5, 11, 11);
+    Region[] nestedHole = { holeRing, blob };
+    var line = new Region(16, 16, new[] { 4 }, new[] { 2 }, new[] { 8 });
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    Region[] managedInner = Operators.SelectInner(parts);
+    Region[] managedOuter = Operators.SelectOuter(parts);
+    Region[] managedHolder = Operators.SelectContainer(parts);
+    Region[] managedLeaf = Operators.Innermost(parts);
+    Region[] managedLevel = Operators.SelectDepth(parts, 1);
+    double[] managedIndex = Operators.ContainerIndex(parts);
+    double[] managedInside = Operators.InnerCount(parts);
+    double[] managedDepth = Operators.NestingDepth(parts);
+    NativeCore.UseNative = true;
+    Region[] nativeInner = Operators.SelectInner(parts);
+    Region[] nativeOuter = Operators.SelectOuter(parts);
+    Region[] nativeHolder = Operators.SelectContainer(parts);
+    Region[] nativeLeaf = Operators.Innermost(parts);
+    Region[] nativeLevel = Operators.SelectDepth(parts, 1);
+    double[] nativeIndex = Operators.ContainerIndex(parts);
+    double[] nativeInside = Operators.InnerCount(parts);
+    double[] nativeDepth = Operators.NestingDepth(parts);
+    NativeCore.UseNative = previous;
+    SameObjects(managedInner, nativeInner, "內層後備");
+    SameObjects(managedOuter, nativeOuter, "外層後備");
+    SameObjects(managedHolder, nativeHolder, "容器後備");
+    SameObjects(managedLeaf, nativeLeaf, "最內層後備");
+    SameObjects(managedLevel, nativeLevel, "層級後備");
+    if (!managedIndex.SequenceEqual(nativeIndex) || !managedInside.SequenceEqual(nativeInside) || !managedDepth.SequenceEqual(nativeDepth))
+        throw new InvalidOperationException("包住編號、內含數或層數和後備不同");
+    if (nativeInner.Length != 2 || nativeInner[0].Area != 196 || nativeInner[1].Area != 16)
+        throw new InvalidOperationException("被包住的物件和 Python 不同");
+    if (nativeOuter.Length != 2 || nativeOuter[0].Area != 1200 || nativeOuter[1].Area != 25)
+        throw new InvalidOperationException("沒有被包住的物件和 Python 不同");
+    if (nativeHolder.Length != 2 || nativeHolder[0].Area != 1200 || nativeHolder[1].Area != 196)
+        throw new InvalidOperationException("容器物件和 Python 不同");
+    if (nativeLeaf.Length != 1 || nativeLeaf[0].Area != 16)
+        throw new InvalidOperationException("最裡面的物件和 Python 不同");
+    var leafCenter = Operators.AreaCenterOf(nativeLeaf);
+    if (Math.Abs(leafCenter[0].Row - 23.5) > 1e-9 || Math.Abs(leafCenter[0].Column - 23.5) > 1e-9)
+        throw new InvalidOperationException("最裡面物件的中心和 Python 不同");
+    if (nativeLevel.Length != 1 || nativeLevel[0].Area != 196)
+        throw new InvalidOperationException("第 1 層和 Python 不同");
+    if (Operators.SelectDepth(parts, 2).Length != 1 || Operators.SelectDepth(parts, 0).Length != 2 || Operators.SelectDepth(parts, 3).Length != 0)
+        throw new InvalidOperationException("層級篩選和 Python 不同");
+    if (nativeIndex[0] != 0 || nativeIndex[1] != 1 || nativeIndex[2] != 2 || nativeIndex[3] != 0)
+        throw new InvalidOperationException("包住編號和 Python 不同");
+    if (nativeInside[0] != 2 || nativeInside[1] != 1 || nativeInside[2] != 0 || nativeInside[3] != 0)
+        throw new InvalidOperationException("內含數和 Python 不同");
+    if (nativeDepth[0] != 0 || nativeDepth[1] != 1 || nativeDepth[2] != 2 || nativeDepth[3] != 0)
+        throw new InvalidOperationException("層數和 Python 不同");
+    if (Operators.SelectInner(same).Length != 0 || Operators.ContainerIndex(same)[0] != 0 || Operators.ContainerIndex(same)[1] != 0)
+        throw new InvalidOperationException("一樣大的兩塊不應互相包住");
+    double[] ringIndex = Operators.ContainerIndex(rings);
+    double[] ringDepth = Operators.NestingDepth(rings);
+    if (Operators.SelectInner(rings).Length != 2 || ringIndex[0] != 2 || ringIndex[1] != 1 || ringDepth[0] != 1 || ringDepth[1] != 1)
+        throw new InvalidOperationException("一樣大的兩個環應互相包住，因為孔洞填滿後實心比較大");
+    if (Operators.ContainerIndex(boxed)[1] != 1 || Operators.NestingDepth(boxed)[1] != 1)
+        throw new InvalidOperationException("方塊裡的單點應被包住");
+    if (Operators.SelectInner(cupped).Length != 0 || Operators.ContainerIndex(cupped)[1] != 0)
+        throw new InvalidOperationException("開口裡的點不應算被包住");
+    if (Operators.ContainerIndex(nestedHole)[1] != 1 || Operators.InnerCount(nestedHole)[0] != 1)
+        throw new InvalidOperationException("孔洞裡的物件應算被包住");
+    if (Operators.SelectInner(box).Length != 0 || Operators.SelectOuter(box).Length != 1 || Operators.Innermost(box).Length != 0
+        || Operators.ContainerIndex(box)[0] != 0 || Operators.InnerCount(line)[0] != 0 || Operators.NestingDepth(line)[0] != 0)
+        throw new InvalidOperationException("單一物件或細線的包住結果不對");
+    if (Operators.SelectDepth(parts, 0.4).Length != 2 || Operators.SelectDepth(parts, 1.5).Length != 1)
+        throw new InvalidOperationException("Depth 四捨五入和 Python 不同");
+    try
+    {
+        Operators.SelectInner(empty);
+        throw new InvalidOperationException("空區域應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectInner(new Region[] { frame, empty });
+        throw new InvalidOperationException("空物件應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectDepth(parts, -1);
+        throw new InvalidOperationException("負的 Depth 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.NestingDepth(Array.Empty<Region>());
+        throw new InvalidOperationException("空集合物件應失敗");
     }
     catch (ArgumentException)
     {

@@ -536,6 +536,13 @@ public static class NativeCore
         int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_nesting(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height,
+        int[] holders, int[] inside, int[] depth);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_defects(
         int[] rows, int[] columns, int[] lengths, int count,
         int width, int height, double minDepth, int metric,
@@ -4336,6 +4343,40 @@ public static class NativeCore
             depths = depthValues;
             pointRows = rowsOut;
             pointColumns = colsOut;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionNesting(IReadOnlyList<Region> regions, out int[] holders, out int[] inside, out int[] depth)
+    {
+        holders = Array.Empty<int>();
+        inside = Array.Empty<int>();
+        depth = Array.Empty<int>();
+        if (!IsLoaded || !UseNative || regions == null || regions.Count == 0)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            var holderValues = new int[regions.Count];
+            var insideValues = new int[regions.Count];
+            var depthValues = new int[regions.Count];
+            int code = vizion_region_nesting(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                regions[0].Width, regions[0].Height, holderValues, insideValues, depthValues);
+            if (code != 0)
+                return false;
+            holders = holderValues;
+            inside = insideValues;
+            depth = depthValues;
             return true;
         }
         catch (DllNotFoundException)

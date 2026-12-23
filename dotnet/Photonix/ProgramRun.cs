@@ -2201,6 +2201,48 @@ sealed class ProgramRun
                 Set(args[1], filledDefects);
                 Show(filledDefects);
                 return;
+            case "select_inner":
+                Need(args, 2);
+                Region[] innerKept = Operators.SelectInner(RegionsOf(args[0]));
+                Set(args[1], innerKept);
+                Show(innerKept);
+                return;
+            case "select_outer":
+                Need(args, 2);
+                Region[] outerKept = Operators.SelectOuter(RegionsOf(args[0]));
+                Set(args[1], outerKept);
+                Show(outerKept);
+                return;
+            case "select_container":
+                Need(args, 2);
+                Region[] holdersKept = Operators.SelectContainer(RegionsOf(args[0]));
+                Set(args[1], holdersKept);
+                Show(holdersKept);
+                return;
+            case "innermost":
+                Need(args, 2);
+                Region[] leafKept = Operators.Innermost(RegionsOf(args[0]));
+                Set(args[1], leafKept);
+                Show(leafKept);
+                return;
+            case "select_depth":
+                Need(args, 3);
+                Region[] depthKept = Operators.SelectDepth(RegionsOf(args[0]), Num(args[2]));
+                Set(args[1], depthKept);
+                Show(depthKept);
+                return;
+            case "container_index":
+                Need(args, 2);
+                Set(args[1], Operators.ContainerIndex(RegionsOf(args[0])));
+                return;
+            case "inner_count":
+                Need(args, 2);
+                Set(args[1], Operators.InnerCount(RegionsOf(args[0])));
+                return;
+            case "nesting_depth":
+                Need(args, 2);
+                Set(args[1], Operators.NestingDepth(RegionsOf(args[0])));
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;

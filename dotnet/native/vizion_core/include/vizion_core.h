@@ -522,6 +522,15 @@ VIZION_EXPORT int VIZION_CALL vizion_region_defects(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_defect_selftest(void);
 
+/* 先把外輪廓填滿，再算出每個物件被誰包住、裡面有幾個、被幾層包住。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_nesting(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height,
+    int* holders, int* inside, int* depth);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_nest_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */
