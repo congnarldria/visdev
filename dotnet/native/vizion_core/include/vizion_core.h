@@ -753,6 +753,44 @@ VIZION_EXPORT int VIZION_CALL vizion_region_gen_hline(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_fill_selftest(void);
 
+/* 依寬高與百分比的 numpy PCG64 排列挑出前景像素。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_gen_random(
+    int width, int height, double percent,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 長軸接近水平時回傳列跨距，接近垂直時回傳行跨距。空區域是 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_thickness(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int* thickness);
+
+/* 直方圖柱。成功時寫回畫布寬高。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_gen_histo(
+    const double* values, int count, double row, double column, double scale,
+    int* out_width, int* out_height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 一列固定矩形，物件之間空一像素。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_gen_random_rects(
+    int wide, int tall, int count,
+    int* out_width, int* out_height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written,
+    int* out_offsets, int* out_counts, int piece_cap, int* pieces);
+
+/* 聯集後依列優先拿掉 Distance 個前景像素。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_hamming_change(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, int distance,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 外框鏈碼。空區域回 -3。單點時 written 為 0。chain 傳 NULL 時只回傳碼數。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_chain(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    int* start_row, int* start_column, int* chain, int capacity, int* written);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_last_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */

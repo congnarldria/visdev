@@ -5619,4 +5619,197 @@ public static class NativeCore
 
     public static bool TryRegionGenHline(double phi, double distance, int width, int height, out Region region)
         => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_gen_hline(phi, distance, width, height, r, c, l, cap, out written), width, height, out region);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_gen_random(
+        int width, int height, double percent,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_thickness(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, out int thickness);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_gen_histo(
+        double[] values, int count, double row, double column, double scale,
+        out int outWidth, out int outHeight,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_gen_random_rects(
+        int wide, int tall, int count,
+        out int outWidth, out int outHeight,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written,
+        int[]? outOffsets, int[]? outCounts, int pieceCap, out int pieces);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_hamming_change(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[]? offsets, int[]? counts, int objects,
+        int width, int height, int distance,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_chain(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height,
+        out int startRow, out int startColumn, int[]? chain, int capacity, out int written);
+
+    public static bool TryRegionGenRandom(int width, int height, double percent, out Region region)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_gen_random(width, height, percent, r, c, l, cap, out written), width, height, out region);
+
+    public static bool TryRegionThickness(Region region, out int thickness)
+    {
+        thickness = 0;
+        if (!IsLoaded || !UseNative || region == null)
+            return false;
+        try
+        {
+            return vizion_region_thickness(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, out thickness) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionGenHisto(double[] values, double row, double column, double scale, out Region region)
+    {
+        region = new Region(1, 1, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (!IsLoaded || !UseNative || values == null)
+            return false;
+        try
+        {
+            int code = vizion_region_gen_histo(values, values.Length, row, column, scale, out int width, out int height, null, null, null, 0, out int count);
+            if (code != 0 || width < 1 || height < 1)
+                return false;
+            if (count == 0)
+            {
+                region = new Region(width, height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+                return true;
+            }
+            var rows = new int[count];
+            var columns = new int[count];
+            var lengths = new int[count];
+            code = vizion_region_gen_histo(values, values.Length, row, column, scale, out width, out height, rows, columns, lengths, count, out int written);
+            if (code != 0 || written != count)
+                return false;
+            region = new Region(width, height, rows, columns, lengths);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool TryRegionGenRandomRects(int wide, int tall, int count, out Region[] piecesOut)
+    {
+        piecesOut = Array.Empty<Region>();
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = vizion_region_gen_random_rects(wide, tall, count, out int width, out int height, null, null, null, 0, out int written, null, null, 0, out int pieces);
+            if (code != 0 || pieces < 1 || written < 0)
+                return false;
+            var rows = new int[Math.Max(written, 1)];
+            var columns = new int[Math.Max(written, 1)];
+            var lengths = new int[Math.Max(written, 1)];
+            var offsets = new int[pieces];
+            var counts = new int[pieces];
+            code = vizion_region_gen_random_rects(wide, tall, count, out width, out height, rows, columns, lengths, written, out int filled, offsets, counts, pieces, out int filledPieces);
+            if (code != 0 || filled != written || filledPieces != pieces)
+                return false;
+            piecesOut = AlignPieces(width, height, rows, columns, lengths, offsets, counts, written, pieces);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool TryRegionHammingChange(IReadOnlyList<Region> regions, int distance, out Region region)
+    {
+        region = new Region(1, 1, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+        if (!IsLoaded || !UseNative || regions == null || regions.Count == 0)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            int width = regions[0].Width;
+            int height = regions[0].Height;
+            int code = vizion_region_hamming_change(rows, columns, lengths, rows.Length, offsets, counts, regions.Count, width, height, distance, null, null, null, 0, out int written);
+            if (code != 0)
+                return false;
+            if (written == 0)
+            {
+                region = new Region(width, height, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+                return true;
+            }
+            var outRows = new int[written];
+            var outColumns = new int[written];
+            var outLengths = new int[written];
+            code = vizion_region_hamming_change(rows, columns, lengths, rows.Length, offsets, counts, regions.Count, width, height, distance, outRows, outColumns, outLengths, written, out int filled);
+            if (code != 0 || filled != written)
+                return false;
+            region = new Region(width, height, outRows, outColumns, outLengths);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionChain(Region region, out int row, out int column, out int[] chain)
+    {
+        row = 0;
+        column = 0;
+        chain = Array.Empty<int>();
+        if (!IsLoaded || !UseNative || region == null)
+            return false;
+        try
+        {
+            int code = vizion_region_chain(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, out row, out column, null, 0, out int count);
+            if (code != 0)
+                return false;
+            if (count == 0)
+                return true;
+            chain = new int[count];
+            code = vizion_region_chain(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, out row, out column, chain, count, out int written);
+            return code == 0 && written == count;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
 }

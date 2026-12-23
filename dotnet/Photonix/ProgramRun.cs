@@ -2735,6 +2735,41 @@ sealed class ProgramRun
                 Set(args[0], hline);
                 Show(hline);
                 return;
+            case "gen_random_region":
+                Need(args, 4);
+                var randomRegion = Operators.GenRandomRegion(Num(args[1]), Num(args[2]), Num(args[3]));
+                Set(args[0], randomRegion);
+                Show(randomRegion);
+                return;
+            case "get_region_thickness":
+                Need(args, 2);
+                Set(args[1], Operators.GetRegionThickness(RegionsOf(args[0])));
+                return;
+            case "gen_region_histo":
+                Need(args, 5);
+                var histoRegion = Operators.GenRegionHisto(NumList(args[1]), Num(args[2]), Num(args[3]), Num(args[4]));
+                Set(args[0], histoRegion);
+                Show(histoRegion);
+                return;
+            case "gen_random_regions":
+                Need(args, 8);
+                Region[] randomRects = Operators.GenRandomRegions(Word(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]), Num(args[6]), Num(args[7]));
+                Set(args[0], randomRects);
+                Show(randomRects);
+                return;
+            case "hamming_change_region":
+                Need(args, 3);
+                var hammingRegion = Operators.HammingChangeRegion(RegionsOf(args[0]), Num(args[2]));
+                Set(args[1], hammingRegion);
+                Show(hammingRegion);
+                return;
+            case "get_region_chain":
+                Need(args, 4);
+                Operators.GetRegionChain(RegionsOf(args[0]), out int chainRow, out int chainCol, out int[] chainCodes);
+                Set(args[1], new[] { (double)chainRow });
+                Set(args[2], new[] { (double)chainCol });
+                Set(args[3], chainCodes.Select(item => (double)item).ToArray());
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;

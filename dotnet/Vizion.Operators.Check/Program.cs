@@ -683,6 +683,7 @@ static void SelfTest()
     CompareRegionHole();
     CompareRegionWindow();
     CompareRegionFill();
+    CompareRegionLast();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2245,6 +2246,7 @@ static void MorphNativeCheck()
     CompareRegionHole();
     CompareRegionWindow();
     CompareRegionFill();
+    CompareRegionLast();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -5870,6 +5872,165 @@ static Region ReferenceThreshold(byte[] gray, int width, int height, int minGray
         }
     }
     return new Region(width, height, rows.ToArray(), columns.ToArray(), lengths.ToArray());
+}
+
+static void CompareRegionLast()
+{
+    if (!NativeCore.IsLoaded)
+        throw new InvalidOperationException("找不到 vizion_core，無法比對原生區域收尾算子");
+    var wide = SplitRect(5, 3, 0, 0, 2, 4);
+    var tall = SplitRect(3, 5, 0, 0, 4, 2);
+    var empty = new Region(4, 4, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var pixel = new Region(3, 3, new[] { 1 }, new[] { 1 }, new[] { 1 });
+    var block = SplitRect(4, 4, 0, 0, 3, 3);
+    var tiny = SplitRect(4, 4, 0, 0, 1, 1);
+    var left = SplitRect(12, 8, 1, 1, 2, 2);
+    var right = SplitRect(12, 8, 1, 7, 4, 10);
+    Region joined = Operators.Union(left, right);
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    Region managedRandom = Operators.GenRandomRegion(10, 10, 25);
+    Region managedZero = Operators.GenRandomRegion(4, 3, 0);
+    double[] managedThick = Operators.GetRegionThickness(new[] { wide, tall, empty, pixel });
+    Region managedHisto = Operators.GenRegionHisto(new[] { 0.0, 0.0, 4.0 }, 0, 0, 1);
+    Region managedHalf = Operators.GenRegionHisto(new[] { 1.0, 2.0, 3.0 }, 0, 0, 1.5);
+    Region[] managedRects = Operators.GenRandomRegions("rectangle", 2, 2, 2, 2, 0, 2);
+    Region managedHam = Operators.HammingChangeRegion(block, 3);
+    Operators.GetRegionChain(tiny, out int managedRow, out int managedCol, out int[] managedChain);
+    Operators.GetRegionChain(pixel, out int managedPixRow, out int managedPixCol, out int[] managedPixChain);
+    Operators.GetRegionChain(joined, out int managedJoinRow, out int managedJoinCol, out int[] managedJoinChain);
+    NativeCore.UseNative = true;
+    Region nativeRandom = Operators.GenRandomRegion(10, 10, 25);
+    Region nativeZero = Operators.GenRandomRegion(4, 3, 0);
+    double[] nativeThick = Operators.GetRegionThickness(new[] { wide, tall, empty, pixel });
+    Region nativeHisto = Operators.GenRegionHisto(new[] { 0.0, 0.0, 4.0 }, 0, 0, 1);
+    Region nativeHalf = Operators.GenRegionHisto(new[] { 1.0, 2.0, 3.0 }, 0, 0, 1.5);
+    Region[] nativeRects = Operators.GenRandomRegions("'rectangle'", 2, 2, 2, 2, 0, 2);
+    Region nativeHam = Operators.HammingChangeRegion(block, 3);
+    Operators.GetRegionChain(tiny, out int nativeRow, out int nativeCol, out int[] nativeChain);
+    Operators.GetRegionChain(pixel, out int nativePixRow, out int nativePixCol, out int[] nativePixChain);
+    Operators.GetRegionChain(joined, out int nativeJoinRow, out int nativeJoinCol, out int[] nativeJoinChain);
+    NativeCore.UseNative = previous;
+    SameRegion(managedRandom, nativeRandom, "隨機區域後備");
+    SameRegion(managedZero, nativeZero, "零百分比後備");
+    if (!managedThick.SequenceEqual(nativeThick))
+        throw new InvalidOperationException("厚度和後備不同");
+    SameRegion(managedHisto, nativeHisto, "直方圖柱後備");
+    SameRegion(managedHalf, nativeHalf, "半格直方圖後備");
+    SameObjects(managedRects, nativeRects, "矩形列後備");
+    SameRegion(managedHam, nativeHam, "漢明刪點後備");
+    if (managedRow != nativeRow || managedCol != nativeCol || !managedChain.SequenceEqual(nativeChain))
+        throw new InvalidOperationException("鏈碼和後備不同");
+    if (managedPixRow != nativePixRow || managedPixCol != nativePixCol || !managedPixChain.SequenceEqual(nativePixChain))
+        throw new InvalidOperationException("單點鏈碼和後備不同");
+    if (managedJoinRow != nativeJoinRow || managedJoinCol != nativeJoinCol || !managedJoinChain.SequenceEqual(nativeJoinChain))
+        throw new InvalidOperationException("多塊鏈碼和後備不同");
+    int[] chosen = { 71, 8, 31, 81, 65, 15, 96, 41, 20, 46, 29, 23, 82, 84, 38, 16, 90, 73, 88, 99, 86, 91, 4, 10, 76 };
+    if (nativeRandom.Area != 25 || nativeRandom.Width != 10 || nativeRandom.Height != 10)
+        throw new InvalidOperationException("gen_random_region 面積和 Python 不同");
+    foreach (int at in chosen)
+    {
+        if (Operators.Contains(nativeRandom, at / 10, at % 10) != 1)
+            throw new InvalidOperationException("隨機區域的像素和 numpy 排列不同");
+    }
+    if (nativeZero.Area != 0)
+        throw new InvalidOperationException("百分比 0 應是空區域");
+    if (nativeThick.Length != 4 || nativeThick[0] != 3 || nativeThick[1] != 3 || nativeThick[2] != 0 || nativeThick[3] != 1)
+        throw new InvalidOperationException("get_region_thickness 和 Python 不同");
+    if (nativeHisto.Area != 4 || nativeHisto.Width != 3 || nativeHisto.Height != 4 || Operators.Contains(nativeHisto, 0, 2) != 1 || Operators.Contains(nativeHisto, 3, 2) != 1 || Operators.Contains(nativeHisto, 0, 0) != 0)
+        throw new InvalidOperationException("gen_region_histo 和 Python 不同");
+    if (nativeHalf.Area != 9 || Operators.Contains(nativeHalf, 1, 0) != 1 || Operators.Contains(nativeHalf, 2, 0) != 0)
+        throw new InvalidOperationException("直方圖高度應依 Python round 取偶數");
+    if (nativeRects.Length != 2 || nativeRects[0].Area != 4 || nativeRects[1].Area != 4 || nativeRects[0].Width != 5 || Operators.Contains(nativeRects[1], 0, 3) != 1 || Operators.Contains(nativeRects[0], 0, 2) != 0)
+        throw new InvalidOperationException("gen_random_regions 和 Python 不同");
+    if (nativeHam.Area != 13 || Operators.Contains(nativeHam, 0, 0) != 0 || Operators.Contains(nativeHam, 0, 2) != 0 || Operators.Contains(nativeHam, 0, 3) != 1)
+        throw new InvalidOperationException("hamming_change_region 和 Python 不同");
+    if (nativeRow != 0 || nativeCol != 0 || nativeChain.Length != 4 || nativeChain[0] != 2 || nativeChain[1] != 0 || nativeChain[2] != 6 || nativeChain[3] != 4)
+        throw new InvalidOperationException("get_region_chain 和 Python 不同");
+    if (nativePixRow != 1 || nativePixCol != 1 || nativePixChain.Length != 0)
+        throw new InvalidOperationException("單點應沒有鏈碼");
+    if (nativeJoinRow != 1 || nativeJoinCol != 7)
+        throw new InvalidOperationException("多塊區域應取 OpenCV 清單的第一條外框");
+    try
+    {
+        Operators.GenRandomRegion(0, 4, 10);
+        throw new InvalidOperationException("寬度 0 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.GenRandomRegion(4, 4, 120);
+        throw new InvalidOperationException("百分比超出範圍應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.GenRegionHisto(Array.Empty<double>(), 0, 0, 1);
+        throw new InvalidOperationException("空直方圖應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.GenRegionHisto(new[] { -1.0 }, 0, 0, 1);
+        throw new InvalidOperationException("負直方圖應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.GenRegionHisto(new[] { 1.0 }, 0, 0, 0);
+        throw new InvalidOperationException("Scale 0 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.GenRandomRegions("circle", 2, 2, 2, 2, 0, 1);
+        throw new InvalidOperationException("非 rectangle 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.HammingChangeRegion(block, 17);
+        throw new InvalidOperationException("Distance 大於面積應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.HammingChangeRegion(block, -1);
+        throw new InvalidOperationException("負 Distance 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.GetRegionChain(empty, out _, out _, out _);
+        throw new InvalidOperationException("空區域鏈碼應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.GetRegionChain(new[] { tiny, pixel }, out _, out _, out _);
+        throw new InvalidOperationException("兩個物件的鏈碼應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
 }
 
 static void SameRegion(Region actual, Region expect, string label)
