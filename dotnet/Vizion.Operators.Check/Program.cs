@@ -665,6 +665,7 @@ static void SelfTest()
     CompareRegionTrace();
     CompareRegionSplit();
     CompareRegionSector();
+    CompareRegionThick();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2209,6 +2210,7 @@ static void MorphNativeCheck()
     CompareRegionTrace();
     CompareRegionSplit();
     CompareRegionSector();
+    CompareRegionThick();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -2763,6 +2765,125 @@ static void CompareRegionSector()
         throw new InvalidOperationException("無效方位應失敗");
     }
     catch (ArgumentException)
+    {
+    }
+}
+
+static void CompareRegionThick()
+{
+    var square = SplitRect(8, 8, 2, 2, 6, 6);
+    var empty = new Region(8, 8, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var point = new Region(5, 5, new[] { 2 }, new[] { 2 }, new[] { 1 });
+    var line = new Region(9, 5, new[] { 2 }, new[] { 1 }, new[] { 7 });
+    var full = SplitRect(4, 4, 0, 0, 3, 3);
+    var dumbRows = new List<int>();
+    var dumbCols = new List<int>();
+    var dumbLens = new List<int>();
+    for (int row = 2; row <= 8; row++)
+    {
+        if (row >= 4 && row <= 6)
+        {
+            dumbRows.Add(row);
+            dumbCols.Add(1);
+            dumbLens.Add(19);
+        }
+        else
+        {
+            dumbRows.Add(row);
+            dumbCols.Add(1);
+            dumbLens.Add(7);
+            dumbRows.Add(row);
+            dumbCols.Add(13);
+            dumbLens.Add(7);
+        }
+    }
+    var dumbbell = new Region(21, 11, dumbRows.ToArray(), dumbCols.ToArray(), dumbLens.ToArray());
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    ImageBuffer managedImage = Operators.ThicknessImage(square, "chessboard");
+    Operators.ThicknessMax(square, "chessboard", out int[] managedRows, out int[] managedCols, out double[] managedDist);
+    Operators.ThicknessNeck(dumbbell, "chessboard", out int[] managedNeckRows, out int[] managedNeckCols, out double[] managedNeck);
+    double[] managedMean = Operators.ThicknessMean(dumbbell, "chessboard");
+    double[] managedRatio = Operators.NeckRatio(dumbbell, "chessboard");
+    double[] managedSum = Operators.ThicknessSum(square, "chessboard");
+    Region managedBand = Operators.BandThickness(square, 3, 3, "chessboard");
+    ImageBuffer managedEuclid = Operators.ThicknessImage(square, "euclidean");
+    NativeCore.UseNative = true;
+    ImageBuffer nativeImage = Operators.ThicknessImage(square, "chessboard");
+    Operators.ThicknessMax(square, "chessboard", out int[] nativeRows, out int[] nativeCols, out double[] nativeDist);
+    Operators.ThicknessNeck(dumbbell, "chessboard", out int[] neckRows, out int[] neckCols, out double[] neckDist);
+    double[] nativeMean = Operators.ThicknessMean(dumbbell, "chessboard");
+    double[] nativeRatio = Operators.NeckRatio(dumbbell, "chessboard");
+    double[] nativeSum = Operators.ThicknessSum(square, "chessboard");
+    Region nativeBand = Operators.BandThickness(square, 3, 3, "chessboard");
+    ImageBuffer nativeEuclid = Operators.ThicknessImage(square, "euclidean");
+    NativeCore.UseNative = previous;
+    if (!managedImage.Pixels.AsSpan().SequenceEqual(nativeImage.Pixels) || !managedEuclid.Pixels.AsSpan().SequenceEqual(nativeEuclid.Pixels))
+        throw new InvalidOperationException("厚度影像和後備不同");
+    if (!managedRows.SequenceEqual(nativeRows) || !managedCols.SequenceEqual(nativeCols) || !managedDist.SequenceEqual(nativeDist))
+        throw new InvalidOperationException("最遠點和後備不同");
+    if (!managedNeckRows.SequenceEqual(neckRows) || !managedNeckCols.SequenceEqual(neckCols) || !managedNeck.SequenceEqual(neckDist))
+        throw new InvalidOperationException("細腰和後備不同");
+    if (!managedMean.SequenceEqual(nativeMean) || !managedRatio.SequenceEqual(nativeRatio) || !managedSum.SequenceEqual(nativeSum))
+        throw new InvalidOperationException("厚度統計和後備不同");
+    SameRegion(managedBand, nativeBand, "距離帶後備");
+    if (nativeImage.Pixels[4 * 8 + 4] != 3 || nativeImage.Pixels[2 * 8 + 2] != 1 || nativeImage.Pixels[0] != 0)
+        throw new InvalidOperationException("方塊厚度和 OpenCV 不同");
+    if (nativeRows[0] != 4 || nativeCols[0] != 4 || nativeDist[0] != 3)
+        throw new InvalidOperationException("方塊最遠點應在中心");
+    if (nativeSum[0] != 35)
+        throw new InvalidOperationException("方塊距離總和應是 35");
+    if (neckRows[0] != 5 || neckCols[0] != 7 || neckDist[0] != 2)
+        throw new InvalidOperationException("啞鈴最細處和 OpenCV 不同");
+    if (Math.Abs(nativeMean[0] - 2.444444417953491) > 1e-6 || Math.Abs(nativeRatio[0] - 0.5) > 1e-6)
+        throw new InvalidOperationException("啞鈴平均厚度或細腰比不對");
+    if (nativeBand.Area != 1 || nativeBand.Rows[0] != 4 || nativeBand.Columns[0] != 4)
+        throw new InvalidOperationException("距離 3 的帶應只留中心");
+    Operators.ThicknessMax(point, "chessboard", out int[] pointRows, out int[] pointCols, out double[] pointDist);
+    if (pointRows[0] != 2 || pointCols[0] != 2 || pointDist[0] != 1)
+        throw new InvalidOperationException("單點厚度應是 1");
+    Operators.ThicknessNeck(line, "city-block", out _, out _, out double[] lineNeck);
+    if (lineNeck[0] != 1)
+        throw new InvalidOperationException("細線最細處應是 1");
+    if (Operators.ThicknessImage(full, "chessboard").Pixels[0] != 255)
+        throw new InvalidOperationException("整張都是前景時厚度應截成 255");
+    if (!double.IsPositiveInfinity(Operators.ThicknessSum(full, "chessboard")[0]))
+        throw new InvalidOperationException("整張前景的距離總和應溢成無限大");
+    Region swapped = Operators.BandThickness(square, 5, 2, "chessboard");
+    if (swapped.Area != 9)
+        throw new InvalidOperationException("寫反的上下限應自動對調");
+    var thin = SplitRect(12, 8, 2, 1, 4, 3);
+    var thick = SplitRect(12, 8, 1, 6, 6, 11);
+    Region[] kept = Operators.SelectNeck(new[] { thin, thick }, 3, 5, "chessboard");
+    if (kept.Length != 1 || kept[0].Columns[0] != 6)
+        throw new InvalidOperationException("select_neck 應只留下較厚的物件");
+    if (Operators.SelectNeck(new[] { thin, thick }, 5, 3, "chessboard").Length != 1)
+        throw new InvalidOperationException("select_neck 寫反的上下限應自動對調");
+    Operators.ThicknessMax(new[] { point, square }, "chessboard", out int[] bothRows, out _, out double[] bothDist);
+    if (bothRows.Length != 2 || bothDist[0] != 1 || bothDist[1] != 3)
+        throw new InvalidOperationException("多個物件應各自計算厚度");
+    try
+    {
+        Operators.ThicknessImage(empty, "chessboard");
+        throw new InvalidOperationException("空區域厚度應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.ThicknessMax(square, "diagonal", out _, out _, out _);
+        throw new InvalidOperationException("無效 Metric 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.BandThickness(square, double.NaN, 2, "chessboard");
+        throw new InvalidOperationException("非有限上下限應失敗");
+    }
+    catch (ArgumentOutOfRangeException)
     {
     }
 }

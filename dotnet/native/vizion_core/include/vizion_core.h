@@ -328,6 +328,44 @@ VIZION_EXPORT int VIZION_CALL vizion_spatial_hit(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_sector_selftest(void);
 
+/* metric 0 chessboard、1 city-block、2 euclidean。空區域失敗。 */
+VIZION_EXPORT int VIZION_CALL vizion_thickness_image(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int metric, uint8_t* dst);
+
+/* 離邊界最遠的點。一樣遠時留列最小、再來行最小。 */
+VIZION_EXPORT int VIZION_CALL vizion_thickness_peak(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int metric, int* row, int* column, double* distance);
+
+/* 中線上最細的點。一樣細時留列最小、再來行最小。 */
+VIZION_EXPORT int VIZION_CALL vizion_thickness_neck(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int metric, int* row, int* column, double* distance);
+
+/* 中線距離的平均。 */
+VIZION_EXPORT int VIZION_CALL vizion_thickness_mean(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int metric, double* mean);
+
+/* 最細距離除以最厚距離。 */
+VIZION_EXPORT int VIZION_CALL vizion_neck_ratio(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int metric, double* ratio);
+
+/* 前景距離總和。 */
+VIZION_EXPORT int VIZION_CALL vizion_thickness_sum(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int metric, double* sum);
+
+/* 留下距離落在上下限之間的像素。寫反了會對調。 */
+VIZION_EXPORT int VIZION_CALL vizion_band_thickness(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double low, double high, int metric,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_thick_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */

@@ -396,6 +396,42 @@ public static class NativeCore
         int direction, out int hit);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_thickness_image(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, int metric, byte[] dst);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_thickness_peak(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, int metric, out int row, out int column, out double distance);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_thickness_neck(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, int metric, out int row, out int column, out double distance);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_thickness_mean(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, int metric, out double mean);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_neck_ratio(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, int metric, out double ratio);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_thickness_sum(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, int metric, out double sum);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_band_thickness(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, double low, double high, int metric,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_from_runs(
         int[] rows, int[] begins, int[] ends, int count,
         int width, int height,
@@ -3773,4 +3809,132 @@ public static class NativeCore
             return false;
         }
     }
+
+    public static bool TryThicknessImage(Region region, int metric, byte[] destination)
+    {
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_thickness_image(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, metric, destination) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryThicknessPeak(Region region, int metric, out int row, out int column, out double distance)
+    {
+        row = 0;
+        column = 0;
+        distance = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_thickness_peak(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, metric, out row, out column, out distance) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryThicknessNeck(Region region, int metric, out int row, out int column, out double distance)
+    {
+        row = 0;
+        column = 0;
+        distance = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_thickness_neck(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, metric, out row, out column, out distance) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryThicknessMean(Region region, int metric, out double mean)
+    {
+        mean = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_thickness_mean(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, metric, out mean) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryNeckRatio(Region region, int metric, out double ratio)
+    {
+        ratio = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_neck_ratio(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, metric, out ratio) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryThicknessSum(Region region, int metric, out double sum)
+    {
+        sum = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_thickness_sum(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, metric, out sum) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryBandThickness(Region region, double low, double high, int metric, out Region band)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_band_thickness(
+            region.Rows, region.Columns, region.Lengths, region.Rows.Length,
+            region.Width, region.Height, low, high, metric, r, c, l, cap, out written), region.Width, region.Height, out band);
 }

@@ -1944,6 +1944,50 @@ sealed class ProgramRun
                 Set(args[2], spatial);
                 Show(spatial);
                 return;
+            case "thickness_image":
+                Need(args, 3);
+                var thicknessImage = Operators.ThicknessImage(RegionsOf(args[0]), Word(args[2]));
+                Set(args[1], thicknessImage);
+                Image = thicknessImage;
+                return;
+            case "thickness_max":
+                Need(args, 5);
+                Operators.ThicknessMax(RegionsOf(args[0]), Word(args[1]), out int[] thickRows, out int[] thickCols, out double[] thickDist);
+                Set(args[2], thickRows.Select(item => (double)item).ToArray());
+                Set(args[3], thickCols.Select(item => (double)item).ToArray());
+                Set(args[4], thickDist);
+                return;
+            case "thickness_neck":
+                Need(args, 5);
+                Operators.ThicknessNeck(RegionsOf(args[0]), Word(args[1]), out int[] neckRows, out int[] neckCols, out double[] neckDist);
+                Set(args[2], neckRows.Select(item => (double)item).ToArray());
+                Set(args[3], neckCols.Select(item => (double)item).ToArray());
+                Set(args[4], neckDist);
+                return;
+            case "thickness_mean":
+                Need(args, 3);
+                Set(args[2], Operators.ThicknessMean(RegionsOf(args[0]), Word(args[1])));
+                return;
+            case "neck_ratio":
+                Need(args, 3);
+                Set(args[2], Operators.NeckRatio(RegionsOf(args[0]), Word(args[1])));
+                return;
+            case "thickness_sum":
+                Need(args, 3);
+                Set(args[2], Operators.ThicknessSum(RegionsOf(args[0]), Word(args[1])));
+                return;
+            case "select_neck":
+                Need(args, 5);
+                Region[] neckKept = Operators.SelectNeck(RegionsOf(args[0]), Num(args[2]), Num(args[3]), Word(args[4]));
+                Set(args[1], neckKept);
+                Show(neckKept);
+                return;
+            case "band_thickness":
+                Need(args, 5);
+                Region thickBand = Operators.BandThickness(RegionsOf(args[0]), Num(args[2]), Num(args[3]), Word(args[4]));
+                Set(args[1], thickBand);
+                Show(thickBand);
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;
