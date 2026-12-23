@@ -236,6 +236,42 @@ VIZION_EXPORT int VIZION_CALL vizion_region_hamming(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_trace_selftest(void);
 
+/* 沿著較長邊切開。out_rows 傳 NULL 時只回傳段數與物件數。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_partition_dynamic(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double distance, double percent,
+    int* out_rows, int* out_columns, int* out_lengths,
+    int* out_offsets, int* out_counts,
+    int run_capacity, int piece_capacity,
+    int* written, int* pieces);
+
+/* 兩個區域的對稱差。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_symm_difference(
+    const int* rows1, const int* columns1, const int* lengths1, int count1,
+    const int* rows2, const int* columns2, const int* lengths2, int count2,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 5×5 歐氏距離是否不超過上限。空區域 near 為 0。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_near(
+    const int* rows1, const int* columns1, const int* lengths1, int count1,
+    const int* rows2, const int* columns2, const int* lengths2, int count2,
+    int width, int height, double max_distance, int* near);
+
+/* 去掉長度小於或等於上限的水平行程。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_eliminate_runs(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int elim_shorter,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 取出沒碰到影像邊緣的孔洞像素。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_holes(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_split_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */

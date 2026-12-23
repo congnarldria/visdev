@@ -308,6 +308,40 @@ public static class NativeCore
         int width, int height, out int distance, out double similarity);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_partition_dynamic(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, double distance, double percent,
+        int[]? outRows, int[]? outColumns, int[]? outLengths,
+        int[]? outOffsets, int[]? outCounts,
+        int runCapacity, int pieceCapacity,
+        out int written, out int pieces);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_symm_difference(
+        int[] rows1, int[] columns1, int[] lengths1, int count1,
+        int[] rows2, int[] columns2, int[] lengths2, int count2,
+        int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_near(
+        int[] rows1, int[] columns1, int[] lengths1, int count1,
+        int[] rows2, int[] columns2, int[] lengths2, int count2,
+        int width, int height, double maxDistance, out int near);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_eliminate_runs(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, int elimShorter,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_holes(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_from_runs(
         int[] rows, int[] begins, int[] ends, int count,
         int width, int height,
@@ -3403,4 +3437,97 @@ public static class NativeCore
             return false;
         }
     }
+
+    public static bool TryRegionPartitionDynamic(Region region, double distance, double percent, out Region[] pieces)
+    {
+        pieces = Array.Empty<Region>();
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = vizion_region_partition_dynamic(
+                region.Rows, region.Columns, region.Lengths, region.Rows.Length,
+                region.Width, region.Height, distance, percent,
+                null, null, null, null, null, 0, 0, out int runCount, out int pieceCount);
+            if (code != 0)
+                return false;
+            if (pieceCount == 0)
+                return true;
+            var rows = new int[runCount];
+            var columns = new int[runCount];
+            var lengths = new int[runCount];
+            var offsets = new int[pieceCount];
+            var counts = new int[pieceCount];
+            code = vizion_region_partition_dynamic(
+                region.Rows, region.Columns, region.Lengths, region.Rows.Length,
+                region.Width, region.Height, distance, percent,
+                rows, columns, lengths, offsets, counts, runCount, pieceCount, out int written, out int found);
+            if (code != 0 || written != runCount || found != pieceCount)
+                return false;
+            pieces = new Region[pieceCount];
+            for (int index = 0; index < pieceCount; index++)
+            {
+                int runCountOne = counts[index];
+                int at = offsets[index];
+                var objectRows = new int[runCountOne];
+                var objectColumns = new int[runCountOne];
+                var objectLengths = new int[runCountOne];
+                Array.Copy(rows, at, objectRows, 0, runCountOne);
+                Array.Copy(columns, at, objectColumns, 0, runCountOne);
+                Array.Copy(lengths, at, objectLengths, 0, runCountOne);
+                pieces[index] = new Region(region.Width, region.Height, objectRows, objectColumns, objectLengths);
+            }
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionSymmDifference(Region left, Region right, out Region region)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_symm_difference(
+            left.Rows, left.Columns, left.Lengths, left.Rows.Length,
+            right.Rows, right.Columns, right.Lengths, right.Rows.Length,
+            left.Width, left.Height, r, c, l, cap, out written), left.Width, left.Height, out region);
+
+    public static bool TryRegionNear(Region left, Region right, double maxDistance, out bool near)
+    {
+        near = false;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            if (vizion_region_near(left.Rows, left.Columns, left.Lengths, left.Rows.Length,
+                    right.Rows, right.Columns, right.Lengths, right.Rows.Length,
+                    left.Width, left.Height, maxDistance, out int flag) != 0)
+                return false;
+            near = flag != 0;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionEliminateRuns(Region region, int elimShorter, out Region clipped)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_eliminate_runs(
+            region.Rows, region.Columns, region.Lengths, region.Rows.Length,
+            region.Width, region.Height, elimShorter, r, c, l, cap, out written), region.Width, region.Height, out clipped);
+
+    public static bool TryRegionHoles(Region region, out Region holes)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_holes(
+            region.Rows, region.Columns, region.Lengths, region.Rows.Length,
+            region.Width, region.Height, r, c, l, cap, out written), region.Width, region.Height, out holes);
 }

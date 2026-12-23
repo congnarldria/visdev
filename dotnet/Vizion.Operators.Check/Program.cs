@@ -663,6 +663,7 @@ static void SelfTest()
     if (Operators.Count(parts) != 3)
         throw new InvalidOperationException("三個點的個數不是 3");
     CompareRegionTrace();
+    CompareRegionSplit();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2205,6 +2206,7 @@ static void MorphNativeCheck()
     CompareRegionXform(block);
     CompareRegionGeom(block);
     CompareRegionTrace();
+    CompareRegionSplit();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -2372,6 +2374,233 @@ static void CompareRegionTrace()
     var blank = Operators.GenEmptyRegion();
     if (blank.Width != 640 || blank.Height != 480 || blank.Area != 0)
         throw new InvalidOperationException("空區域預設應是 640x480");
+}
+
+static Region SplitRect(int width, int height, int row1, int column1, int row2, int column2)
+{
+    int rows = row2 - row1 + 1;
+    var rr = new int[rows];
+    var cc = new int[rows];
+    var ll = new int[rows];
+    for (int i = 0; i < rows; i++)
+    {
+        rr[i] = row1 + i;
+        cc[i] = column1;
+        ll[i] = column2 - column1 + 1;
+    }
+    return new Region(width, height, rr, cc, ll);
+}
+
+static void SameObjects(Region[] actual, Region[] expect, string label)
+{
+    if (actual.Length != expect.Length)
+        throw new InvalidOperationException($"{label} 物件 {actual.Length}，參考 {expect.Length}");
+    for (int i = 0; i < expect.Length; i++)
+        SameRegion(actual[i], expect[i], label + " #" + (i + 1));
+}
+
+static void CompareRegionSplit()
+{
+    var empty = new Region(8, 8, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var gapRows = new List<int>();
+    var gapCols = new List<int>();
+    var gapLens = new List<int>();
+    for (int row = 5; row <= 8; row++)
+    {
+        gapRows.Add(row);
+        gapCols.Add(2);
+        gapLens.Add(16);
+        gapRows.Add(row);
+        gapCols.Add(21);
+        gapLens.Add(17);
+    }
+    var gapped = new Region(40, 20, gapRows.ToArray(), gapCols.ToArray(), gapLens.ToArray());
+    var square = SplitRect(40, 20, 2, 2, 12, 12);
+    var tall = SplitRect(40, 20, 1, 10, 18, 13);
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    Region[] managedGap = Operators.PartitionDynamic(gapped, 12, 40);
+    Region[] managedSquare = Operators.PartitionDynamic(square, 5, 20);
+    Region[] managedTall = Operators.PartitionDynamic(tall, 6, 30);
+    NativeCore.UseNative = true;
+    Region[] nativeGap = Operators.PartitionDynamic(gapped, 12, 40);
+    Region[] nativeSquare = Operators.PartitionDynamic(square, 5, 20);
+    Region[] nativeTall = Operators.PartitionDynamic(tall, 6, 30);
+    NativeCore.UseNative = previous;
+    SameObjects(managedGap, nativeGap, "動態切開後備");
+    SameObjects(managedSquare, nativeSquare, "方塊切開後備");
+    SameObjects(managedTall, nativeTall, "直條切開後備");
+    if (nativeGap.Length != 2 || nativeGap[0].Columns[0] != 2 || nativeGap[1].Columns[0] != 21)
+        throw new InvalidOperationException("有缺口的橫條應切成兩段");
+    if (nativeSquare.Length != 3 || nativeSquare[0].Columns[0] != 2 || nativeSquare[1].Columns[0] != 6 || nativeSquare[2].Columns[0] != 10)
+        throw new InvalidOperationException("方塊應沿行切成三段");
+    if (nativeTall.Length != 4 || nativeTall[0].Rows[0] != 1 || nativeTall[3].Rows[0] != 13)
+        throw new InvalidOperationException("直條應沿列切成四段");
+    if (Operators.PartitionDynamic(empty, 5, 20).Length != 0)
+        throw new InvalidOperationException("空區域切開應得到空集合");
+    try
+    {
+        Operators.PartitionDynamic(square, 0.5, 20);
+        throw new InvalidOperationException("Distance 小於 1 應失敗");
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+    }
+    try
+    {
+        Operators.PartitionDynamic(square, 5, 120);
+        throw new InvalidOperationException("Percent 超出範圍應失敗");
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+    }
+
+    var left = SplitRect(6, 6, 1, 1, 3, 3);
+    var right = SplitRect(6, 6, 1, 2, 3, 4);
+    NativeCore.UseNative = false;
+    Region managedXor = Operators.SymmDifference(left, right);
+    NativeCore.UseNative = true;
+    Region nativeXor = Operators.SymmDifference(left, right);
+    NativeCore.UseNative = previous;
+    SameRegion(managedXor, nativeXor, "對稱差後備");
+    if (nativeXor.Area != 6)
+        throw new InvalidOperationException("3x3 錯開一格的對稱差應是 6 像素");
+    SameRegion(Operators.SymmDifference(left, left), new Region(6, 6, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>()), "相同區域對稱差");
+    try
+    {
+        Operators.SymmDifference(left, new Region(5, 5, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>()));
+        throw new InvalidOperationException("尺寸不同的對稱差應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+
+    var overlapA = SplitRect(6, 6, 1, 1, 3, 3);
+    var overlapB = SplitRect(6, 6, 2, 2, 4, 4);
+    int[] indices = Operators.GetRegionIndex(new[] { overlapA, overlapB }, new[] { 2.0, 0.0, 5.4 }, new[] { 2.0, 0.0, 5.4 });
+    if (indices.Length != 3 || indices[0] != 1 || indices[1] != 0 || indices[2] != 0)
+        throw new InvalidOperationException("重疊點應回傳編號較小的物件，越界是 0");
+    if (Operators.GetRegionIndex(overlapB, 2.4, 2.6) != 1)
+        throw new InvalidOperationException("點座標應先四捨五入再判斷");
+    try
+    {
+        Operators.GetRegionIndex(new[] { overlapA }, new[] { 1.0 }, Array.Empty<double>());
+        throw new InvalidOperationException("點列長度不同應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+
+    var nearA = SplitRect(9, 9, 2, 2, 4, 4);
+    var nearB = SplitRect(9, 9, 2, 6, 4, 7);
+    var diag = new Region(9, 9, new[] { 5 }, new[] { 5 }, new[] { 1 });
+    NativeCore.UseNative = false;
+    Operators.FindNeighbors(new[] { nearA }, new[] { nearB }, 2.0, out Region[] managedN1, out Region[] managedN2);
+    Operators.FindNeighbors(new[] { nearA }, new[] { diag }, 1.3, out Region[] managedFar1, out _);
+    NativeCore.UseNative = true;
+    Operators.FindNeighbors(new[] { nearA }, new[] { nearB }, 1.0, out Region[] far1, out Region[] far2);
+    Operators.FindNeighbors(new[] { nearA }, new[] { nearB }, 2.0, out Region[] close1, out Region[] close2);
+    Operators.FindNeighbors(new[] { nearA }, new[] { diag }, 1.3, out Region[] diagNo, out _);
+    Operators.FindNeighbors(new[] { nearA }, new[] { diag }, 1.4, out Region[] diagYes, out _);
+    Operators.FindNeighbors(new[] { nearA }, new[] { SplitRect(9, 9, 3, 3, 6, 6) }, 0, out Region[] overlapHit, out _);
+    NativeCore.UseNative = previous;
+    SameObjects(managedN1, close1, "鄰居後備");
+    SameObjects(managedN2, close2, "鄰居另一邊後備");
+    if (far1.Length != 0 || far2.Length != 0)
+        throw new InvalidOperationException("距離 1 不應把隔一格的物件當鄰居");
+    if (close1.Length != 1 || close2.Length != 1)
+        throw new InvalidOperationException("距離 2 應留下隔一格的物件");
+    if (managedFar1.Length != 0 || diagNo.Length != 0 || diagYes.Length != 1)
+        throw new InvalidOperationException("斜角鄰居距離應是 1.4");
+    if (overlapHit.Length != 1)
+        throw new InvalidOperationException("距離 0 應留下重疊物件");
+    try
+    {
+        Operators.FindNeighbors(new[] { nearA }, new[] { nearB }, -1, out _, out _);
+        throw new InvalidOperationException("負的 MaxDistance 應失敗");
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+    }
+
+    var runs = new Region(10, 6, new[] { 1, 2, 3, 4 }, new[] { 1, 2, 0, 3 }, new[] { 7, 2, 1, 6 });
+    NativeCore.UseNative = false;
+    Region managedClip = Operators.EliminateRuns(runs, 2);
+    NativeCore.UseNative = true;
+    Region nativeClip = Operators.EliminateRuns(runs, 2);
+    NativeCore.UseNative = previous;
+    SameRegion(managedClip, nativeClip, "去掉短行程後備");
+    if (nativeClip.Rows.Length != 2 || nativeClip.Lengths[0] != 7 || nativeClip.Lengths[1] != 6)
+        throw new InvalidOperationException("長度小於等於 2 的行程應去掉");
+    if (Operators.EliminateRuns(new[] { runs, empty }, 2).Length != 1)
+        throw new InvalidOperationException("被清光的物件不應留下");
+    try
+    {
+        Operators.EliminateRuns(runs, -1);
+        throw new InvalidOperationException("負的 ElimShorter 應失敗");
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+    }
+
+    var ringRows = new List<int>();
+    var ringCols = new List<int>();
+    var ringLens = new List<int>();
+    for (int row = 2; row <= 8; row++)
+    {
+        for (int column = 2; column <= 8; column++)
+        {
+            bool hole = (row >= 4 && row <= 6 && column >= 4 && column <= 6) || (row == 3 && column == 3);
+            if (hole)
+                continue;
+            if (ringRows.Count > 0 && ringRows[^1] == row && ringCols[^1] + ringLens[^1] == column)
+                ringLens[^1]++;
+            else
+            {
+                ringRows.Add(row);
+                ringCols.Add(column);
+                ringLens.Add(1);
+            }
+        }
+    }
+    var ring = new Region(11, 11, ringRows.ToArray(), ringCols.ToArray(), ringLens.ToArray());
+    NativeCore.UseNative = false;
+    Operators.ConnectAndHoles(ring, out Region[] managedConn, out Region[] managedHoles);
+    NativeCore.UseNative = true;
+    Operators.ConnectAndHoles(ring, out Region[] nativeConn, out Region[] nativeHoles);
+    NativeCore.UseNative = previous;
+    SameObjects(managedConn, nativeConn, "連通物件後備");
+    SameObjects(managedHoles, nativeHoles, "孔洞後備");
+    if (nativeConn.Length != 1 || nativeHoles.Length != 1 || nativeHoles[0].Area != 10)
+        throw new InvalidOperationException("方環應有一個面積 10 的孔");
+    var notchRows = new List<int>();
+    var notchCols = new List<int>();
+    var notchLens = new List<int>();
+    for (int row = 0; row <= 4; row++)
+    {
+        if (row <= 1)
+        {
+            notchRows.Add(row);
+            notchCols.Add(0);
+            notchLens.Add(2);
+            notchRows.Add(row);
+            notchCols.Add(4);
+            notchLens.Add(1);
+        }
+        else
+        {
+            notchRows.Add(row);
+            notchCols.Add(0);
+            notchLens.Add(5);
+        }
+    }
+    var notch = new Region(8, 8, notchRows.ToArray(), notchCols.ToArray(), notchLens.ToArray());
+    Operators.ConnectAndHoles(notch, out _, out Region[] edgeHoles);
+    if (edgeHoles.Length != 0)
+        throw new InvalidOperationException("碰到邊緣的缺口不應算孔");
+    Operators.ConnectAndHoles(empty, out Region[] emptyConn, out Region[] emptyHoles);
+    if (emptyConn.Length != 0 || emptyHoles.Length != 0)
+        throw new InvalidOperationException("空區域不應有物件或孔");
 }
 
 static void CompareRegionGeom(Region block)

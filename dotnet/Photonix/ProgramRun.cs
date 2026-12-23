@@ -1856,6 +1856,46 @@ sealed class ProgramRun
                 Set(args[0], emptyRegion);
                 Show(emptyRegion);
                 return;
+            case "partition_dynamic":
+                Need(args, 4);
+                Region[] partitioned = Operators.PartitionDynamic(RegionsOf(args[0]), Num(args[2]), Num(args[3]));
+                Set(args[1], partitioned);
+                Show(partitioned);
+                return;
+            case "symm_difference":
+                Need(args, 3);
+                Region symmetric = Operators.SymmDifference(RegionsOf(args[0]), RegionsOf(args[1]));
+                Set(args[2], symmetric);
+                Show(symmetric);
+                return;
+            case "get_region_index":
+                Need(args, 4);
+                int[] regionIndex = Operators.GetRegionIndex(RegionsOf(args[0]), NumList(args[1]), NumList(args[2]));
+                if (regionIndex.Length == 1)
+                    Set(args[3], (double)regionIndex[0]);
+                else
+                    Set(args[3], regionIndex.Select(item => (double)item).ToArray());
+                return;
+            case "find_neighbors":
+                Need(args, 5);
+                Operators.FindNeighbors(RegionsOf(args[0]), RegionsOf(args[1]), Num(args[4]), out Region[] neighbors1, out Region[] neighbors2);
+                Set(args[2], neighbors1);
+                Set(args[3], neighbors2);
+                Show(neighbors1);
+                return;
+            case "eliminate_runs":
+                Need(args, 3);
+                Region[] clippedRuns = Operators.EliminateRuns(RegionsOf(args[0]), Num(args[2]));
+                Set(args[1], clippedRuns);
+                Show(clippedRuns);
+                return;
+            case "connect_and_holes":
+                Need(args, 3);
+                Operators.ConnectAndHoles(RegionsOf(args[0]), out Region[] connectedParts, out Region[] holeParts);
+                Set(args[1], connectedParts);
+                Set(args[2], holeParts);
+                Show(connectedParts);
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;
