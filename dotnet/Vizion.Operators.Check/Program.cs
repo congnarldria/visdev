@@ -681,6 +681,7 @@ static void SelfTest()
     CompareRegionSymmetry();
     CompareRegionEnd();
     CompareRegionHole();
+    CompareRegionWindow();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2241,6 +2242,7 @@ static void MorphNativeCheck()
     CompareRegionSymmetry();
     CompareRegionEnd();
     CompareRegionHole();
+    CompareRegionWindow();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -5228,6 +5230,151 @@ static void CompareRegionHole()
     {
         Operators.SelectHoleRatio(parts, -0.1);
         throw new InvalidOperationException("負的 MinRatio 應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+}
+
+static void CompareRegionWindow()
+{
+    if (!NativeCore.IsLoaded)
+        throw new InvalidOperationException("找不到 vizion_core，無法比對原生方框");
+    var inbox = SplitRect(80, 60, 22, 22, 31, 31);
+    var cross = SplitRect(80, 60, 10, 30, 29, 39);
+    var far = SplitRect(80, 60, 45, 45, 54, 54);
+    Region[] parts = { inbox, cross, far };
+    var pixel = new Region(8, 8, new[] { 3 }, new[] { 3 }, new[] { 1 });
+    var line = new Region(10, 10, new[] { 4 }, new[] { 2 }, new[] { 6 });
+    var diag = new Region(80, 60, new[] { 10 }, new[] { 10 }, new[] { 1 });
+    var edge = new Region(80, 60, new[] { 20 }, new[] { 20 }, new[] { 1 });
+    var empty = new Region(80, 60, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    double[] managedIn = Operators.WindowInside(parts, 20, 20, 39, 39);
+    double[] managedOut = Operators.WindowOutside(parts, 20, 20, 39, 39);
+    double[] managedRatio = Operators.WindowRatio(parts, 20, 20, 39, 39);
+    double[] managedDepth = Operators.WindowDepth(parts, 20, 20, 39, 39);
+    double[] managedCity = Operators.WindowDepth(parts, 20, 20, 39, 39, "city-block");
+    Region[] managedOverflow = Operators.OverflowRegion(parts, 20, 20, 39, 39);
+    Region[] managedInside = Operators.SelectInside(parts, 20, 20, 39, 39);
+    Region[] managedOutside = Operators.SelectOutside(parts, 20, 20, 39, 39);
+    Region[] managedCross = Operators.SelectCrossing(parts, 20, 20, 39, 39);
+    NativeCore.UseNative = true;
+    double[] nativeIn = Operators.WindowInside(parts, 20, 20, 39, 39);
+    double[] nativeOut = Operators.WindowOutside(parts, 20, 20, 39, 39);
+    double[] nativeRatio = Operators.WindowRatio(parts, 20, 20, 39, 39);
+    double[] nativeDepth = Operators.WindowDepth(parts, 20, 20, 39, 39);
+    double[] nativeCity = Operators.WindowDepth(parts, 20, 20, 39, 39, "'city-block'");
+    Region[] nativeOverflow = Operators.OverflowRegion(parts, 20, 20, 39, 39);
+    Region[] nativeInside = Operators.SelectInside(parts, 20, 20, 39, 39);
+    Region[] nativeOutside = Operators.SelectOutside(parts, 20, 20, 39, 39);
+    Region[] nativeCross = Operators.SelectCrossing(parts, 20, 20, 39, 39);
+    NativeCore.UseNative = previous;
+    if (!managedIn.SequenceEqual(nativeIn) || !managedOut.SequenceEqual(nativeOut) || !managedDepth.SequenceEqual(nativeDepth) || !managedCity.SequenceEqual(nativeCity))
+        throw new InvalidOperationException("方框數字和後備不同");
+    for (int i = 0; i < nativeRatio.Length; i++)
+    {
+        if (Math.Abs(managedRatio[i] - nativeRatio[i]) > 1e-12)
+            throw new InvalidOperationException("方框比例和後備不同");
+    }
+    SameObjects(managedOverflow, nativeOverflow, "跑出方框後備");
+    SameObjects(managedInside, nativeInside, "整個在裡面後備");
+    SameObjects(managedOutside, nativeOutside, "整個在外面後備");
+    SameObjects(managedCross, nativeCross, "跨邊後備");
+    if (nativeIn[0] != 100 || nativeIn[1] != 100 || nativeIn[2] != 0)
+        throw new InvalidOperationException("window_inside 和 Python 不同");
+    if (nativeOut[0] != 0 || nativeOut[1] != 100 || nativeOut[2] != 100)
+        throw new InvalidOperationException("window_outside 和 Python 不同");
+    if (nativeRatio[0] != 1 || Math.Abs(nativeRatio[1] - 0.5) > 1e-12 || nativeRatio[2] != 0)
+        throw new InvalidOperationException("window_ratio 和 Python 不同");
+    if (nativeDepth[0] != 0 || nativeDepth[1] != 10 || nativeDepth[2] != 15)
+        throw new InvalidOperationException("chessboard 深度和 Python 不同");
+    if (nativeCity[1] != 10 || nativeCity[2] != 30)
+        throw new InvalidOperationException("city-block 深度和 Python 不同");
+    if (nativeOverflow.Length != 2 || nativeOverflow[0].Area != 100 || nativeOverflow[1].Area != 100)
+        throw new InvalidOperationException("overflow_region 個數和 Python 不同");
+    var overFirst = Operators.AreaCenterOf(nativeOverflow[0])[0];
+    var overSecond = Operators.AreaCenterOf(nativeOverflow[1])[0];
+    if (Math.Abs(overFirst.Row - 14.5) > 1e-9 || Math.Abs(overFirst.Column - 34.5) > 1e-9)
+        throw new InvalidOperationException("第一塊跑出去的中心和 Python 不同");
+    if (Math.Abs(overSecond.Row - 49.5) > 1e-9)
+        throw new InvalidOperationException("第二塊跑出去的中心和 Python 不同");
+    if (nativeInside.Length != 1 || nativeInside[0].Area != 100)
+        throw new InvalidOperationException("select_inside 和 Python 不同");
+    var insideCenter = Operators.AreaCenterOf(nativeInside[0])[0];
+    if (Math.Abs(insideCenter.Row - 26.5) > 1e-9 || Math.Abs(insideCenter.Column - 26.5) > 1e-9)
+        throw new InvalidOperationException("裡面物件中心和 Python 不同");
+    if (nativeOutside.Length != 1 || nativeOutside[0].Area != 100 || Math.Abs(Operators.AreaCenterOf(nativeOutside[0])[0].Row - 49.5) > 1e-9)
+        throw new InvalidOperationException("select_outside 和 Python 不同");
+    if (nativeCross.Length != 1 || nativeCross[0].Area != 200)
+        throw new InvalidOperationException("select_crossing 和 Python 不同");
+    var crossCenter = Operators.AreaCenterOf(nativeCross[0])[0];
+    if (Math.Abs(crossCenter.Row - 19.5) > 1e-9 || Math.Abs(crossCenter.Column - 34.5) > 1e-9)
+        throw new InvalidOperationException("跨邊物件中心和 Python 不同");
+    if (Operators.WindowInside(pixel, 3, 3, 3, 3)[0] != 1 || Operators.WindowDepth(pixel, 0, 0, 2, 2)[0] != 1)
+        throw new InvalidOperationException("單點的方框結果和預期不同");
+    if (Operators.WindowInside(line, 4, 4, 4, 6)[0] != 3 || Operators.WindowOutside(line, 4, 4, 4, 6)[0] != 3 || Operators.WindowDepth(line, 4, 4, 4, 6)[0] != 2)
+        throw new InvalidOperationException("細線跨邊的結果和預期不同");
+    if (Operators.WindowDepth(diag, 20, 20, 39, 39)[0] != 10 || Operators.WindowDepth(diag, 20, 20, 39, 39, "city-block")[0] != 20)
+        throw new InvalidOperationException("斜向跑出去的距離和 Python 不同");
+    if (Operators.WindowInside(edge, 20, 20, 39, 39)[0] != 1 || Operators.SelectInside(edge, 20, 20, 39, 39).Length != 1)
+        throw new InvalidOperationException("方框的邊應算在裡面");
+    if (Operators.WindowDepth(pixel, -10, -10, -5, -5)[0] != 8)
+        throw new InvalidOperationException("方框在畫布外時仍應能量距離");
+    if (Operators.WindowInside(edge, 20.5, 20, 39, 39)[0] != 1 || Operators.WindowInside(edge, 21.5, 20, 39, 39)[0] != 0)
+        throw new InvalidOperationException("方框座標應依 Python round 取偶數");
+    var clipRows = new List<int> { -1 };
+    var clipCols = new List<int> { 0 };
+    var clipLens = new List<int> { 4 };
+    for (int row = 22; row <= 31; row++)
+    {
+        clipRows.Add(row);
+        clipCols.Add(22);
+        clipLens.Add(10);
+    }
+    clipRows.Add(60);
+    clipCols.Add(0);
+    clipLens.Add(4);
+    var clipped = MatchRuns(80, 60, clipRows.ToArray(), clipCols.ToArray(), clipLens.ToArray());
+    if (Operators.WindowInside(clipped, 20, 20, 39, 39)[0] != 100 || Operators.WindowOutside(clipped, 20, 20, 39, 39)[0] != 0)
+        throw new InvalidOperationException("越界行程裁切後仍應能量方框");
+    try
+    {
+        Operators.WindowInside(Array.Empty<Region>(), 20, 20, 39, 39);
+        throw new InvalidOperationException("空清單應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.OverflowRegion(empty, 20, 20, 39, 39);
+        throw new InvalidOperationException("空物件應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.SelectInside(new[] { inbox, SplitRect(40, 20, 0, 0, 3, 3) }, 20, 20, 39, 39);
+        throw new InvalidOperationException("尺寸不同應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.WindowInside(parts, 39, 20, 20, 39);
+        throw new InvalidOperationException("上下顛倒的方框應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.WindowDepth(parts, 20, 20, 39, 39, "euclidean");
+        throw new InvalidOperationException("無效 Metric 應失敗");
     }
     catch (ArgumentException)
     {

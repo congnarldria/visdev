@@ -688,6 +688,21 @@ public static class NativeCore
         int[]? outOffsets, int[]? outCounts, int pieceCap, out int pieces);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_window_facts(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height, int row1, int column1, int row2, int column2, int metric,
+        int[] inside, int[] outside, double[] ratio, int[] depth);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_window_overflow(
+        int[] rows, int[] columns, int[] lengths, int runCount,
+        int[] offsets, int[] counts, int objects,
+        int width, int height, int row1, int column1, int row2, int column2,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written,
+        int[]? outOffsets, int[]? outCounts, int pieceCap, out int pieces);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_nesting(
         int[] rows, int[] columns, int[] lengths, int runCount,
         int[] offsets, int[] counts, int objects,
@@ -5340,6 +5355,85 @@ public static class NativeCore
             if (code != 0 || filled != written || filledPieces != pieces)
                 return false;
             piecesOut = pieces == 0 ? Array.Empty<Region>() : AlignPieces(regions[0].Width, regions[0].Height, outRows, outColumns, outLengths, outOffsets, outCounts, written, pieces);
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool TryRegionWindowFacts(IReadOnlyList<Region> regions, int row1, int column1, int row2, int column2, int metric, out Operators.WindowFacts facts)
+    {
+        facts = new Operators.WindowFacts();
+        if (!IsLoaded || !UseNative || regions == null || regions.Count == 0)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            int objects = regions.Count;
+            var inside = new int[objects];
+            var outside = new int[objects];
+            var ratio = new double[objects];
+            var depth = new int[objects];
+            int code = vizion_region_window_facts(
+                rows, columns, lengths, rows.Length, offsets, counts, objects,
+                regions[0].Width, regions[0].Height, row1, column1, row2, column2, metric,
+                inside, outside, ratio, depth);
+            if (code != 0)
+                return false;
+            facts.Inside = inside;
+            facts.Outside = outside;
+            facts.Ratio = ratio;
+            facts.Depth = depth;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool TryRegionWindowOverflow(IReadOnlyList<Region> regions, int row1, int column1, int row2, int column2, out Region[] overflow)
+    {
+        overflow = Array.Empty<Region>();
+        if (!IsLoaded || !UseNative || regions == null || regions.Count == 0)
+            return false;
+        try
+        {
+            Operators.PackObjects(regions, out int[] rows, out int[] columns, out int[] lengths, out int[] offsets, out int[] counts);
+            int code = vizion_region_window_overflow(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                regions[0].Width, regions[0].Height, row1, column1, row2, column2,
+                null, null, null, 0, out int written, null, null, 0, out int pieces);
+            if (code != 0 || written < 0 || pieces < 0)
+                return false;
+            var outRows = new int[Math.Max(written, 1)];
+            var outColumns = new int[Math.Max(written, 1)];
+            var outLengths = new int[Math.Max(written, 1)];
+            var outOffsets = new int[Math.Max(pieces, 1)];
+            var outCounts = new int[Math.Max(pieces, 1)];
+            code = vizion_region_window_overflow(
+                rows, columns, lengths, rows.Length, offsets, counts, regions.Count,
+                regions[0].Width, regions[0].Height, row1, column1, row2, column2,
+                outRows, outColumns, outLengths, written, out int filled, outOffsets, outCounts, pieces, out int filledPieces);
+            if (code != 0 || filled != written || filledPieces != pieces)
+                return false;
+            overflow = pieces == 0 ? Array.Empty<Region>() : AlignPieces(regions[0].Width, regions[0].Height, outRows, outColumns, outLengths, outOffsets, outCounts, written, pieces);
             return true;
         }
         catch (DllNotFoundException)

@@ -2652,6 +2652,48 @@ sealed class ProgramRun
                 Set(args[1], hollowKept);
                 Show(hollowKept);
                 return;
+            case "window_inside":
+                Need(args, 6);
+                Set(args[5], Operators.WindowInside(RegionsOf(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4])));
+                return;
+            case "window_outside":
+                Need(args, 6);
+                Set(args[5], Operators.WindowOutside(RegionsOf(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4])));
+                return;
+            case "window_ratio":
+                Need(args, 6);
+                Set(args[5], Operators.WindowRatio(RegionsOf(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4])));
+                return;
+            case "window_depth":
+                Need(args, 6);
+                string depthMetric = args.Length > 6 ? Word(args[5]) : "chessboard";
+                string depthName = args.Length > 6 ? args[6] : args[5];
+                Set(depthName, Operators.WindowDepth(RegionsOf(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), depthMetric));
+                return;
+            case "overflow_region":
+                Need(args, 6);
+                Region[] overflowKept = Operators.OverflowRegion(RegionsOf(args[0]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]));
+                Set(args[1], overflowKept);
+                Show(overflowKept);
+                return;
+            case "select_inside":
+                Need(args, 6);
+                Region[] insideKept = Operators.SelectInside(RegionsOf(args[0]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]));
+                Set(args[1], insideKept);
+                Show(insideKept);
+                return;
+            case "select_outside":
+                Need(args, 6);
+                Region[] outsideKept = Operators.SelectOutside(RegionsOf(args[0]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]));
+                Set(args[1], outsideKept);
+                Show(outsideKept);
+                return;
+            case "select_crossing":
+                Need(args, 6);
+                Region[] crossingKept = Operators.SelectCrossing(RegionsOf(args[0]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]));
+                Set(args[1], crossingKept);
+                Show(crossingKept);
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;

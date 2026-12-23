@@ -701,6 +701,23 @@ VIZION_EXPORT int VIZION_CALL vizion_region_hole_piece(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_hole_selftest(void);
 
+/* 每個物件在方框裡外的像素、比例，以及跑出去的距離。metric 0 是 chessboard，1 是 city-block。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_window_facts(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, int row1, int column1, int row2, int column2, int metric,
+    int* inside, int* outside, double* ratio, int* depth);
+
+/* 留下跑出方框的像素。完全在裡面的物件不留下。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_window_overflow(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    const int* offsets, const int* counts, int objects,
+    int width, int height, int row1, int column1, int row2, int column2,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written,
+    int* out_offsets, int* out_counts, int piece_cap, int* pieces);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_window_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */
