@@ -349,6 +349,7 @@ int vizion_region_xform_selftest(void);
 int vizion_region_geom_selftest(void);
 int vizion_region_trace_selftest(void);
 int vizion_region_split_selftest(void);
+int vizion_region_sector_selftest(void);
 
 int vizion_morph_selftest(void)
 {
@@ -392,5 +393,8 @@ int vizion_morph_selftest(void)
     if (recon != 0)
         return 260 + recon;
     recon = vizion_region_split_selftest();
-    return recon == 0 ? 0 : 280 + recon;
+    if (recon != 0)
+        return 280 + recon;
+    recon = vizion_region_sector_selftest();
+    return recon == 0 ? 0 : 300 + recon;
 }

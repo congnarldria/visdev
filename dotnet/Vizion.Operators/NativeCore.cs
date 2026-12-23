@@ -342,6 +342,60 @@ public static class NativeCore
         int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_polygon(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, double tolerance,
+        int[]? outRows, int[]? outColumns, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_gen_circle_sector(
+        double row, double column, double radius, double startAngle, double endAngle,
+        int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_gen_ellipse_sector(
+        double row, double column, double phi, double radius1, double radius2, double startAngle, double endAngle,
+        int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_subset(
+        int[] rows1, int[] columns1, int[] lengths1, int count1,
+        int[] rows2, int[] columns2, int[] lengths2, int count2,
+        int width, int height, out int subset);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_equal(
+        int[] rows1, int[] columns1, int[] lengths1, int count1,
+        int[] rows2, int[] columns2, int[] lengths2, int count2,
+        int width, int height, out int equal);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_paint_label(
+        byte[] labels, int width, int height,
+        int[] rows, int[] columns, int[] lengths, int count, int label);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_label_to_region(
+        byte[] gray, int width, int height,
+        int[]? outRows, int[]? outColumns, int[]? outLengths,
+        int[]? outOffsets, int[]? outCounts,
+        int runCapacity, int objectCapacity,
+        out int written, out int objects);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_region_box(
+        int[] rows, int[] columns, int[] lengths, int count,
+        int width, int height, out int row1, out int column1, out int row2, out int column2);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_spatial_hit(
+        int row1, int column1, int row2, int column2,
+        int refRow1, int refColumn1, int refRow2, int refColumn2,
+        int direction, out int hit);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_region_from_runs(
         int[] rows, int[] begins, int[] ends, int count,
         int width, int height,
@@ -3530,4 +3584,193 @@ public static class NativeCore
         => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_holes(
             region.Rows, region.Columns, region.Lengths, region.Rows.Length,
             region.Width, region.Height, r, c, l, cap, out written), region.Width, region.Height, out holes);
+
+    public static bool TryRegionPolygon(Region region, double tolerance, out int[] rows, out int[] columns)
+    {
+        rows = Array.Empty<int>();
+        columns = Array.Empty<int>();
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = vizion_region_polygon(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, tolerance, null, null, 0, out int count);
+            if (code != 0)
+                return false;
+            if (count == 0)
+                return true;
+            rows = new int[count];
+            columns = new int[count];
+            code = vizion_region_polygon(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, tolerance, rows, columns, count, out int written);
+            return code == 0 && written == count;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionGenCircleSector(double row, double column, double radius, double startAngle, double endAngle, int width, int height, out Region region)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_gen_circle_sector(row, column, radius, startAngle, endAngle, width, height, r, c, l, cap, out written), width, height, out region);
+
+    public static bool TryRegionGenEllipseSector(double row, double column, double phi, double radius1, double radius2, double startAngle, double endAngle, int width, int height, out Region region)
+        => TryRegionRuns((int[]? r, int[]? c, int[]? l, int cap, out int written) => vizion_region_gen_ellipse_sector(row, column, phi, radius1, radius2, startAngle, endAngle, width, height, r, c, l, cap, out written), width, height, out region);
+
+    public static bool TryRegionSubset(Region left, Region right, out bool subset)
+    {
+        subset = false;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            if (vizion_region_subset(left.Rows, left.Columns, left.Lengths, left.Rows.Length, right.Rows, right.Columns, right.Lengths, right.Rows.Length, left.Width, left.Height, out int flag) != 0)
+                return false;
+            subset = flag != 0;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionEqual(Region left, Region right, out bool equal)
+    {
+        equal = false;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            if (vizion_region_equal(left.Rows, left.Columns, left.Lengths, left.Rows.Length, right.Rows, right.Columns, right.Lengths, right.Rows.Length, left.Width, left.Height, out int flag) != 0)
+                return false;
+            equal = flag != 0;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionPaintLabel(byte[] labels, Region region, int label)
+    {
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_region_paint_label(labels, region.Width, region.Height, region.Rows, region.Columns, region.Lengths, region.Rows.Length, label) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryLabelToRegion(byte[] gray, int width, int height, out Region[] objects)
+    {
+        objects = Array.Empty<Region>();
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            int code = vizion_label_to_region(gray, width, height, null, null, null, null, null, 0, 0, out int runCount, out int objectCount);
+            if (code != 0)
+                return false;
+            if (objectCount == 0)
+                return true;
+            var rows = new int[runCount];
+            var columns = new int[runCount];
+            var lengths = new int[runCount];
+            var offsets = new int[objectCount];
+            var counts = new int[objectCount];
+            code = vizion_label_to_region(gray, width, height, rows, columns, lengths, offsets, counts, runCount, objectCount, out int written, out int found);
+            if (code != 0 || written != runCount || found != objectCount)
+                return false;
+            objects = new Region[objectCount];
+            for (int index = 0; index < objectCount; index++)
+            {
+                int runCountOne = counts[index];
+                int at = offsets[index];
+                var objectRows = new int[runCountOne];
+                var objectColumns = new int[runCountOne];
+                var objectLengths = new int[runCountOne];
+                Array.Copy(rows, at, objectRows, 0, runCountOne);
+                Array.Copy(columns, at, objectColumns, 0, runCountOne);
+                Array.Copy(lengths, at, objectLengths, 0, runCountOne);
+                objects[index] = new Region(width, height, objectRows, objectColumns, objectLengths);
+            }
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryRegionBox(Region region, out int row1, out int column1, out int row2, out int column2)
+    {
+        row1 = column1 = row2 = column2 = 0;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            return vizion_region_box(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, out row1, out column1, out row2, out column2) == 0;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TrySpatialHit(int row1, int column1, int row2, int column2, int refRow1, int refColumn1, int refRow2, int refColumn2, int direction, out bool hit)
+    {
+        hit = false;
+        if (!IsLoaded || !UseNative)
+            return false;
+        try
+        {
+            if (vizion_spatial_hit(row1, column1, row2, column2, refRow1, refColumn1, refRow2, refColumn2, direction, out int flag) != 0)
+                return false;
+            hit = flag != 0;
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            IsLoaded = false;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
 }

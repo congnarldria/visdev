@@ -272,6 +272,62 @@ VIZION_EXPORT int VIZION_CALL vizion_region_holes(
 
 VIZION_EXPORT int VIZION_CALL vizion_region_split_selftest(void);
 
+/* 最大外輪廓收成多邊形。空區域 written 為 0。Tolerance 不能是負的。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_polygon(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, double tolerance,
+    int* out_rows, int* out_columns, int capacity, int* written);
+
+/* 圓扇形。角度是弳度，半徑四捨五入後不能是負的。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_gen_circle_sector(
+    double row, double column, double radius, double start_angle, double end_angle,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 橢圓扇形。半徑必須大於 0，整圈仍走橢圓掃描。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_gen_ellipse_sector(
+    double row, double column, double phi, double radius1, double radius2, double start_angle, double end_angle,
+    int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths, int capacity, int* written);
+
+/* 第一個區域是否完全落在第二個裡面。空區域算被包含。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_subset(
+    const int* rows1, const int* columns1, const int* lengths1, int count1,
+    const int* rows2, const int* columns2, const int* lengths2, int count2,
+    int width, int height, int* subset);
+
+/* 兩個區域的像素是否完全相同。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_equal(
+    const int* rows1, const int* columns1, const int* lengths1, int count1,
+    const int* rows2, const int* columns2, const int* lengths2, int count2,
+    int width, int height, int* equal);
+
+/* 把區域塗成 1 到 255 的標籤。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_paint_label(
+    uint8_t* labels, int width, int height,
+    const int* rows, const int* columns, const int* lengths, int count, int label);
+
+/* 每個非零灰階一個物件，依灰階由小到大。 */
+VIZION_EXPORT int VIZION_CALL vizion_label_to_region(
+    const uint8_t* gray, int width, int height,
+    int* out_rows, int* out_columns, int* out_lengths,
+    int* out_offsets, int* out_counts,
+    int run_capacity, int object_capacity,
+    int* written, int* objects);
+
+/* 軸對齊外接框。空區域失敗。 */
+VIZION_EXPORT int VIZION_CALL vizion_region_box(
+    const int* rows, const int* columns, const int* lengths, int count,
+    int width, int height, int* row1, int* column1, int* row2, int* column2);
+
+/* 外接框方位。direction 0 left、1 right、2 above、3 below。邊貼著不算。 */
+VIZION_EXPORT int VIZION_CALL vizion_spatial_hit(
+    int row1, int column1, int row2, int column2,
+    int ref_row1, int ref_column1, int ref_row2, int ref_column2,
+    int direction, int* hit);
+
+VIZION_EXPORT int VIZION_CALL vizion_region_sector_selftest(void);
+
 VIZION_EXPORT int VIZION_CALL vizion_region_selftest(void);
 
 /* 灰階矩形原點是 k/2，不把偶數補成奇數。dilate 非 0 表示膨脹，圖外膨脹當 0、侵蝕當 255。 */

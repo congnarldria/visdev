@@ -664,6 +664,7 @@ static void SelfTest()
         throw new InvalidOperationException("三個點的個數不是 3");
     CompareRegionTrace();
     CompareRegionSplit();
+    CompareRegionSector();
     var center = Operators.AreaCenterOf(one)[0];
     if (center.Area != 2 || Math.Abs(center.Row - 0.5) > 1e-9 || Math.Abs(center.Column - 0.5) > 1e-9)
         throw new InvalidOperationException($"斜角重心應是 0.5, 0.5，得到 {center.Row}, {center.Column}");
@@ -2207,6 +2208,7 @@ static void MorphNativeCheck()
     CompareRegionGeom(block);
     CompareRegionTrace();
     CompareRegionSplit();
+    CompareRegionSector();
     Console.WriteLine("型態學原生檢查通過");
     Console.WriteLine($"1920x1080 的 9x9 侵蝕共 4 次：原生 {nativeMs:0.0} ms，C# {managedMs:0.0} ms，加速 {managedMs / nativeMs:0.0} 倍");
 }
@@ -2601,6 +2603,168 @@ static void CompareRegionSplit()
     Operators.ConnectAndHoles(empty, out Region[] emptyConn, out Region[] emptyHoles);
     if (emptyConn.Length != 0 || emptyHoles.Length != 0)
         throw new InvalidOperationException("空區域不應有物件或孔");
+}
+
+static void CompareRegionSector()
+{
+    var square = SplitRect(12, 12, 2, 2, 7, 7);
+    var empty = new Region(12, 12, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>());
+    var point = new Region(5, 5, new[] { 2 }, new[] { 2 }, new[] { 1 });
+    var line = new Region(10, 7, new[] { 3 }, new[] { 1 }, new[] { 7 });
+    bool previous = NativeCore.UseNative;
+    NativeCore.UseNative = false;
+    Operators.GetRegionPolygon(square, 2, out int[] managedRows, out int[] managedCols);
+    Region managedSector = Operators.GenCircleSector(20, 20, 10, 0, Math.PI / 2);
+    Region managedEllipse = Operators.GenEllipseSector(20, 20, 0, 16, 8, 0, Math.PI / 2);
+    NativeCore.UseNative = true;
+    Operators.GetRegionPolygon(square, 2, out int[] nativeRows, out int[] nativeCols);
+    Region nativeSector = Operators.GenCircleSector(20, 20, 10, 0, Math.PI / 2);
+    Region nativeEllipse = Operators.GenEllipseSector(20, 20, 0, 16, 8, 0, Math.PI / 2);
+    NativeCore.UseNative = previous;
+    if (!managedRows.SequenceEqual(nativeRows) || !managedCols.SequenceEqual(nativeCols))
+        throw new InvalidOperationException("多邊形和後備不同");
+    int[] expectRows = { 2, 7, 7, 2 };
+    int[] expectCols = { 2, 2, 7, 7 };
+    if (!nativeRows.SequenceEqual(expectRows) || !nativeCols.SequenceEqual(expectCols))
+        throw new InvalidOperationException("方塊多邊形頂點和 OpenCV 不同");
+    SameRegion(managedSector, nativeSector, "扇形後備");
+    SameRegion(managedEllipse, nativeEllipse, "橢圓扇形後備");
+    if (nativeSector.Area != 98 || nativeEllipse.Area != 124)
+        throw new InvalidOperationException("扇形面積和 OpenCV 不同");
+    NativeCore.UseNative = false;
+    Operators.GetRegionPolygon(point, 1, out int[] managedPointRows, out int[] managedPointCols);
+    Operators.GetRegionPolygon(line, 1, out int[] managedLineRows, out int[] managedLineCols);
+    Region managedWrap = Operators.GenCircleSector(20, 20, 10, 350 * Math.PI / 180, 20 * Math.PI / 180);
+    Region managedFullEllipse = Operators.GenEllipseSector(20, 20, 30 * Math.PI / 180, 16, 8, 0, Math.PI * 2);
+    NativeCore.UseNative = true;
+    Operators.GetRegionPolygon(point, 1, out int[] pointRows, out int[] pointCols);
+    Operators.GetRegionPolygon(line, 1, out int[] lineRows, out int[] lineCols);
+    Region nativeWrap = Operators.GenCircleSector(20, 20, 10, 350 * Math.PI / 180, 20 * Math.PI / 180);
+    Region nativeFullEllipse = Operators.GenEllipseSector(20, 20, 30 * Math.PI / 180, 16, 8, 0, Math.PI * 2);
+    NativeCore.UseNative = previous;
+    if (!managedPointRows.SequenceEqual(pointRows) || !managedPointCols.SequenceEqual(pointCols))
+        throw new InvalidOperationException("單點多邊形和後備不同");
+    if (!managedLineRows.SequenceEqual(lineRows) || !managedLineCols.SequenceEqual(lineCols))
+        throw new InvalidOperationException("細線多邊形和後備不同");
+    SameRegion(managedWrap, nativeWrap, "跨零度扇形後備");
+    SameRegion(managedFullEllipse, nativeFullEllipse, "整圈橢圓後備");
+    if (pointRows.Length != 1 || pointRows[0] != 2 || pointCols[0] != 2)
+        throw new InvalidOperationException("單點多邊形應只有自己");
+    if (lineRows.Length != 2 || lineCols[0] != 1 || lineCols[1] != 7)
+        throw new InvalidOperationException("細線多邊形應只留兩端");
+    Operators.GetRegionPolygon(new[] { point, line }, 1, out int[] joinedRows, out int[] joinedCols);
+    if (joinedRows.Length != 3 || joinedCols[0] != 2 || joinedCols[1] != 1 || joinedCols[2] != 7)
+        throw new InvalidOperationException("多個物件的多邊形應依序接在一起");
+    if (Operators.GenCircleSector(20, 20, 10, 0, 0).Area != 0)
+        throw new InvalidOperationException("兩角相同應得到空扇形");
+    if (Operators.GenCircleSector(20, 20, 10, 0, Math.PI * 4).Area != 317)
+        throw new InvalidOperationException("相差兩整圈應收成實心圓");
+    if (Operators.GenCircleSector(20, 20, 10, 0, Math.PI * 3).Area != 185)
+        throw new InvalidOperationException("超過一整圈的角度應先收進 2π");
+    if (Operators.GenCircleSector(20, 20, 10, 0, Math.PI * 2).Area != 317)
+        throw new InvalidOperationException("一整圈應是實心圓");
+    if (Operators.GenCircleSector(20, 20, 0, 0, Math.PI / 2).Area != 1)
+        throw new InvalidOperationException("半徑 0 應只留下圓心");
+    if (nativeWrap.Area != 38)
+        throw new InvalidOperationException("跨零度扇形面積和 OpenCV 不同");
+    if (Operators.GenCircleSector(20, 20, 10, -30 * Math.PI / 180, 30 * Math.PI / 180).Area != 66)
+        throw new InvalidOperationException("負角度扇形面積和 OpenCV 不同");
+    if (nativeFullEllipse.Area != 433)
+        throw new InvalidOperationException("旋轉整圈橢圓面積和 OpenCV 不同");
+    var clipCanvas = ImageBuffer.Gray(24, 24, new byte[24 * 24]);
+    if (Operators.GenCircleSector(clipCanvas, 2, 2, 10, 0, Math.PI).Area != 120)
+        throw new InvalidOperationException("裁切扇形面積和 OpenCV 不同");
+    if (Operators.TestSubsetRegion(empty, square) != 1 || Operators.TestSubsetRegion(square, empty) != 0)
+        throw new InvalidOperationException("空區域包含判斷不對");
+    var other = SplitRect(12, 12, 1, 1, 3, 3);
+    if (Operators.TestEqualRegion(square, square) != 1 || Operators.TestEqualRegion(square, other) != 0)
+        throw new InvalidOperationException("區域相等判斷不對");
+    var left = SplitRect(12, 12, 2, 0, 4, 1);
+    var right = SplitRect(12, 12, 2, 8, 4, 10);
+    var touch = SplitRect(12, 12, 2, 0, 4, 2);
+    var above = SplitRect(12, 12, 0, 4, 1, 6);
+    var below = SplitRect(12, 12, 9, 4, 11, 6);
+    Region[] picked = Operators.SelectRegionSpatial(new[] { left, right, touch }, new[] { square }, "left");
+    if (picked.Length != 1 || picked[0].Columns[0] != 0)
+        throw new InvalidOperationException("left 應只留下不相貼的左邊物件");
+    if (Operators.SelectRegionSpatial(new[] { left, right, touch }, new[] { square }, "right").Length != 1)
+        throw new InvalidOperationException("right 應只留下右邊物件");
+    if (Operators.SelectRegionSpatial(new[] { above, below, square }, new[] { square }, "above").Length != 1)
+        throw new InvalidOperationException("above 應只留下上方物件");
+    if (Operators.SelectRegionSpatial(new[] { above, below, square }, new[] { square }, "below").Length != 1)
+        throw new InvalidOperationException("below 應只留下下方物件");
+    var labels = Operators.RegionToLabel(new[] { left, square });
+    if (labels.Pixels[2 * 12 + 0] != 1 || labels.Pixels[2 * 12 + 2] != 2)
+        throw new InvalidOperationException("後面的物件應蓋掉重疊標籤");
+    Region[] restored = Operators.LabelToRegion(labels);
+    if (restored.Length != 2)
+        throw new InvalidOperationException("標籤應還原成兩個物件");
+    var splitGray = new byte[16];
+    splitGray[0] = 4;
+    splitGray[15] = 4;
+    splitGray[5] = 2;
+    Region[] splitObjects = Operators.LabelToRegion(ImageBuffer.Gray(4, 4, splitGray));
+    if (splitObjects.Length != 2 || splitObjects[0].Area != 1 || splitObjects[1].Area != 2)
+        throw new InvalidOperationException("同一個灰階就算斷開也應是一個物件，並依灰階由小到大");
+    var domainGray = new byte[16];
+    domainGray[0] = 3;
+    domainGray[5] = 3;
+    domainGray[10] = 7;
+    var domainImage = Operators.ReduceDomain(ImageBuffer.Gray(4, 4, domainGray), SplitRect(4, 4, 0, 0, 0, 1));
+    Region[] domainObjects = Operators.LabelToRegion(domainImage);
+    if (domainObjects.Length != 1 || domainObjects[0].Area != 1)
+        throw new InvalidOperationException("定義域外的標籤不應留下");
+    var tooMany = new Region[256];
+    for (int i = 0; i < tooMany.Length; i++)
+        tooMany[i] = point;
+    try
+    {
+        Operators.RegionToLabel(tooMany);
+        throw new InvalidOperationException("超過 255 個物件應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.GetRegionPolygon(empty, 1, out _, out _);
+        throw new InvalidOperationException("空區域多邊形應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
+    try
+    {
+        Operators.GetRegionPolygon(square, -1, out _, out _);
+        throw new InvalidOperationException("負的 Tolerance 應失敗");
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+    }
+    try
+    {
+        Operators.GenCircleSector(10, 10, -1, 0, 1);
+        throw new InvalidOperationException("負半徑應失敗");
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+    }
+    try
+    {
+        Operators.GenEllipseSector(10, 10, 0, 0, 4, 0, 1);
+        throw new InvalidOperationException("橢圓半徑 0 應失敗");
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+    }
+    try
+    {
+        Operators.SelectRegionSpatial(square, square, "up");
+        throw new InvalidOperationException("無效方位應失敗");
+    }
+    catch (ArgumentException)
+    {
+    }
 }
 
 static void CompareRegionGeom(Region block)

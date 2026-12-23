@@ -1896,6 +1896,54 @@ sealed class ProgramRun
                 Set(args[2], holeParts);
                 Show(connectedParts);
                 return;
+            case "get_region_polygon":
+                Need(args, 4);
+                Operators.GetRegionPolygon(RegionsOf(args[0]), Num(args[1]), out int[] polygonRowsOut, out int[] polygonColsOut);
+                Set(args[2], polygonRowsOut.Select(item => (double)item).ToArray());
+                Set(args[3], polygonColsOut.Select(item => (double)item).ToArray());
+                return;
+            case "gen_circle_sector":
+                Need(args, 6);
+                var circleSector = Image != null
+                    ? Operators.GenCircleSector(Image, Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]))
+                    : Operators.GenCircleSector(Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]));
+                Set(args[0], circleSector);
+                Show(circleSector);
+                return;
+            case "test_subset_region":
+                Need(args, 3);
+                Set(args[2], (double)Operators.TestSubsetRegion(RegionsOf(args[0]), RegionsOf(args[1])));
+                return;
+            case "test_equal_region":
+                Need(args, 3);
+                Set(args[2], (double)Operators.TestEqualRegion(RegionsOf(args[0]), RegionsOf(args[1])));
+                return;
+            case "gen_ellipse_sector":
+                Need(args, 8);
+                var ellipseSector = Image != null
+                    ? Operators.GenEllipseSector(Image, Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]), Num(args[6]), Num(args[7]))
+                    : Operators.GenEllipseSector(Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]), Num(args[5]), Num(args[6]), Num(args[7]));
+                Set(args[0], ellipseSector);
+                Show(ellipseSector);
+                return;
+            case "region_to_label":
+                Need(args, 2);
+                var labelImage = Operators.RegionToLabel(RegionsOf(args[0]));
+                Set(args[1], labelImage);
+                Image = labelImage;
+                return;
+            case "label_to_region":
+                Need(args, 2);
+                Region[] labeled = Operators.LabelToRegion(ImageOf(args[0]));
+                Set(args[1], labeled);
+                Show(labeled);
+                return;
+            case "select_region_spatial":
+                Need(args, 4);
+                Region[] spatial = Operators.SelectRegionSpatial(RegionsOf(args[0]), RegionsOf(args[1]), Word(args[3]));
+                Set(args[2], spatial);
+                Show(spatial);
+                return;
             case "inner_circle":
                 Need(args, 4);
                 int circleRow;
