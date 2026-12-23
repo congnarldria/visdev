@@ -2,10 +2,10 @@
 
 目錄共 1195 個，和 `dotnet/Photonix/operators.json` 同一份。Python 引擎裡每個都有函式。
 這裡的「還沒實作」是指 Photonix 執行到該行會停下來，訊息是「還沒接上這個算子」。
-已接上的 492 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
+已接上的 502 個不列入。相機與通訊整組排除，目錄裡沒有另外的數位 IO 類。
 `tuple_is_serializable` 是在問 tuple 能不能序列化，不是序列埠，所以留在 Tuple。
 
-還沒接上、且與硬體無關：676 個。排除的硬體算子：27 個。
+還沒接上、且與硬體無關：666 個。排除的硬體算子：27 個。
 
 ## 數量
 
@@ -20,7 +20,7 @@
 | 區域 | 0 |
 | 特徵 | 100 |
 | 輪廓 | 91 |
-| 量測 | 14 |
+| 量測 | 4 |
 | 文字 | 8 |
 | 條碼 | 18 |
 | 標定 | 12 |
@@ -31,7 +31,7 @@
 | 顯示 | 10 |
 | 矩陣 | 65 |
 | Tuple | 148 |
-| 合計 | 676 |
+| 合計 | 666 |
 
 ## 已接上，不列入
 
@@ -562,6 +562,16 @@
 - Vizion.sample_funct_1d
 - Vizion.zero_crossings_funct_1d
 - Vizion.create_funct_1d_array
+- Vizion.funct_1d_to_pairs
+- Vizion.integrate_funct_1d
+- Vizion.derivate_funct_1d
+- Vizion.invert_funct_1d
+- Vizion.local_min_max_funct_1d
+- Vizion.abs_funct_1d
+- Vizion.compose_funct_1d
+- Vizion.distance_pr
+- Vizion.distance_rr
+- Vizion.intersection_line_contour_xld
 
 ## 還沒接上
 
@@ -856,18 +866,8 @@
 - Vizion.moments_any_points_xld
 - Vizion.local_max_contours_xld
 
-### 量測（14）
+### 量測（4）
 
-- Vizion.funct_1d_to_pairs
-- Vizion.integrate_funct_1d
-- Vizion.derivate_funct_1d
-- Vizion.invert_funct_1d
-- Vizion.local_min_max_funct_1d
-- Vizion.abs_funct_1d
-- Vizion.compose_funct_1d
-- Vizion.distance_pr
-- Vizion.distance_rr
-- Vizion.intersection_line_contour_xld
 - Vizion.intersection_segment_contour_xld
 - Vizion.dist_ellipse_contour_xld
 - Vizion.dist_rectangle2_contour_xld

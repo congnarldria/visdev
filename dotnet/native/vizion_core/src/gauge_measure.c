@@ -2361,6 +2361,45 @@ int vizion_gauge_selftest(void)
                 if (vizion_funct_zeros(xs, ys, 2, zeros, 4, &zero_n) != 0 || zero_n != 1 || fabs(zeros[0] - 1.0) > 1e-12)
                     return 48;
             }
+            {
+                double xs[2] = {0.0, 2.0};
+                double ys[2] = {10.0, 30.0};
+                double integral = 0.0;
+                double slope[2];
+                double inv_x[2];
+                double inv_y[2];
+                double abs_x[4];
+                double abs_y[4];
+                int abs_n = 0;
+                int rows[2] = {5, 6};
+                int cols[2] = {4, 4};
+                int lens[2] = {8, 8};
+                double dmin = 0.0;
+                double dmax = 0.0;
+                int query_r[1] = {0};
+                int query_c[1] = {0};
+                double hit_r[4];
+                double hit_c[4];
+                int hit_n = 0;
+                double line_r[3] = {0.0, 10.0, 0.0};
+                double line_c[3] = {0.0, 10.0, 20.0};
+                if (vizion_funct_integrate(xs, ys, 2, 0.0, 2.0, &integral) != 0 || fabs(integral - 40.0) > 1e-12)
+                    return 49;
+                if (vizion_funct_derivative(xs, ys, 2, 0, slope) != 0 || fabs(slope[0] - 10.0) > 1e-12 || fabs(slope[1] - 10.0) > 1e-12)
+                    return 50;
+                if (vizion_funct_invert(xs, ys, 2, inv_x, inv_y) != 0 || fabs(inv_x[0] - 10.0) > 1e-12 || fabs(inv_y[1] - 2.0) > 1e-12)
+                    return 51;
+                ys[0] = -1.0;
+                ys[1] = 1.0;
+                if (vizion_funct_abs(xs, ys, 2, abs_x, abs_y, 4, &abs_n) != 0 || abs_n != 3 || fabs(abs_x[1] - 1.0) > 1e-12 || abs_y[1] != 0.0)
+                    return 52;
+                if (vizion_distance_pr(rows, cols, lens, 2, 20, 20, query_r, query_c, 1, &dmin, &dmax) != 0 || !(dmin > 0.0) || !(dmax > dmin))
+                    return 53;
+                if (vizion_intersection_line_contour(line_r, line_c, 3, 5.0, -5.0, 5.0, 25.0, hit_r, hit_c, 4, &hit_n) != 0 || hit_n != 2)
+                    return 54;
+                if (fabs(hit_r[0] - 5.0) > 1e-9 || fabs(hit_c[0] - 5.0) > 1e-9 || fabs(hit_c[1] - 15.0) > 1e-9)
+                    return 55;
+            }
         }
     }
     return 0;

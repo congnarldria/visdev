@@ -7624,6 +7624,66 @@ static void CompareGauge()
         throw new InvalidOperationException("連續 0 應只留下這一段的起點");
     var arrayFn = Operators.CreateFunct1DArray(new[] { 4.0, 8.0, 6.0 });
     ExpectGaugeNear("陣列函數中點", Operators.GetYValueFunct1D(arrayFn, new[] { 1.0 }, "constant")[0], 8, 1e-12);
+    var pairs = Operators.Funct1DToPairs(arrayFn);
+    if (pairs.X.Length != 3 || pairs.Y[1] != 8)
+        throw new InvalidOperationException("函數節點讀出不對");
+    ExpectGaugeNear("梯形積分", Operators.IntegrateFunct1D(curve, 0, 2), 40, 1e-12);
+    ExpectGaugeNear("部分積分", Operators.IntegrateFunct1D(curve, 0, 1), 15, 1e-12);
+    ExpectGaugeThrow(() => Operators.IntegrateFunct1D(curve, 2, 1), "XMax");
+    ExpectGaugeThrow(() => Operators.IntegrateFunct1D(curve, -1, 1), "積分範圍");
+    var kink = Operators.CreateFunct1DPairs(new[] { 0.0, 1.0, 2.0 }, new[] { 0.0, 2.0, 2.0 });
+    var slope = Operators.DerivateFunct1D(kink, "first");
+    ExpectGaugeNear("導數起點", slope.Y[0], 2, 1e-12);
+    ExpectGaugeNear("導數中點", slope.Y[1], 1, 1e-12);
+    ExpectGaugeNear("二階中點", Operators.DerivateFunct1D(kink, "second").Y[1], -1, 1e-12);
+    ExpectGaugeThrow(() => Operators.DerivateFunct1D(kink, "third"), "Mode");
+    var inverted = Operators.InvertFunct1D(curve);
+    ExpectGaugeNear("反函數", Operators.GetYValueFunct1D(inverted, new[] { 20.0 }, "constant")[0], 1, 1e-12);
+    ExpectGaugeThrow(() => Operators.InvertFunct1D(kink), "嚴格");
+    var bend = Operators.CreateFunct1DPairs(new[] { 0.0, 1.0, 2.0, 3.0 }, new[] { 0.0, 2.0, -1.0, 0.0 });
+    var extrema = Operators.LocalMinMaxFunct1D(bend);
+    if (extrema.MinX.Length != 1 || extrema.MaxX.Length != 1 || extrema.MinX[0] != 2 || extrema.MaxX[0] != 1)
+        throw new InvalidOperationException("局部極值不對");
+    var flat = Operators.LocalMinMaxFunct1D(Operators.CreateFunct1DPairs(new[] { 0.0, 1.0, 2.0 }, new[] { 1.0, 1.0, 1.0 }));
+    if (flat.MinX.Length != 0 || flat.MaxX.Length != 0)
+        throw new InvalidOperationException("全平函數不應有極值");
+    var plateau = Operators.LocalMinMaxFunct1D(Operators.CreateFunct1DPairs(new[] { 0.0, 1.0, 2.0, 3.0 }, new[] { 0.0, 2.0, 2.0, 0.0 }));
+    if (plateau.MaxX.Length != 0)
+        throw new InvalidOperationException("平台不應算局部最大");
+    var absLine = Operators.AbsFunct1D(Operators.CreateFunct1DPairs(new[] { 0.0, 2.0 }, new[] { -1.0, 1.0 }));
+    if (absLine.X.Length != 3)
+        throw new InvalidOperationException("絕對值應補上零點");
+    ExpectGaugeNear("絕對值零點", absLine.X[1], 1, 1e-12);
+    var composed = Operators.ComposeFunct1D(curve, Operators.CreateFunct1DPairs(new[] { 0.0, 2.0 }, new[] { 0.0, 2.0 }), "constant");
+    ExpectGaugeNear("合成中點", Operators.GetYValueFunct1D(composed, new[] { 1.0 }, "constant")[0], 20, 1e-12);
+    ExpectGaugeThrow(() => Operators.ComposeFunct1D(curve, Operators.CreateFunct1DPairs(new[] { 0.0, 1.0 }, new[] { 3.0, 4.0 }), "error"), "超出");
+    var leftBox = new Region(80, 60, new[] { 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25 }, Enumerable.Repeat(10, 16).ToArray(), Enumerable.Repeat(21, 16).ToArray());
+    var rightBox = new Region(80, 60, new[] { 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25 }, Enumerable.Repeat(42, 16).ToArray(), Enumerable.Repeat(19, 16).ToArray());
+    var inside = Operators.DistancePr(leftBox, new[] { 12.0 }, new[] { 12.0 });
+    ExpectGaugeNear("點在區域內", inside.Min[0], 0, 1e-6);
+    var outsidePoint = Operators.DistancePr(leftBox, new[] { 0.0 }, new[] { 0.0 });
+    if (!(outsidePoint.Min[0] > 0) || !(outsidePoint.Max[0] > outsidePoint.Min[0]))
+        throw new InvalidOperationException("點在區域外的距離不對");
+    ExpectGaugeThrow(() => Operators.DistancePr(leftBox, new[] { -1.0 }, new[] { 0.0 }), "座標超出影像");
+    ExpectGaugeThrow(() => Operators.DistancePr(new Region(8, 8, Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>()), new[] { 0.0 }, new[] { 0.0 }), "區域是空的");
+    var regionGap = Operators.DistanceRr(leftBox, rightBox);
+    if (!(regionGap.Min > 0) || !(regionGap.Max > regionGap.Min))
+        throw new InvalidOperationException("分開的區域距離不對");
+    ExpectGaugeNear("重疊區域", Operators.DistanceRr(leftBox, leftBox).Min, 0, 1e-6);
+    ExpectGaugeThrow(() => Operators.DistanceRr(leftBox, new Region(10, 10, new[] { 1 }, new[] { 1 }, new[] { 1 })), "尺寸不同");
+    var contour = new[] { new[] { new EdgePoint(0, 0), new EdgePoint(10, 10), new EdgePoint(0, 20) } };
+    var lineHits = Operators.IntersectionLineContourXld(contour, 5, -5, 5, 25);
+    if (lineHits.Rows.Length != 2)
+        throw new InvalidOperationException("直線應與折線交於兩點");
+    ExpectGaugeNear("交點行", lineHits.Columns[0], 5, 1e-9);
+    ExpectGaugeNear("第二交點行", lineHits.Columns[1], 15, 1e-9);
+    var miss = Operators.IntersectionLineContourXld(new[] { new[] { new EdgePoint(0, 0) } }, 0, 0, 1, 1);
+    if (miss.Rows.Length != 0)
+        throw new InvalidOperationException("少於兩點的輪廓不應有交點");
+    var parallelHits = Operators.IntersectionLineContourXld(new[] { new[] { new EdgePoint(0, 0), new EdgePoint(0, 10) } }, 2, 0, 2, 10);
+    if (parallelHits.Rows.Length != 0)
+        throw new InvalidOperationException("平行線不應回傳交點");
+    ExpectGaugeThrow(() => Operators.IntersectionLineContourXld(contour, 1, 1, 1, 1), "重疊");
 
     double nativeManaged = CompareGaugeNativeManaged(image, stepImage, near);
     Console.WriteLine($"量測原生與 C# 最大差 {nativeManaged:0.0e+0}");
@@ -7713,6 +7773,13 @@ static double CompareGaugeNativeManaged(ImageBuffer image, ImageBuffer stepImage
     double[] managedFunct = Operators.GetYValueFunct1D(managedCurve, new[] { -1.0, 1.0, 3.0 }, "mirror");
     double[] managedZeros = Operators.ZeroCrossingsFunct1D(Operators.CreateFunct1DPairs(new[] { 0.0, 1.0, 2.0, 3.0, 4.0 }, new[] { 0.0, 0.0, 1.0, -1.0, 0.0 }));
     var managedContour = Operators.GetMetrologyObjectResultContour(managedMetro, "0", "all", 2);
+    double managedIntegral = Operators.IntegrateFunct1D(managedCurve, 0, 2);
+    var managedSlope = Operators.DerivateFunct1D(managedCurve, "first");
+    var managedAbs = Operators.AbsFunct1D(Operators.CreateFunct1DPairs(new[] { 0.0, 2.0 }, new[] { -1.0, 1.0 }));
+    var managedBox = new Region(40, 30, new[] { 8, 9, 10 }, new[] { 6, 6, 6 }, new[] { 5, 5, 5 });
+    var managedPr = Operators.DistancePr(managedBox, new[] { 0.0, 9.0 }, new[] { 0.0, 7.0 });
+    var managedRr = Operators.DistanceRr(managedBox, new Region(40, 30, new[] { 8, 9, 10 }, new[] { 20, 20, 20 }, new[] { 4, 4, 4 }));
+    var managedHits = Operators.IntersectionLineContourXld(new[] { new[] { new EdgePoint(0, 0), new EdgePoint(10, 10), new EdgePoint(0, 20) } }, 5, -5, 5, 25);
     NativeCore.UseNative = true;
     var nativePoint = Operators.GaugePoint(image, 110, 80, 110, 220, 1, 8, "all", "first");
     var nativeLine = Operators.GaugeLine(image, 200, 380, 200, 480, 12);
@@ -7762,6 +7829,13 @@ static double CompareGaugeNativeManaged(ImageBuffer image, ImageBuffer stepImage
     double[] nativeFunct = Operators.GetYValueFunct1D(nativeCurve, new[] { -1.0, 1.0, 3.0 }, "mirror");
     double[] nativeZeros = Operators.ZeroCrossingsFunct1D(Operators.CreateFunct1DPairs(new[] { 0.0, 1.0, 2.0, 3.0, 4.0 }, new[] { 0.0, 0.0, 1.0, -1.0, 0.0 }));
     var nativeContour = Operators.GetMetrologyObjectResultContour(nativeMetro, "0", "all", 2);
+    double nativeIntegral = Operators.IntegrateFunct1D(nativeCurve, 0, 2);
+    var nativeSlope = Operators.DerivateFunct1D(nativeCurve, "first");
+    var nativeAbs = Operators.AbsFunct1D(Operators.CreateFunct1DPairs(new[] { 0.0, 2.0 }, new[] { -1.0, 1.0 }));
+    var nativeBox = new Region(40, 30, new[] { 8, 9, 10 }, new[] { 6, 6, 6 }, new[] { 5, 5, 5 });
+    var nativePr = Operators.DistancePr(nativeBox, new[] { 0.0, 9.0 }, new[] { 0.0, 7.0 });
+    var nativeRr = Operators.DistanceRr(nativeBox, new Region(40, 30, new[] { 8, 9, 10 }, new[] { 20, 20, 20 }, new[] { 4, 4, 4 }));
+    var nativeHits = Operators.IntersectionLineContourXld(new[] { new[] { new EdgePoint(0, 0), new EdgePoint(10, 10), new EdgePoint(0, 20) } }, 5, -5, 5, 25);
     NativeCore.UseNative = previous;
     double worst = 0;
     worst = Math.Max(worst, Math.Abs(nativePoint.Hits[0].Column - managedPoint.Hits[0].Column));
@@ -7852,6 +7926,24 @@ static double CompareGaugeNativeManaged(ImageBuffer image, ImageBuffer stepImage
         worst = Math.Max(worst, Math.Abs(nativeFunct[i] - managedFunct[i]));
     for (int i = 0; i < nativeZeros.Length; i++)
         worst = Math.Max(worst, Math.Abs(nativeZeros[i] - managedZeros[i]));
+    worst = Math.Max(worst, Math.Abs(nativeIntegral - managedIntegral));
+    worst = Math.Max(worst, Math.Abs(nativeSlope.Y[0] - managedSlope.Y[0]));
+    if (nativeAbs.X.Length != managedAbs.X.Length || nativePr.Min.Length != managedPr.Min.Length || nativeHits.Rows.Length != managedHits.Rows.Length)
+        throw new InvalidOperationException("原生與 C# 的函數、距離或交點長度不同");
+    for (int i = 0; i < nativeAbs.X.Length; i++)
+        worst = Math.Max(worst, Math.Abs(nativeAbs.X[i] - managedAbs.X[i]));
+    for (int i = 0; i < nativePr.Min.Length; i++)
+    {
+        worst = Math.Max(worst, Math.Abs(nativePr.Min[i] - managedPr.Min[i]));
+        worst = Math.Max(worst, Math.Abs(nativePr.Max[i] - managedPr.Max[i]));
+    }
+    worst = Math.Max(worst, Math.Abs(nativeRr.Min - managedRr.Min));
+    worst = Math.Max(worst, Math.Abs(nativeRr.Max - managedRr.Max));
+    for (int i = 0; i < nativeHits.Rows.Length; i++)
+    {
+        worst = Math.Max(worst, Math.Abs(nativeHits.Rows[i] - managedHits.Rows[i]));
+        worst = Math.Max(worst, Math.Abs(nativeHits.Columns[i] - managedHits.Columns[i]));
+    }
     if (nativeLine.Used != managedLine.Used || nativeCircle.Used != managedCircle.Used || nativeRect.Used != managedRect.Used || nativeWedge.Used != managedWedge.Used || nativePoly.Used != managedPoly.Used)
         throw new InvalidOperationException("原生與 C# 的擬合點數不同");
     if (worst > 1e-8)

@@ -7042,4 +7042,191 @@ public static class NativeCore
 
     [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
     static extern int vizion_funct_zeros(double[] x, double[] y, int n, double[]? output, int capacity, out int written);
+
+    public static bool TryFunctIntegrate(double[] x, double[] y, double xMin, double xMax, out double integral)
+    {
+        integral = 0;
+        if (!IsLoaded || !UseNative || x == null || y == null)
+            return false;
+        try { return vizion_funct_integrate(x, y, x.Length, xMin, xMax, out integral) == 0; }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryFunctDerivative(double[] x, double[] y, int second, out double[] slope)
+    {
+        slope = Array.Empty<double>();
+        if (!IsLoaded || !UseNative || x == null || y == null)
+            return false;
+        try
+        {
+            slope = new double[x.Length];
+            return vizion_funct_derivative(x, y, x.Length, second, slope) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryFunctInvert(double[] x, double[] y, out double[] outX, out double[] outY)
+    {
+        outX = Array.Empty<double>();
+        outY = Array.Empty<double>();
+        if (!IsLoaded || !UseNative || x == null || y == null)
+            return false;
+        try
+        {
+            outX = new double[x.Length];
+            outY = new double[y.Length];
+            return vizion_funct_invert(x, y, x.Length, outX, outY) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryFunctExtrema(double[] x, double[] y, out FunctExtrema extrema)
+    {
+        extrema = new FunctExtrema(Array.Empty<double>(), Array.Empty<double>());
+        if (!IsLoaded || !UseNative || x == null || y == null)
+            return false;
+        try
+        {
+            int probe = vizion_funct_extrema(x, y, x.Length, null, null, 0, out int minN, out int maxN);
+            if (probe != 0 && probe != -2)
+                return false;
+            var minX = new double[Math.Max(minN, 0)];
+            var maxX = new double[Math.Max(maxN, 0)];
+            if (vizion_funct_extrema(x, y, x.Length, minN == 0 ? null : minX, maxN == 0 ? null : maxX, Math.Max(minN, maxN), out int wroteMin, out int wroteMax) != 0)
+                return false;
+            if (wroteMin != minN || wroteMax != maxN)
+                return false;
+            extrema = new FunctExtrema(minX, maxX);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryFunctAbs(double[] x, double[] y, out Funct1D result)
+    {
+        result = null!;
+        if (!IsLoaded || !UseNative || x == null || y == null)
+            return false;
+        try
+        {
+            int probe = vizion_funct_abs(x, y, x.Length, null, null, 0, out int count);
+            if (probe != -2 || count < 2)
+                return false;
+            var outX = new double[count];
+            var outY = new double[count];
+            if (vizion_funct_abs(x, y, x.Length, outX, outY, count, out int written) != 0 || written != count)
+                return false;
+            result = new Funct1D(outX, outY);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryFunctCompose(double[] outerX, double[] outerY, double[] innerX, double[] innerY, int border, out double[] values)
+    {
+        values = Array.Empty<double>();
+        if (!IsLoaded || !UseNative || outerX == null || outerY == null || innerX == null || innerY == null)
+            return false;
+        try
+        {
+            values = new double[innerY.Length];
+            return vizion_funct_compose(outerX, outerY, outerX.Length, innerX, innerY, innerY.Length, border, values) == 0;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryDistancePr(Region region, int[] rows, int[] columns, out DistancePrResult result)
+    {
+        result = new DistancePrResult(Array.Empty<double>(), Array.Empty<double>());
+        if (!IsLoaded || !UseNative || region == null || rows == null || columns == null)
+            return false;
+        try
+        {
+            var mins = new double[rows.Length];
+            var maxs = new double[rows.Length];
+            if (vizion_distance_pr(region.Rows, region.Columns, region.Lengths, region.Rows.Length, region.Width, region.Height, rows, columns, rows.Length, mins, maxs) != 0)
+                return false;
+            result = new DistancePrResult(mins, maxs);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryDistanceRr(Region region1, Region region2, out DistanceRrResult result)
+    {
+        result = new DistanceRrResult(0, 0);
+        if (!IsLoaded || !UseNative || region1 == null || region2 == null)
+            return false;
+        try
+        {
+            if (vizion_distance_rr(region1.Rows, region1.Columns, region1.Lengths, region1.Rows.Length, region2.Rows, region2.Columns, region2.Lengths, region2.Rows.Length, region1.Width, region1.Height, out double min, out double max) != 0)
+                return false;
+            result = new DistanceRrResult(min, max);
+            return true;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    public static bool TryIntersectionLineContour(EdgePoint[] contour, double row1, double column1, double row2, double column2, out double[] rows, out double[] columns)
+    {
+        rows = Array.Empty<double>();
+        columns = Array.Empty<double>();
+        if (!IsLoaded || !UseNative || contour == null)
+            return false;
+        try
+        {
+            var srcRows = new double[contour.Length];
+            var srcCols = new double[contour.Length];
+            for (int i = 0; i < contour.Length; i++)
+            {
+                srcRows[i] = contour[i].Row;
+                srcCols[i] = contour[i].Column;
+            }
+            int probe = vizion_intersection_line_contour(srcRows, srcCols, contour.Length, row1, column1, row2, column2, null, null, 0, out int count);
+            if (count == 0)
+                return probe == 0 || probe == -2;
+            if (probe != -2 || count < 0)
+                return false;
+            rows = new double[count];
+            columns = new double[count];
+            return vizion_intersection_line_contour(srcRows, srcCols, contour.Length, row1, column1, row2, column2, rows, columns, count, out int written) == 0 && written == count;
+        }
+        catch (DllNotFoundException) { IsLoaded = false; return false; }
+        catch (EntryPointNotFoundException) { return false; }
+    }
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_funct_integrate(double[] x, double[] y, int n, double xMin, double xMax, out double integral);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_funct_derivative(double[] x, double[] y, int n, int second, double[] outY);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_funct_invert(double[] x, double[] y, int n, double[] outX, double[] outY);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_funct_extrema(double[] x, double[] y, int n, double[]? minX, double[]? maxX, int capacity, out int minN, out int maxN);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_funct_abs(double[] x, double[] y, int n, double[]? outX, double[]? outY, int capacity, out int written);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_funct_compose(double[] outerX, double[] outerY, int outerN, double[] innerX, double[] innerY, int innerN, int border, double[] outY);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_distance_pr(int[] rows, int[] columns, int[] lengths, int runCount, int width, int height, int[] queryRows, int[] queryCols, int queryN, double[] distanceMin, double[] distanceMax);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_distance_rr(int[] rows1, int[] columns1, int[] lengths1, int runCount1, int[] rows2, int[] columns2, int[] lengths2, int runCount2, int width, int height, out double distanceMin, out double distanceMax);
+
+    [DllImport("vizion_core", CallingConvention = CallingConvention.Cdecl)]
+    static extern int vizion_intersection_line_contour(double[] rows, double[] cols, int count, double row1, double column1, double row2, double column2, double[]? outRows, double[]? outCols, int capacity, out int written);
 }

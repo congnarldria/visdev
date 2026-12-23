@@ -3305,6 +3305,86 @@ sealed class ProgramRun
                 Set(args[1], Operators.CreateFunct1DArray(NumList(args[0])));
                 return;
             }
+            case "funct_1d_to_pairs":
+            {
+                Need(args, 3);
+                var pairs = Operators.Funct1DToPairs(FunctOf(args[0]));
+                Set(args[1], pairs.X);
+                Set(args[2], pairs.Y);
+                return;
+            }
+            case "integrate_funct_1d":
+            {
+                Need(args, 4);
+                Set(args[3], Operators.IntegrateFunct1D(FunctOf(args[0]), Num(args[1]), Num(args[2])));
+                return;
+            }
+            case "derivate_funct_1d":
+            {
+                string[] filled = FillGauge(args, 2, 3, 1, "'first'");
+                Set(filled[2], Operators.DerivateFunct1D(FunctOf(filled[0]), Word(filled[1])));
+                return;
+            }
+            case "invert_funct_1d":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.InvertFunct1D(FunctOf(args[0])));
+                return;
+            }
+            case "local_min_max_funct_1d":
+            {
+                Need(args, 3);
+                var extrema = Operators.LocalMinMaxFunct1D(FunctOf(args[0]));
+                Set(args[1], extrema.MinX);
+                Set(args[2], extrema.MaxX);
+                return;
+            }
+            case "abs_funct_1d":
+            {
+                Need(args, 2);
+                Set(args[1], Operators.AbsFunct1D(FunctOf(args[0])));
+                return;
+            }
+            case "compose_funct_1d":
+            {
+                string[] filled = FillGauge(args, 3, 4, 1, "'constant'");
+                Set(filled[3], Operators.ComposeFunct1D(FunctOf(filled[0]), FunctOf(filled[1]), Word(filled[2])));
+                return;
+            }
+            case "distance_pr":
+            {
+                Need(args, 5);
+                double[] pointRows = NumList(args[1]);
+                double[] pointCols = NumList(args[2]);
+                var distance = Operators.DistancePr(RegionOf(args[0]), pointRows, pointCols);
+                if (distance.Min.Length == 1 && FunctQueryIsScalar(args[1]) && FunctQueryIsScalar(args[2]))
+                {
+                    Set(args[3], distance.Min[0]);
+                    Set(args[4], distance.Max[0]);
+                }
+                else
+                {
+                    Set(args[3], distance.Min);
+                    Set(args[4], distance.Max);
+                }
+                return;
+            }
+            case "distance_rr":
+            {
+                Need(args, 4);
+                var distance = Operators.DistanceRr(RegionOf(args[0]), RegionOf(args[1]));
+                Set(args[2], distance.Min);
+                Set(args[3], distance.Max);
+                return;
+            }
+            case "intersection_line_contour_xld":
+            {
+                Need(args, 7);
+                var hits = Operators.IntersectionLineContourXld(ContoursOf(args[0]), Num(args[1]), Num(args[2]), Num(args[3]), Num(args[4]));
+                Set(args[5], hits.Rows);
+                Set(args[6], hits.Columns);
+                return;
+            }
             default:
                 throw new InvalidOperationException("還沒接上這個算子：" + name);
         }

@@ -1750,6 +1750,52 @@ VIZION_EXPORT int VIZION_CALL vizion_funct_zeros(
     const double* x, const double* y, int n,
     double* out, int capacity, int* written);
 
+/* 梯形積分。XMin 與 XMax 要落在函數範圍內。 */
+VIZION_EXPORT int VIZION_CALL vizion_funct_integrate(
+    const double* x, const double* y, int n, double x_min, double x_max, double* integral);
+
+/* 節點上的一階或二階導數。second 為 0 是一階，1 是二階。 */
+VIZION_EXPORT int VIZION_CALL vizion_funct_derivative(
+    const double* x, const double* y, int n, int second, double* out_y);
+
+/* 反函數。Y 不是嚴格單調時回 -3。 */
+VIZION_EXPORT int VIZION_CALL vizion_funct_invert(
+    const double* x, const double* y, int n, double* out_x, double* out_y);
+
+/* 中間節點的局部最小與最大。 */
+VIZION_EXPORT int VIZION_CALL vizion_funct_extrema(
+    const double* x, const double* y, int n,
+    double* min_x, double* max_x, int capacity, int* min_n, int* max_n);
+
+/* 絕對值函數，跨零處補上零點。 */
+VIZION_EXPORT int VIZION_CALL vizion_funct_abs(
+    const double* x, const double* y, int n,
+    double* out_x, double* out_y, int capacity, int* written);
+
+/* 外層函數套在內層 Y 上。border 與 vizion_funct_values 相同。 */
+VIZION_EXPORT int VIZION_CALL vizion_funct_compose(
+    const double* outer_x, const double* outer_y, int outer_n,
+    const double* inner_x, const double* inner_y, int inner_n,
+    int border, double* out_y);
+
+/* 點到區域的最近倒角距離與到凸包頂點的最遠距離。 */
+VIZION_EXPORT int VIZION_CALL vizion_distance_pr(
+    const int* rows, const int* columns, const int* lengths, int run_count,
+    int width, int height, const int* query_rows, const int* query_cols, int query_n,
+    double* distance_min, double* distance_max);
+
+/* 兩個區域的最近倒角距離與凸包頂點最遠距離。 */
+VIZION_EXPORT int VIZION_CALL vizion_distance_rr(
+    const int* rows1, const int* columns1, const int* lengths1, int run_count1,
+    const int* rows2, const int* columns2, const int* lengths2, int run_count2,
+    int width, int height, double* distance_min, double* distance_max);
+
+/* 無限長直線與一條折線的交點。 */
+VIZION_EXPORT int VIZION_CALL vizion_intersection_line_contour(
+    const double* rows, const double* cols, int count,
+    double row1, double column1, double row2, double column2,
+    double* out_rows, double* out_cols, int capacity, int* written);
+
 VIZION_EXPORT int VIZION_CALL vizion_gauge_selftest(void);
 
 #ifdef __cplusplus
